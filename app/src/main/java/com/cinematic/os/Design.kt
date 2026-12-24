@@ -92,7 +92,11 @@ private val LINE_ICONS = mapOf(
     "home" to "M4 11l8-7 8 7M6 10v10h12V10",
     "move" to "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
     "hide" to "M6 9l6 6 6-6",
-    "show" to "M6 15l6-6 6 6")
+    "show" to "M6 15l6-6 6 6",
+    "left" to "M15 6l-6 6 6 6", "right" to "M9 6l6 6-6 6",
+    "plus" to "M12 5v14M5 12h14", "check" to "M5 12.5l5 5 9-10", "close" to "M6 6l12 12M18 6L6 18",
+    "shuffle" to "M4 7h3l9 10h4M4 17h3l3-3.3M13 10.3L16 7h4M18 4l3 3-3 3M18 14l3 3-3 3",
+    "repeat" to "M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3")
 
 @Composable
 fun LineIcon(name: String, tint: Color = LocalContentColor.current, size: Dp = 22.dp) {

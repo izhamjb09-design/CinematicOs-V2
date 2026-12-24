@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val sets = listOf(PINNED, GAMES, NOT_GAMES, FAV, HIDDEN, WATCH, GPOSTERS)
+private val sets = listOf(PINNED, GAMES, NOT_GAMES, FAV, HIDDEN, WATCH, GPOSTERS, HERO, VIDEO_ADD, VIDEO_REMOVE)
 private val ints = listOf(THEME, SIDE, SAVER_MIN, SAVER_STYLE, CHARGE_CLOCK, ICONS, ENGLISH)
 private val texts = listOf(RECENT, WALL, PLAYER, WX_CITY, TOUCH, VP, NOTES, PIN_PANEL, PERF, CC)
 

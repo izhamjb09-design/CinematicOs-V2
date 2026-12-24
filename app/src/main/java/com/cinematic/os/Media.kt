@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -62,18 +61,18 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
     fun time(ms: Long) = "%02d:%02d".format(ms / 60000, ms / 1000 % 60)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Music Player", style = MaterialTheme.typography.headlineSmall)
+        Text(say("Music Player", "Pemain Muzik"), style = MaterialTheme.typography.headlineSmall)
         Box {
-            OutlinedButton({ menu = true }) { Text("Music source: ${chosen?.name ?: "Any app"}") }
+            OutlinedButton({ menu = true }) { Text(say("Music app: ", "Aplikasi muzik: ") + (chosen?.name ?: say("Any app", "Mana-mana"))) }
             DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text("Any app") }, { select(""); menu = false })
+                DropdownMenuItem({ Text(say("Any app", "Mana-mana")) }, { select(""); menu = false })
                 apps.forEach { a -> DropdownMenuItem({ Text(a.name) }, { select(a.pkg); menu = false }) }
             }
         }
-        if (chosen != null) Button({ open(chosen) }) { Text("Open ${chosen.name}") }
+        if (chosen != null) Button({ open(chosen) }) { Text(say("Open ", "Buka ") + chosen.name) }
         if (sessions == null) {
-            Text("To control playback, allow Notification access for Cinematic OS.")
-            Button({ runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text("Allow access") }
+            Text(say("To control playback, allow Notification access for Cinematic OS.", "Untuk kawal lagu, benarkan Akses notifikasi bagi Cinematic OS."))
+            Button({ runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text(tr("Allow access")) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(140.dp).clip(RoundedCornerShape(20.dp))
@@ -81,8 +80,8 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
                 if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Column(Modifier.weight(1f)) {
-                Text("Now Playing", style = MaterialTheme.typography.titleLarge)
-                Text(data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Nothing playing. Start a song in your music app.")
+                Text(tr("Now playing"), style = MaterialTheme.typography.titleLarge)
+                Text(data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: say("Nothing playing. Choose a song below.", "Tiada lagu dimainkan. Pilih lagu di bawah."))
                 Text(data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty())
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(time(position))
@@ -99,18 +98,18 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
             @Composable
             fun control(symbol: String, label: String, enabled: Boolean, big: Boolean = false, click: () -> Unit) {
                 val modifier = Modifier.size(if (big) 80.dp else 56.dp).semantics { contentDescription = label }
-                if (big) FilledTonalButton(click, modifier, enabled, CircleShape, contentPadding = PaddingValues(0.dp)) { Text(symbol, fontSize = 30.sp) }
-                else TextButton(click, modifier, enabled, CircleShape, contentPadding = PaddingValues(0.dp)) { Text(symbol, fontSize = 24.sp) }
+                if (big) FilledTonalButton(click, modifier, enabled, CircleShape, contentPadding = PaddingValues(0.dp)) { LineIcon(symbol, size = 30.dp) }
+                else TextButton(click, modifier, enabled, CircleShape, contentPadding = PaddingValues(0.dp)) { LineIcon(symbol, size = 24.dp) }
             }
             val shuffle = custom("shuffle")
             val repeat = custom("repeat")
-            control("\u2928", "Shuffle", shuffle != null) { shuffle?.let { player?.transportControls?.sendCustomAction(it, null) } }
-            control("\u23EE", "Previous", player != null) { player?.transportControls?.skipToPrevious() }
-            control(if (playing) "\u23F8" else "\u25B6", if (playing) "Pause" else "Play", player != null, true) {
+            control("shuffle", tr("Shuffle"), shuffle != null) { shuffle?.let { player?.transportControls?.sendCustomAction(it, null) } }
+            control("prev", tr("Previous"), player != null) { player?.transportControls?.skipToPrevious() }
+            control(if (playing) "pause" else "play", if (playing) tr("Pause") else tr("Play"), player != null, true) {
                 if (playing) player?.transportControls?.pause() else player?.transportControls?.play()
             }
-            control("\u23ED", "Next", player != null) { player?.transportControls?.skipToNext() }
-            control("\u21BB", "Repeat", repeat != null) { repeat?.let { player?.transportControls?.sendCustomAction(it, null) } }
+            control("next", tr("Next"), player != null) { player?.transportControls?.skipToNext() }
+            control("repeat", tr("Repeat"), repeat != null) { repeat?.let { player?.transportControls?.sendCustomAction(it, null) } }
         }
     }
 }

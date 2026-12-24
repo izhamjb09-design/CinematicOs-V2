@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -20,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -44,7 +46,11 @@ fun HomeCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 @Composable
 fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: () -> Unit, controls: () -> Unit, settings: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    var pull by remember { mutableFloatStateOf(0f) }
+    // Swiping down on the bar opens the Control Center; the very edge belongs to Android
+    Row(Modifier.fillMaxWidth().pointerInput(Unit) {
+        detectVerticalDragGestures(onDragStart = { pull = 0f }, onDragEnd = { if (pull > 60f) controls() }) { _, dy -> pull += dy }
+    }.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Surface(shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
                 border = BorderStroke(1.dp, colors.outlineVariant)) {
@@ -59,6 +65,7 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
                 }
             }
         }
+        StatusText()
         listOf("search" to search, "sliders" to controls, "settings" to settings).forEach { (icon, click) ->
             Surface(click, Modifier.size(46.dp), shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
                 contentColor = colors.onBackground, border = BorderStroke(1.dp, colors.outlineVariant)) {
@@ -75,45 +82,6 @@ private fun rememberNow(): LocalDateTime {
     return now
 }
 
-/** Large banner: a drawn night harbour, a greeting and the app opened last. */
-@Composable
-fun HeroBanner(last: App?, openLast: () -> Unit, changeWallpaper: () -> Unit) {
-    val hour = rememberNow().hour
-    val greeting = when {
-        hour < 12 -> say("Good morning", "Selamat pagi")
-        hour < 18 -> say("Good afternoon", "Selamat petang")
-        else -> say("Good evening", "Selamat malam")
-    }
-    Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(Radius.large))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF06111F), Color(0xFF12405C))))
-            drawCircle(Color(0x33FFD9A0), h * .34f, Offset(w * .72f, h * .25f))
-            drawCircle(Color(0xFFFFD9A0), h * .21f, Offset(w * .72f, h * .25f))
-            val heights = listOf(.46f, .34f, .30f, .52f, .40f, .24f, .42f, .33f, .50f, .28f, .46f, .36f)
-            val step = w / heights.size
-            heights.forEachIndexed { i, part ->
-                drawRect(Color(0xFF03070E), Offset(i * step + 8f, h * (1 - part)), Size(step - 16f, h * part))
-                drawRect(Color(0xAAE8C27A), Offset(i * step + step * .3f, h * (1 - part) + h * .12f), Size(10f, 10f))
-            }
-        }
-        Surface(Modifier.align(Alignment.BottomStart).padding(20.dp), shape = RoundedCornerShape(Radius.medium),
-            color = Color(0xB30B0E14), contentColor = Color.White) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(greeting, style = MaterialTheme.typography.displaySmall)
-                Text(if (last == null) "Cinematic OS" else say("Last opened: ", "Terakhir dibuka: ") + last.name,
-                    color = Color.White.copy(alpha = .8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = .14f), contentColor = Color.White)
-                    if (last != null) Button(openLast, colors = colors) { Text(tr("Open again")) }
-                    Button(changeWallpaper, colors = colors) { Text(tr("Wallpaper")) }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun ClockCard(modifier: Modifier) {
     val now = rememberNow()
@@ -125,37 +93,30 @@ fun ClockCard(modifier: Modifier) {
     }
 }
 
-/** Weather, clock and shortcuts side by side on a wide screen, stacked on a narrow one. */
+/** Weather and clock side by side on a wide screen, stacked on a narrow one. */
 @Composable
-fun HomeWidgets(city: String, saveCity: (String) -> Unit, go: (String) -> Unit) {
-    val shortcuts: @Composable (Modifier) -> Unit = { modifier ->
-        HomeCard(modifier) {
-            Text(say("Shortcuts", "Pintasan"), style = MaterialTheme.typography.labelMedium)
-            listOf("Wi-Fi" to android.provider.Settings.ACTION_WIFI_SETTINGS, "Bluetooth" to android.provider.Settings.ACTION_BLUETOOTH_SETTINGS,
-                "Sound" to android.provider.Settings.ACTION_SOUND_SETTINGS, "Display" to android.provider.Settings.ACTION_DISPLAY_SETTINGS,
-                "Battery saver" to android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS).chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pair.forEach { (name, action) ->
-                        FilledTonalButton({ go(action) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Text(tr(name), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
+fun HomeWidgets(city: String, saveCity: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 720.dp) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HomeCard(Modifier.weight(1.5f)) { WeatherCard(city, saveCity) }
-            ClockCard(Modifier.weight(1f))
-            shortcuts(Modifier.weight(1.3f))
+        if (maxWidth >= 600.dp) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HomeCard(Modifier.weight(1.5f).fillMaxHeight()) { WeatherCard(city, saveCity) }
+            ClockCard(Modifier.weight(1f).fillMaxHeight())
         } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             HomeCard(Modifier.fillMaxWidth()) { WeatherCard(city, saveCity) }
             ClockCard(Modifier.fillMaxWidth())
-            shortcuts(Modifier.fillMaxWidth())
         }
     }
+}
+
+/** Time and battery, because the system bar is hidden. */
+@Composable
+private fun StatusText() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val now = rememberNow()
+    val battery = remember(now) {
+        context.getSystemService(android.os.BatteryManager::class.java).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+    }
+    Text(now.format(DateTimeFormatter.ofPattern("HH:mm")) + if (battery in 0..100) "  ·  $battery%" else "",
+        Modifier.padding(horizontal = 6.dp), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge)
 }
 
 /** Everything that used to be a long row of toolbar buttons, as one grid. */

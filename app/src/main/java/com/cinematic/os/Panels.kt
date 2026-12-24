@@ -25,7 +25,7 @@ fun GamePanel() {
             val battery = context.getSystemService(BatteryManager::class.java)
                 .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             val online = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
-            status = "Battery $battery%. Network ${if (online) "connected" else "offline"}."
+            status = say("Battery ", "Bateri ") + "$battery% · " + if (online) say("Online", "Dalam talian") else say("Offline", "Luar talian")
             delay(5000L * factor)
         }
     }
@@ -35,25 +35,9 @@ fun GamePanel() {
             listOf("Do Not Disturb" to "android.settings.ZEN_MODE_SETTINGS",
                 "Brightness" to Settings.ACTION_DISPLAY_SETTINGS, "Volume" to Settings.ACTION_SOUND_SETTINGS)
                 .forEach { (name, action) ->
-                    OutlinedButton({ runCatching { context.startActivity(Intent(action)) } }) { Text(name) }
+                    OutlinedButton({ runCatching { context.startActivity(Intent(action)) } }) { Text(tr(name)) }
                 }
         }
     }
 }
 
-@Composable
-fun Watchlist(titles: Set<String>, toggle: (String) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(title, { title = it }, Modifier.weight(1f), label = { Text("Add to watchlist") }, singleLine = true)
-            Button({ if (title.trim() !in titles) toggle(title.trim()); title = "" }, enabled = title.isNotBlank()) { Text(tr("Add")) }
-        }
-        titles.sorted().forEach {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(it, Modifier.weight(1f))
-                TextButton({ toggle(it) }) { Text(tr("Remove")) }
-            }
-        }
-    }
-}

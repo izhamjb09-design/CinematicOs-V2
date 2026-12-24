@@ -22,14 +22,11 @@ import kotlinx.coroutines.delay
 
 private const val SEP = "\u001F"
 
-// Posters come from the user's own images and installed games; AppGallery is opened by link
+// AppGallery has no public list of games, so new games come from the App Store chart and are looked up in AppGallery
 @Composable
 fun GamePosters(games: List<App>, saved: Set<String>, toggle: (String) -> Unit, open: (App) -> Unit) {
     val context = LocalContext.current
     val own = saved.sorted().map { it to it.split(SEP) }.filter { it.second.size == 3 }
-    val count = own.size + games.size
-    var index by remember { mutableIntStateOf(0) }
-    var paused by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var image by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
@@ -40,60 +37,45 @@ fun GamePosters(games: List<App>, saved: Set<String>, toggle: (String) -> Unit, 
             image = uri.toString()
         }
     }
-    val perf = LocalPerf.current
-    if (perf.level != AnimLevel.LOW && !perf.reducedMotion) WhileVisible(listOf(count, paused, adding, index)) {
-        if (count > 1 && !paused && !adding) { delay(6000); index = (index + 1) % count }
-    }
+    fun start(intent: Intent?) = runCatching { context.startActivity(intent!!) }
     fun view(url: String) {
-        val intent = if (url.isEmpty()) context.packageManager.getLaunchIntentForPackage("com.huawei.appmarket")
-            else Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        runCatching { context.startActivity(intent!!) }
-            .onFailure { Toast.makeText(context, "Can't open this on this device", Toast.LENGTH_SHORT).show() }
+        start(if (url.isEmpty()) context.packageManager.getLaunchIntentForPackage("com.huawei.appmarket") else Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            .onFailure { Toast.makeText(context, say("Can't open this on this device", "Tidak boleh dibuka pada peranti ini"), Toast.LENGTH_SHORT).show() }
     }
-
-    val i = if (count == 0) 0 else index.mod(count)
-    val poster = own.getOrNull(i)
-    val game = games.getOrNull(i - own.size)
-    Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(28.dp))
-        .background(Brush.linearGradient(listOf(Color(0xFF0D5C63), Color(0xFF221A55))))) {
-        if (poster != null) Wallpaper(poster.second[0])
-        if (game != null) Image(game.icon, null, Modifier.align(Alignment.CenterEnd).padding(48.dp).size(200.dp)
-            .clip(RoundedCornerShape(40.dp)))
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)
-            .background(Color(0xB3000000), RoundedCornerShape(20.dp)).padding(16.dp)) {
-            Text(poster?.second?.get(1) ?: game?.name ?: "Add your first game poster",
-                color = Color.White, style = MaterialTheme.typography.headlineMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (poster != null) Button({ view(poster.second[2]) }) { Text(tr("View in AppGallery")) }
-                if (game != null) Button({ open(game) }) { Text(tr("Play")) }
-                FilledTonalButton({ image = ""; name = ""; link = ""; adding = true }) { Text(tr("Add poster")) }
-                if (poster != null) FilledTonalButton({ toggle(poster.first) }) { Text(tr("Remove")) }
-            }
-        }
-        if (count > 1) Row(Modifier.align(Alignment.TopEnd).padding(12.dp), Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton({ index = (i - 1).mod(count) }) { Text("‹") }
-            FilledTonalButton({ paused = !paused }) { Text(if (paused) "Resume" else "Pause") }
-            FilledTonalButton({ index = (i + 1) % count }) { Text("›") }
-        }
+    fun findInStore(title: String) {
+        if (start(Intent(Intent.ACTION_VIEW, Uri.parse("appmarket://search?q=" + Uri.encode(title))).setPackage("com.huawei.appmarket")).isFailure)
+            view("https://appgallery.huawei.com/search/" + Uri.encode(title))
+    }
+    val ads = rememberFeed(Unit) { Feeds.games(context) }
+    val slides = own.map { (raw, p) ->
+        Slide(raw, p[1], tr("Your poster"), p[0], actions = listOf(tr("View in AppGallery") to { if (p[2].isEmpty()) findInStore(p[1]) else view(p[2]) }, tr("Remove") to { toggle(raw) }))
+    } + ads.data.orEmpty().map { g ->
+        Slide(g.id, g.name, "${g.maker} · " + say("Released ", "Dikeluarkan ") + g.released, g.shots.first(), true, credit = say("Popular new games · App Store Malaysia", "Permainan baharu popular · App Store Malaysia"),
+            actions = listOf(say("Search in AppGallery", "Cari di AppGallery") to { findInStore(g.name) }))
+    } + games.map { Slide(it.pkg, it.name, say("Installed", "Sudah dipasang"), null, icon = it.icon, actions = listOf(tr("Play") to { open(it) })) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Banner(slides, listOf(tr("Add poster") to { image = ""; name = ""; link = ""; adding = true }),
+            if (ads.failed) say("New games could not load", "Permainan baharu tidak dapat dimuatkan") else say("Loading new games…", "Memuatkan permainan baharu…"))
+        if (ads.failed) TextButton(ads.retry) { Text(say("New games could not load. Try again", "Permainan baharu tidak dapat dimuatkan. Cuba lagi")) }
     }
     if (adding) {
         val valid = link.isBlank() || link.startsWith("https://") || link.startsWith("appmarket://")
         AlertDialog(
             onDismissRequest = { adding = false },
-            title = { Text("Add game poster") },
+            title = { Text(tr("Add poster")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ pick.launch(arrayOf("image/*")) }) { Text(if (image.isEmpty()) "Choose image" else "Image selected") }
-                    OutlinedTextField(name, { name = it }, label = { Text("Game name") }, singleLine = true)
-                    OutlinedTextField(link, { link = it }, label = { Text("AppGallery link (optional)") },
+                    OutlinedButton({ pick.launch(arrayOf("image/*")) }) { Text(if (image.isEmpty()) say("Choose image", "Pilih gambar") else say("Image selected", "Gambar dipilih")) }
+                    OutlinedTextField(name, { name = it }, label = { Text(say("Game name", "Nama permainan")) }, singleLine = true)
+                    OutlinedTextField(link, { link = it }, label = { Text(say("AppGallery link (optional)", "Pautan AppGallery (pilihan)")) },
                         isError = !valid, singleLine = true)
                 }
             },
             confirmButton = {
                 TextButton({ toggle(listOf(image, name.trim(), link.trim()).joinToString(SEP)); adding = false },
-                    enabled = image.isNotEmpty() && name.isNotBlank() && valid) { Text("Save") }
+                    enabled = image.isNotEmpty() && name.isNotBlank() && valid) { Text(say("Save", "Simpan")) }
             },
-            dismissButton = { TextButton({ adding = false }) { Text("Cancel") } }
+            dismissButton = { TextButton({ adding = false }) { Text(say("Cancel", "Batal")) } }
         )
     }
 }

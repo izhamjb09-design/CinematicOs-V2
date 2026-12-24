@@ -10,6 +10,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
 private val tabs = listOf("Home", "Movies", "Music", "Gaming", "Apps")
+private fun Prefs.isVideo(a: App) = a.pkg !in videoRemove && (a.pkg in movies || a.pkg in videoAdd)
 private val movies = setOf("com.netflix.mediaclient", "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient",
     "com.google.android.youtube", "com.vuclip.viu", "com.iqiyi.i18n", "com.huawei.himovie", "com.huawei.himovie.overseas")
 private val music = setOf("com.spotify.music", "com.google.android.apps.youtube.music", "com.huawei.music",
@@ -77,8 +81,17 @@ class MainActivity : ComponentActivity() {
         if (uri != null) lifecycleScope.launch { report(runCatching { readBackup(uri) }.isSuccess, "Settings restored") }
     }
 
+    /** Full screen. A swipe from the edge shows the system bars for a moment. */
+    private fun hideBars() = WindowCompat.getInsetsController(window, window.decorView).run {
+        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        hide(WindowInsetsCompat.Type.systemBars())
+    }
+    override fun onWindowFocusChanged(focused: Boolean) { super.onWindowFocusChanged(focused); if (focused) hideBars() }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        hideBars()
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
@@ -119,6 +132,8 @@ class MainActivity : ComponentActivity() {
         var system by rememberSaveable { mutableStateOf(false) }
         var connect by rememberSaveable { mutableStateOf(false) }
         var connectPage by remember { mutableStateOf<String?>(null) }
+        // Which list the app picker is changing, "" when it is closed
+        var picker by rememberSaveable { mutableStateOf("") }
         // "" closed, otherwise the page of the settings grid
         var menu by rememberSaveable { mutableStateOf("") }
         var filter by rememberSaveable { mutableStateOf("All") }
@@ -195,9 +210,10 @@ class MainActivity : ComponentActivity() {
                     "Home" -> {
                         val last = prefs.recent.firstNotNullOfOrNull { p -> shown.find { it.pkg == p } }
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            HeroBanner(last, { last?.let(::open) }) { pickWall.launch(arrayOf("image/*")) }
+                            val chosen = shown.filter { it.pkg in prefs.hero }.ifEmpty { shown.filter(prefs::isVideo).take(4) }.ifEmpty { listOfNotNull(last) }
+                            LivePreview(chosen, { it.pkg in music || it.category == ApplicationInfo.CATEGORY_AUDIO }, ::open) { picker = "hero" }
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { HomeWidgets(prefs.city, vm::setCity) { start(Intent(it)) } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { HomeWidgets(prefs.city, vm::setCity) }
                         val fav = shown.filter { it.pkg in prefs.fav }
                         val pinned = shown.filter { it.pkg in prefs.pinned }
                         val recent = prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }
@@ -211,36 +227,40 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     "Movies" -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) { Watchlist(prefs.watch) { vm.toggle(WATCH, it) } }
-                        section("Your streaming apps", shown.filter { it.pkg in movies }, "No supported apps found")
+                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch) { vm.toggle(WATCH, it) } }
+                        section("Your streaming apps", shown.filter(prefs::isVideo), "No supported apps found")
+                        item(span = { GridItemSpan(maxLineSpan) }) { AddButton(say("Add app", "Tambah aplikasi")) { picker = "video" } }
                     }
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open)
                         }
-                        section("Your music apps", shown.filter { it.pkg in music }, "No supported apps found")
+                        item(span = { GridItemSpan(maxLineSpan) }) { MusicBrowser(prefs.player) }
                     }
                     "Gaming" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             GamePosters(shown.filter(prefs::isGame), prefs.gamePosters, { vm.toggle(GPOSTERS, it) }, ::open)
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) { GamePanel() }
+                        section("Games", shown.filter(prefs::isGame), say("No games yet", "Belum ada permainan"))
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Button({ start(Intent(Intent.ACTION_VIEW, Uri.parse("appmarket://details?id=com.huawei.appmarket"))) }) {
-                                Text("Open AppGallery")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AddButton(say("Add game", "Tambah permainan")) { picker = "game" }
+                                AddButton(tr("Open AppGallery"), "right") {
+                                    start(packageManager.getLaunchIntentForPackage("com.huawei.appmarket")
+                                        ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://appgallery.huawei.com")))
+                                }
                             }
                         }
-                        section("Games", shown.filter(prefs::isGame), "Long-press an app in Apps to add it")
                     }
                     else -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                                label = { Text(tr("Search apps")) }, singleLine = true)
+                            SearchField(query, { query = it }, tr("Search apps"))
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("All", "Games", "Video", "Music", "Other").forEach { FilterChip(filter == it, { filter = it }, { Text(it) }) }
-                                FilterChip(recentFirst, { recentFirst = !recentFirst }, { Text("Recent first") })
+                                listOf("All", "Games", "Video", "Music", "Other").forEach { FilterChip(filter == it, { filter = it }, { Text(tr(it)) }) }
+                                FilterChip(recentFirst, { recentFirst = !recentFirst }, { Text(tr("Recent first")) })
                                 FilterChip(showHidden, { showHidden = !showHidden }, { Text(tr("Show hidden")) })
                             }
                         }
@@ -257,6 +277,14 @@ class MainActivity : ComponentActivity() {
                         } else list, "No apps found")
                     }
                 }
+            }
+        }
+        if (picker.isNotEmpty()) PanelTheme {
+            when (picker) {
+                "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { vm.setVideo(it.pkg, !prefs.isVideo(it)) }) { picker = "" }
+                "game" -> AppPicker(tr("Games"), shown, prefs::isGame, { vm.setGame(it.pkg, !prefs.isGame(it)) }) { picker = "" }
+                "dock" -> AppPicker(tr("Dock"), shown, { it.pkg in prefs.pinned }, { vm.togglePin(it.pkg) }) { picker = "" }
+                else -> AppPicker(say("Home preview", "Preview di Utama"), shown, { it.pkg in prefs.hero }, { vm.toggle(HERO, it.pkg) }) { picker = "" }
             }
         }
         if (menu.isNotEmpty()) PanelTheme {
@@ -297,7 +325,7 @@ class MainActivity : ComponentActivity() {
             // Picking a theme or icon pack closes the whole menu
             SettingsMenu(title, items) { menu = "" }
         }
-        Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(5) }, prefs.side, { vm.set(SIDE, (prefs.side + 1) % 3) }, ::open)
+        Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(5) }, prefs.side, { vm.set(SIDE, (prefs.side + 1) % 3) }, { picker = "dock" }, ::open)
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { ConnectivityHub(connectPage) { connect = false; connectPage = null } }
         }
@@ -369,6 +397,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Composable
+    private fun AddButton(label: String, icon: String = "plus", click: () -> Unit) = FilledTonalButton(click) {
+        LineIcon(icon, size = 18.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(label)
+    }
+
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun Tile(app: App, prefs: Prefs) {
@@ -394,15 +429,15 @@ class MainActivity : ComponentActivity() {
             }
             DropdownMenu(menu, { menu = false }) {
                 fun act(f: () -> Unit) = { menu = false; f() }
-                DropdownMenuItem({ Text(if (app.pkg in prefs.pinned) "Unpin from Home" else "Pin to Home") },
+                DropdownMenuItem({ Text(if (app.pkg in prefs.pinned) tr("Unpin from Home") else tr("Pin to Home")) },
                     act { vm.togglePin(app.pkg) })
-                DropdownMenuItem({ Text(if (prefs.isGame(app)) "Remove from games" else "Add to games") },
+                DropdownMenuItem({ Text(if (prefs.isGame(app)) tr("Remove from games") else tr("Add to games")) },
                     act { vm.setGame(app.pkg, !prefs.isGame(app)) })
-                DropdownMenuItem({ Text(if (app.pkg in prefs.fav) "Remove favourite" else "Add favourite") },
+                DropdownMenuItem({ Text(if (app.pkg in prefs.fav) tr("Remove favourite") else tr("Add favourite")) },
                     act { vm.toggle(FAV, app.pkg) })
-                DropdownMenuItem({ Text(if (app.pkg in prefs.hidden) "Unhide" else "Hide") },
+                DropdownMenuItem({ Text(if (app.pkg in prefs.hidden) tr("Unhide") else tr("Hide")) },
                     act { vm.toggle(HIDDEN, app.pkg) })
-                DropdownMenuItem({ Text("App details") }, act {
+                DropdownMenuItem({ Text(tr("App details")) }, act {
                     start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.pkg}")))
                 })
             }

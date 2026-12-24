@@ -15,7 +15,8 @@ data class Prefs(
     val pinned: Set<String> = emptySet(), val added: Set<String> = emptySet(),
     val removed: Set<String> = emptySet(), val recent: List<String> = emptyList(),
     val fav: Set<String> = emptySet(), val hidden: Set<String> = emptySet(),
-    val theme: Int = 0, val side: Int = 0, val wall: String = "", val watch: Set<String> = emptySet(), val saverMin: Int = 2, val saverStyle: Int = 0, val player: String = "", val gamePosters: Set<String> = emptySet(), val chargeClock: Int = 1, val icons: Int = 0, val english: Int = 0, val city: String = "", val touch: String = "", val vp: String = "", val notes: String = "", val clips: String = "", val pins: String = "", val perf: String = "", val cc: String = ""
+    val theme: Int = 0, val side: Int = 0, val wall: String = "", val watch: Set<String> = emptySet(), val saverMin: Int = 2, val saverStyle: Int = 0, val player: String = "", val gamePosters: Set<String> = emptySet(), val chargeClock: Int = 1, val icons: Int = 0, val english: Int = 0, val city: String = "", val touch: String = "", val vp: String = "", val notes: String = "", val clips: String = "", val pins: String = "", val perf: String = "", val cc: String = "",
+    val hero: Set<String> = emptySet(), val videoAdd: Set<String> = emptySet(), val videoRemove: Set<String> = emptySet()
 ) {
     fun isGame(a: App) = a.pkg !in removed && (a.pkg in added || a.category == ApplicationInfo.CATEGORY_GAME)
 }
@@ -26,7 +27,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = app.store.data.map {
         Prefs(it[PINNED].orEmpty(), it[GAMES].orEmpty(), it[NOT_GAMES].orEmpty(),
             it[RECENT].orEmpty().split(",").filter(String::isNotEmpty),
-            it[FAV].orEmpty(), it[HIDDEN].orEmpty(), it[THEME] ?: 0, it[SIDE] ?: 0, it[WALL].orEmpty(), it[WATCH].orEmpty(), it[SAVER_MIN] ?: 2, it[SAVER_STYLE] ?: 0, it[PLAYER].orEmpty(), it[GPOSTERS].orEmpty(), it[CHARGE_CLOCK] ?: 1, it[ICONS] ?: 0, it[ENGLISH] ?: 0, it[WX_CITY].orEmpty(), it[TOUCH].orEmpty(), it[VP].orEmpty(), it[NOTES].orEmpty(), it[CLIPS].orEmpty(), it[PIN_PANEL].orEmpty(), it[PERF].orEmpty(), it[CC].orEmpty())
+            it[FAV].orEmpty(), it[HIDDEN].orEmpty(), it[THEME] ?: 0, it[SIDE] ?: 0, it[WALL].orEmpty(), it[WATCH].orEmpty(), it[SAVER_MIN] ?: 2, it[SAVER_STYLE] ?: 0, it[PLAYER].orEmpty(), it[GPOSTERS].orEmpty(), it[CHARGE_CLOCK] ?: 1, it[ICONS] ?: 0, it[ENGLISH] ?: 0, it[WX_CITY].orEmpty(), it[TOUCH].orEmpty(), it[VP].orEmpty(), it[NOTES].orEmpty(), it[CLIPS].orEmpty(), it[PIN_PANEL].orEmpty(), it[PERF].orEmpty(), it[CC].orEmpty(), it[HERO].orEmpty(), it[VIDEO_ADD].orEmpty(), it[VIDEO_REMOVE].orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs())
 
     private var banners = false
@@ -66,6 +67,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun setCity(city: String) = edit { it[WX_CITY] = city }
     fun setTouch(value: String) = edit { it[TOUCH] = value }
     fun update(key: Preferences.Key<String>, change: (String) -> String) = edit { it[key] = change(it[key].orEmpty()) }
+    fun setVideo(pkg: String, on: Boolean) = edit {
+        it[VIDEO_ADD] = if (on) it[VIDEO_ADD].orEmpty() + pkg else it[VIDEO_ADD].orEmpty() - pkg
+        it[VIDEO_REMOVE] = if (on) it[VIDEO_REMOVE].orEmpty() - pkg else it[VIDEO_REMOVE].orEmpty() + pkg
+    }
     fun setGame(pkg: String, game: Boolean) = edit {
         it[GAMES] = if (game) it[GAMES].orEmpty() + pkg else it[GAMES].orEmpty() - pkg
         it[NOT_GAMES] = if (game) it[NOT_GAMES].orEmpty() - pkg else it[NOT_GAMES].orEmpty() + pkg

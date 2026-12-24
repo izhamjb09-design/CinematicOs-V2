@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 
 @Composable
-fun BoxScope.Dock(apps: List<App>, side: Int, move: () -> Unit, open: (App) -> Unit) {
+fun BoxScope.Dock(apps: List<App>, side: Int, move: () -> Unit, add: () -> Unit, open: (App) -> Unit) {
     var open_ by remember { mutableStateOf(true) }
     var drag by remember(side) { mutableStateOf(Offset.Zero) }
     val vertical = side != 0
@@ -22,7 +22,7 @@ fun BoxScope.Dock(apps: List<App>, side: Int, move: () -> Unit, open: (App) -> U
         IconButton({ open_ = !open_ }) { LineIcon(if (open_) "hide" else "show") }
         if (open_) {
             apps.forEach { AppIcon(it, it.name, 52.dp, Modifier.clickable { open(it) }) }
-            if (apps.isEmpty()) Text(say("Pin apps to fill", "Semat aplikasi di sini"))
+            IconButton(add) { LineIcon("plus") }
             IconButton(move) { LineIcon("move") }
         }
     }
