@@ -138,7 +138,7 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
         .background(Brush.linearGradient(listOf(Color(0xFF14202E), Color(0xFF0A0E15))))) {
         if (slide?.image != null) {
             AsyncImage(slide.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (slide.poster) .35f else 1f)
-            if (slide.poster) AsyncImage(slide.image, null, Modifier.align(Alignment.CenterEnd).padding(end = 72.dp, top = 24.dp, bottom = 24.dp)
+            if (slide.poster) AsyncImage(slide.image, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp, top = 24.dp, bottom = 24.dp)
                 .fillMaxHeight().clip(RoundedCornerShape(Radius.medium)), contentScale = ContentScale.Fit)
         } else if (slide?.icon != null) Image(slide.icon, null, Modifier.align(Alignment.CenterEnd).padding(end = 72.dp).size(170.dp)
             .clip(RoundedCornerShape(36.dp)))

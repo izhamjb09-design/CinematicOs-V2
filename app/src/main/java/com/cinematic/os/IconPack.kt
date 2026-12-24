@@ -55,12 +55,16 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
         Box(modifier.size(size * 1.78f, size).clip(look.corner(size)).background(card)
             .border(1.dp, Color.White.copy(alpha = .08f), look.corner(size)), Alignment.Center) {
             val banner = app.banner
+            val side = size * (if (look.shape == 2) .2f else .11f)
+            // The longest word has to fit on one line
+            val word = app.name.split(' ').maxOf { it.length }.coerceAtLeast(1)
+            val letter = minOf(size.value / 5.4f, (size * 1.78f - side * 2 - size * .65f).value / (word * .6f)).coerceAtLeast(size.value / 9)
             if (banner != null) Image(banner, label ?: app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Row(Modifier.fillMaxWidth().padding(horizontal = size * (if (look.shape == 2) .2f else .11f)).semantics(mergeDescendants = true) { label?.let { contentDescription = it } },
+            else Row(Modifier.fillMaxWidth().padding(horizontal = side).semantics(mergeDescendants = true) { label?.let { contentDescription = it } },
                 Arrangement.spacedBy(size * .09f), Alignment.CenterVertically) {
                 Image(icon, null, Modifier.size(size * .56f).clip(RoundedCornerShape(size * .13f)))
                 Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    fontSize = (size.value / 5.4f).sp, lineHeight = (size.value / 4.5f).sp, fontWeight = FontWeight.Medium)
+                    fontSize = letter.sp, lineHeight = (letter * 1.2f).sp, fontWeight = FontWeight.Medium)
             }
         }
         return
