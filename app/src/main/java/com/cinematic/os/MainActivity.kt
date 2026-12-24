@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
             // The chosen service fills the whole tab
             if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f))
-            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; 8 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), verticalArrangement = Arrangement.spacedBy(12.dp),
+            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 120.dp)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(tr(text), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
@@ -424,9 +424,9 @@ class MainActivity : ComponentActivity() {
                     if (perf.level == AnimLevel.LOW || perf.reducedMotion) open(app)
                     else if (!flip.isRunning) scope.launch { flip.animateTo(1f, tween(220)); open(app); delay(700); flip.snapTo(0f) }
                 }, onLongClick = { menu = true })
-                .padding(if (prefs.icons == 8) 6.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.ambient()) { AppIcon(app, if (prefs.icons == 8) app.name else null, 72.dp * LocalIconLook.current.scale) }
-                if (LocalIconPack.current != 8) Text(app.name, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                .padding(if (isCardPack(prefs.icons)) 6.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.ambient()) { AppIcon(app, if (isCardPack(prefs.icons)) app.name else null, 72.dp * LocalIconLook.current.scale) }
+                if (!isCardPack(LocalIconPack.current)) Text(app.name, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(menu, { menu = false }) {
                 fun act(f: () -> Unit) = { menu = false; f() }

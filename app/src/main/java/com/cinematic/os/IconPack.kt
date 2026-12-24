@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-val iconPacks = listOf("Original", "Glass", "Cinema Gold", "Soft Neon", "Minimal Mono", "Follow theme", "Glass and theme", "Poster tile", "Android TV")
+val iconPacks = listOf("Original", "Glass", "Cinema Gold", "Soft Neon", "Minimal Mono", "Follow theme", "Glass and theme", "Poster tile", "Android TV", "Android TV Dark", "Android TV White", "Android TV Glass")
+/** The card packs made for this launcher. */
+fun isCardPack(pack: Int) = pack in 8..11
 val LocalIconPack = compositionLocalOf { 8 }
 
 /** Shape: 0 square, 1 rounded, 2 round. Size: 0 small, 1 medium, 2 large. */
@@ -48,11 +50,12 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
     val icon = app.icon
     val look = LocalIconLook.current
     // Tiny icons in lists stay plain: a card with a name would be unreadable there
-    if (pack == 8 && size >= 50.dp) {
+    if (isCardPack(pack) && size >= 50.dp) {
         // Android TV card: the app's own TV banner if it has one, otherwise its logo and name on its own colour
         // Pure black would disappear on the dark home screen
-        val card = Color(app.color).let { if (it.luminance() < .012f) Color(0xFF1B1E25) else it }
-        val ink = if (card.luminance() > .45f) Color(0xFF22252B) else Color.White
+        val own = Color(app.color).let { if (it.luminance() < .012f) Color(0xFF1B1E25) else it }
+        val card = when (pack) { 9 -> Color(0xFF1B1D23); 10 -> Color(0xFFF4F5F7); 11 -> Color.White.copy(alpha = .14f); else -> own }
+        val ink = if (pack != 11 && card.luminance() > .45f) Color(0xFF22252B) else Color.White
         Box(modifier.size(size * 1.78f, size).clip(look.corner(size)).background(card)
             .border(1.dp, Color.White.copy(alpha = .08f), look.corner(size)), Alignment.Center) {
             val banner = app.banner
@@ -60,10 +63,13 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
             // The longest word has to fit on one line
             val word = app.name.split(' ').maxOf { it.length }.coerceAtLeast(1)
             val letter = minOf(size.value / 5.4f, (size * 1.78f - side * 2 - size * .65f).value / (word * .6f)).coerceAtLeast(size.value / 9)
-            if (banner != null) Image(banner, label ?: app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (banner != null && pack == 8) Image(banner, label ?: app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Row(Modifier.fillMaxWidth().padding(horizontal = side).semantics(mergeDescendants = true) { label?.let { contentDescription = it } },
                 Arrangement.spacedBy(size * .09f), Alignment.CenterVertically) {
-                Image(app.logo ?: icon, null, Modifier.size(size * .56f).then(if (app.logo == null || app.tile) Modifier.clip(RoundedCornerShape(size * .13f)) else Modifier))
+                // On the plain cards the logo keeps a small tile in the app's own colour
+                if (pack != 8) Box(Modifier.size(size * .54f).clip(RoundedCornerShape(size * .14f)).background(own), Alignment.Center) {
+                    Image(app.logo ?: icon, null, Modifier.size(size * if (app.logo == null || app.tile) .54f else .38f))
+                } else Image(app.logo ?: icon, null, Modifier.size(size * .56f).then(if (app.logo == null || app.tile) Modifier.clip(RoundedCornerShape(size * .13f)) else Modifier))
                 Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     fontSize = letter.sp, lineHeight = (letter * 1.2f).sp, fontWeight = FontWeight.Medium)
             }
@@ -121,7 +127,8 @@ fun IconSettings(samples: List<App>, pack: Int, look: IconLook, setPack: (Int) -
                 }
                 choice(say("Shape", "Bentuk"), listOf(say("Square", "Petak"), say("Rounded", "Bulat sikit"), say("Round", "Bulat")), look.shape, setShape)
                 choice(say("Size", "Saiz"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), look.size, setSize)
-                choice(say("Style", "Gaya"), listOf(iconPacks[8]) + iconPacks.dropLast(1), (pack + 1) % iconPacks.size) { setPack(if (it == 0) 8 else it - 1) }
+                val order = (8..11) + (0..7)
+                choice(say("Icon pack", "Pek ikon"), order.map { iconPacks[it] }, order.indexOf(pack)) { setPack(order[it]) }
             }
         }
     }
