@@ -163,6 +163,7 @@ private fun captureLauncher(activity: ComponentActivity) {
     }, main)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
@@ -272,6 +273,8 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         val tall = maxHeight > maxWidth
         val u = minOf(maxWidth * (if (tall) .92f else .69f) / 8.56f, maxHeight * .74f / 4.78f)
         val gap = u * .26f
+        val pageWide = minOf(u * 6 + gap * 5, maxWidth * .92f)
+        val pageTall = maxHeight * .86f
         val big = u * 2 + gap
         val glass = remember(layout.quality, layout.opacity, screen, u, perf.level) { Glass(if (perf.level == AnimLevel.LOW) GlassQuality.LITE else layout.quality, layout.opacity, screen, u) }
         val quiet = remember { MutableInteractionSource() }
@@ -394,7 +397,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
 
                 var last by remember { mutableStateOf(page) }
                 if (page.isNotEmpty()) last = page
-                if (wide > .01f) Column(Modifier.graphicsLayer { alpha = wide; scaleX = .86f + wide * .14f; scaleY = scaleX }.width(minOf(u * 6 + gap * 5, maxWidth * .92f)).heightIn(max = maxHeight * .86f)
+                if (wide > .01f) Column(Modifier.graphicsLayer { alpha = wide; scaleX = .86f + wide * .14f; scaleY = scaleX }.width(pageWide).heightIn(max = pageTall)
                     .glassPane(u * .58f).background(Color(0xFF15171B).copy(alpha = .3f)).clickable(quiet, null) {}.verticalScroll(rememberScrollState()).padding(u * .32f), Arrangement.spacedBy(u * .1f)) {
                     Row(Modifier.fillMaxWidth().padding(bottom = u * .08f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Words(when (last) { "net" -> say("Connections", "Sambungan"); "media" -> say("Now playing", "Sedang dimainkan"); "device" -> say("Sound and devices", "Bunyi dan peranti"); else -> say("Customise Control Center", "Ubah suai Control Center") }, .26f, Modifier.weight(1f), bold = true)
