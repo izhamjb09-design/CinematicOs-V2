@@ -38,7 +38,11 @@ fun Screensaver(minutes: Int, style: Int, chargeClock: Boolean, wall: String, la
         }
     }
     val context = LocalContext.current
-    var plugged by remember { mutableStateOf(false) }
+    var plugged by remember {
+        mutableStateOf((context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0)
+    }
+    // Only plugging in shows the clock, not opening the launcher while it is already charging
+    var watching by remember { mutableStateOf(false) }
     var byCharger by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
@@ -49,6 +53,7 @@ fun Screensaver(minutes: Int, style: Int, chargeClock: Boolean, wall: String, la
         onDispose { context.unregisterReceiver(receiver) }
     }
     LaunchedEffect(plugged) {
+        if (!watching) { watching = true; return@LaunchedEffect }
         if (plugged && chargeClock) { byCharger = true; idle = true }
         else if (!plugged && byCharger) { byCharger = false; idle = false }
     }

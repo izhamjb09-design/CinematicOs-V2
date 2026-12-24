@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -45,6 +46,7 @@ val AppType = Typography().run {
 fun ColorScheme.calm(top: Color): ColorScheme {
     fun tone(lift: Float) = lerp(lerp(background, top, .22f), onBackground, lift)
     return copy(
+        onPrimary = if (primary.luminance() > .3f) Color(0xFF0C1018) else Color.White,
         surface = tone(.02f), surfaceVariant = tone(.10f), surfaceContainerLowest = tone(0f),
         surfaceContainerLow = tone(.04f), surfaceContainer = tone(.06f), surfaceContainerHigh = tone(.08f),
         surfaceContainerHighest = tone(.11f), secondaryContainer = tone(.14f), onSecondaryContainer = onBackground,

@@ -33,6 +33,7 @@ for a in .github/test/stub/build/outputs/apk/*/debug/*.apk; do adb install -r "$
 adb shell am force-stop $P; adb shell run-as $P rm -rf cache/feeds
 adb shell svc wifi enable; adb shell svc data enable; sleep 15
 adb shell am start -W -n $P/.MainActivity; shot live_home 25
+tap Aplikasi; shot cards; tap Tetapan; sleep 2; tap Ikon; shot icon_settings; tap Bulat; tap Besar; shot icon_round; tap Tutup; shot cards_round
 tap Filem; shot live_movies 20; tap iQIYI; shot site_iqiyi 30; tap Viu; shot site_viu 30
 tap Muzik; shot live_music 15; adb shell input swipe 1200 1500 1200 500 300; shot live_music2 10; tap Permainan; shot live_games 20
 adb logcat -d | grep -E "FATAL|AndroidRuntime" | head -40

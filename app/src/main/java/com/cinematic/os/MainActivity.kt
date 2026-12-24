@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { malay = prefs.english == 0 }
             val theme = themes.getOrElse(prefs.theme) { themes[0] }
             MaterialTheme(adapt(theme.scheme().calm(theme.top), Vp(prefs.vp)), AppShapes, AppType) {
-                CompositionLocalProvider(LocalIconPack provides prefs.icons, 
+                CompositionLocalProvider(LocalIconPack provides prefs.icons, LocalIconLook provides IconLook(prefs.iconShape, prefs.iconSize),
                     LocalThemeTop provides if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.top) {
                 Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { Launcher() }
                 }
@@ -196,13 +196,13 @@ class MainActivity : ComponentActivity() {
         EdgeGlow()
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
         Column(Modifier.fillMaxSize()
-            .systemBarsPadding().padding(horizontal = 32.dp)) {
+            .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp)) {
             TopBar(tabs, tab, { tab = it }, { tab = "Apps" }, { alerts = true }, { controls = true }) { menu = "main" }
             val video = shown.filter(prefs::isVideo)
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
             // The chosen service fills the whole tab
             if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f))
-            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; 8 -> 160.dp; else -> 120.dp }), verticalArrangement = Arrangement.spacedBy(12.dp),
+            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; 8 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 120.dp)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(tr(text), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
@@ -297,11 +297,10 @@ class MainActivity : ComponentActivity() {
             fun onOff(on: Boolean) = if (on) say("On", "Hidup") else say("Off", "Mati")
             val items = when (menu) {
                 "theme" -> themes.mapIndexed { i, t -> MenuItem("theme", t.name, if (i == prefs.theme) say("Selected", "Dipilih") else "") { vm.set(THEME, i) } }
-                "icons" -> iconPacks.mapIndexed { i, name -> MenuItem("icons", name, if (i == prefs.icons) say("Selected", "Dipilih") else "") { vm.set(ICONS, i) } }
                 else -> listOfNotNull(
                     MenuItem("sliders", tr("Control Center")) { controls = true },
                     MenuItem("theme", tr("Theme"), themes.getOrElse(prefs.theme) { themes[0] }.name, true) { menu = "theme" },
-                    MenuItem("icons", tr("Icon packs"), "", true) { menu = "icons" },
+                    MenuItem("icons", tr("Icons"), say("Shape, size", "Bentuk, saiz"), true) { menu = "icons" },
                     MenuItem("wallpaper", tr("Wallpaper")) { pickWall.launch(arrayOf("image/*")) },
                     if (prefs.wall.isEmpty()) null else MenuItem("restore", tr("Reset wallpaper")) { vm.setWall("") },
                     MenuItem("visual", say("Visual", "Visual"), say("Productivity", "Produktiviti")) { center = true },
@@ -327,9 +326,11 @@ class MainActivity : ComponentActivity() {
                     MenuItem("settings", say("Android settings", "Tetapan Android")) { start(Intent(Settings.ACTION_SETTINGS)) },
                     MenuItem("home", tr("Set as launcher")) { start(Intent(Settings.ACTION_HOME_SETTINGS)) })
             }
-            val title = when (menu) { "theme" -> tr("Theme"); "icons" -> tr("Icon packs"); else -> tr("Settings") }
+            val title = when (menu) { "theme" -> tr("Theme"); else -> tr("Settings") }
             // Picking a theme or icon pack closes the whole menu
-            SettingsMenu(title, items) { menu = "" }
+            if (menu == "icons") IconSettings(shown.sortedByDescending { it.pkg in movies || it.pkg in music }, prefs.icons, IconLook(prefs.iconShape, prefs.iconSize),
+                { vm.set(ICONS, it) }, { vm.set(ICON_SHAPE, it) }, { vm.set(ICON_SIZE, it) }) { menu = "" }
+            else SettingsMenu(title, items) { menu = "" }
         }
         if (site == null) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(5) }, prefs.side, { vm.set(SIDE, (prefs.side + 1) % 3) }, { picker = "dock" }, ::open)
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
@@ -436,8 +437,8 @@ class MainActivity : ComponentActivity() {
                     if (perf.level == AnimLevel.LOW || perf.reducedMotion) open(app)
                     else if (!flip.isRunning) scope.launch { flip.animateTo(1f, tween(220)); open(app); delay(700); flip.snapTo(0f) }
                 }, onLongClick = { menu = true })
-                .padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.ambient()) { AppIcon(app, null, 72.dp) }
+                .padding(if (prefs.icons == 8) 6.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.ambient()) { AppIcon(app, if (prefs.icons == 8) app.name else null, 72.dp * LocalIconLook.current.scale) }
                 if (LocalIconPack.current != 8) Text(app.name, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(menu, { menu = false }) {

@@ -21,14 +21,14 @@ fun BoxScope.Dock(apps: List<App>, side: Int, move: () -> Unit, add: () -> Unit,
     val items: @Composable () -> Unit = {
         IconButton({ open_ = !open_ }) { LineIcon(if (open_) "hide" else "show") }
         if (open_) {
-            apps.forEach { AppIcon(it, it.name, 52.dp, Modifier.clickable { open(it) }) }
+            apps.forEach { AppIcon(it, it.name, 54.dp * LocalIconLook.current.scale.coerceIn(.93f, 1.2f), Modifier.clickable { open(it) }) }
             IconButton(add) { LineIcon("plus") }
             IconButton(move) { LineIcon("move") }
         }
     }
     val align = when (side) { 1 -> Alignment.CenterStart; 2 -> Alignment.CenterEnd; else -> Alignment.BottomCenter }
     Surface(
-        Modifier.align(align).navigationBarsPadding().padding(12.dp)
+        Modifier.align(align).padding(12.dp)
             .offset { IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) }
             .pointerInput(side) { detectDragGestures { change, amount -> change.consume(); drag += amount } },
         shape = RoundedCornerShape(Radius.large), color = MaterialTheme.colorScheme.surface.copy(alpha = .78f),

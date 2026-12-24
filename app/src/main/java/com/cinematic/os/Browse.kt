@@ -74,6 +74,7 @@ fun SearchField(value: String, change: (String) -> Unit, hint: String, modifier:
 fun AppPicker(title: String, apps: List<App>, chosen: (App) -> Boolean, toggle: (App) -> Unit, close: () -> Unit) {
     var query by remember { mutableStateOf("") }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        KeepFullScreen()
         Surface(Modifier.padding(24.dp).widthIn(max = 760.dp).fillMaxWidth(), shape = RoundedCornerShape(Radius.large),
             color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -239,8 +240,8 @@ fun ShowBrowser(watch: Set<String>, toggle: (String) -> Unit) {
                             Box(Modifier.padding(7.dp)) { LineIcon(if (saved) "check" else "plus", size = 16.dp) }
                         }
                     }
-                    Text(show.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                    Text(listOf(show.channel, show.detail).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                    Text(show.title, Modifier.padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                    Text(listOf(show.channel, show.detail).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(start = 6.dp, end = 4.dp, bottom = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -320,9 +321,9 @@ fun MusicBrowser(app: String) {
                 Column(Modifier.width(140.dp).clip(RoundedCornerShape(Radius.medium)).clickable { album = if (album?.id == a.id) null else a },
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AsyncImage(a.art, null, Modifier.size(140.dp).clip(RoundedCornerShape(Radius.medium)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
-                    Text(a.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
+                    Text(a.title, Modifier.padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
                         color = if (album?.id == a.id) MaterialTheme.colorScheme.primary else Color.Unspecified)
-                    Text(a.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                    Text(a.artist, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

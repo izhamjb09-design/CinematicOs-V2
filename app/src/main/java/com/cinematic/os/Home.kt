@@ -123,10 +123,24 @@ private fun StatusText() {
         Modifier.padding(horizontal = 6.dp), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge)
 }
 
+/** A dialog is its own window and would bring the system bars back, so it hides them too. */
+@Composable
+fun KeepFullScreen() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return
+    LaunchedEffect(window) {
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+}
+
 /** Everything that used to be a long row of toolbar buttons, as one grid. */
 @Composable
 fun SettingsMenu(title: String, items: List<MenuItem>, close: () -> Unit) {
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        KeepFullScreen()
         Surface(Modifier.padding(24.dp).widthIn(max = 720.dp).fillMaxWidth(), shape = RoundedCornerShape(Radius.large),
             color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {

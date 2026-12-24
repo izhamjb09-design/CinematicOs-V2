@@ -9,6 +9,7 @@ var malay by mutableStateOf(true)
 fun tr(text: String) = if (malay) words[text] ?: text else text
 
 private val words = mapOf(
+    "Home" to "Utama",
     "For You" to "Untuk Anda",
     "Movies" to "Filem",
     "Music" to "Muzik",

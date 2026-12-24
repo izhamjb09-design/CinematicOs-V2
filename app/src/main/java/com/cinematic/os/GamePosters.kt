@@ -64,6 +64,7 @@ fun GamePosters(games: List<App>, saved: Set<String>, toggle: (String) -> Unit, 
             onDismissRequest = { adding = false },
             title = { Text(tr("Add poster")) },
             text = {
+                KeepFullScreen()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ pick.launch(arrayOf("image/*")) }) { Text(if (image.isEmpty()) say("Choose image", "Pilih gambar") else say("Image selected", "Gambar dipilih")) }
                     OutlinedTextField(name, { name = it }, label = { Text(say("Game name", "Nama permainan")) }, singleLine = true)

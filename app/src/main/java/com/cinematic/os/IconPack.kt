@@ -1,12 +1,15 @@
 package com.cinematic.os
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -15,10 +18,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 val iconPacks = listOf("Original", "Glass", "Cinema Gold", "Soft Neon", "Minimal Mono", "Follow theme", "Glass and theme", "Poster tile", "Android TV")
-val LocalIconPack = compositionLocalOf { 0 }
+val LocalIconPack = compositionLocalOf { 8 }
+
+/** Shape: 0 square, 1 rounded, 2 round. Size: 0 small, 1 medium, 2 large. */
+data class IconLook(val shape: Int = 1, val size: Int = 1) {
+    val scale get() = when (size) { 0 -> .8f; 2 -> 1.35f; else -> 1f }
+    fun corner(height: Dp, icon: Boolean = false) = RoundedCornerShape(when (shape) {
+        0 -> 0.dp; 2 -> height / 2; else -> if (icon) height / 4 else height * .1f
+    })
+}
+val LocalIconLook = compositionLocalOf { IconLook() }
 
 // Greyscale, then multiplied by one colour. The app's own artwork is kept
 private fun tint(c: Color): ColorFilter {
@@ -30,23 +46,28 @@ private fun tint(c: Color): ColorFilter {
 fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
     val pack = LocalIconPack.current
     val icon = app.icon
-    if (pack == 8) {
-        // Android TV style: the app's own TV banner if it has one, otherwise icon and name
-        Box(modifier.size(size * 1.78f, size).clip(RoundedCornerShape(8.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF3C4356), Color(0xFF1C202B)))), Alignment.Center) {
+    val look = LocalIconLook.current
+    // Tiny icons in lists stay plain: a card with a name would be unreadable there
+    if (pack == 8 && size >= 50.dp) {
+        // Android TV card: the app's own TV banner if it has one, otherwise its logo and name on its own colour
+        val card = Color(app.color)
+        val ink = if (card.luminance() > .45f) Color(0xFF22252B) else Color.White
+        Box(modifier.size(size * 1.78f, size).clip(look.corner(size)).background(card)
+            .border(1.dp, Color.White.copy(alpha = .08f), look.corner(size)), Alignment.Center) {
             val banner = app.banner
-            if (banner != null) Image(banner, label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Row(Modifier.padding(6.dp).semantics(mergeDescendants = true) { label?.let { contentDescription = it } },
-                Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Image(icon, null, Modifier.size(size * .5f).clip(RoundedCornerShape(8.dp)))
-                Text(app.name, color = Color.White, maxLines = 2, fontSize = (size.value / 6).sp)
+            if (banner != null) Image(banner, label ?: app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Row(Modifier.fillMaxWidth().padding(horizontal = size * (if (look.shape == 2) .2f else .11f)).semantics(mergeDescendants = true) { label?.let { contentDescription = it } },
+                Arrangement.spacedBy(size * .09f), Alignment.CenterVertically) {
+                Image(icon, null, Modifier.size(size * .56f).clip(RoundedCornerShape(size * .13f)))
+                Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    fontSize = (size.value / 5.4f).sp, lineHeight = (size.value / 4.5f).sp, fontWeight = FontWeight.Medium)
             }
         }
         return
     }
     val accent = MaterialTheme.colorScheme.primary
     val gold = Color(0xFFF4C95D)
-    val shape = RoundedCornerShape(size / 4)
+    val shape = look.corner(size, true)
     val wide = pack == 7
     val fill: Brush? = when (pack) {
         1 -> Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x1AFFFFFF)))
@@ -67,6 +88,36 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
     if (edge != null) box = box.border(if (pack == 3) 2.dp else 1.dp, edge, shape)
     Box(box, Alignment.Center) {
         val inset = if (fill != null) size * .14f else 0.dp
-        Image(icon, label, Modifier.size(size - inset * 2).clip(RoundedCornerShape(size / 5)), colorFilter = filter)
+        Image(icon, label, Modifier.size(size - inset * 2).clip(if (fill != null) RoundedCornerShape(size / 5) else shape), colorFilter = filter)
+    }
+}
+
+/** Style, shape and size of every app icon, with a live sample made from the person's own apps. */
+@Composable
+fun IconSettings(samples: List<App>, pack: Int, look: IconLook, setPack: (Int) -> Unit, setShape: (Int) -> Unit, setSize: (Int) -> Unit, close: () -> Unit) {
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        KeepFullScreen()
+        Surface(Modifier.padding(24.dp).widthIn(max = 720.dp).fillMaxWidth(), shape = RoundedCornerShape(Radius.large),
+            color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Text(tr("Icons"), style = MaterialTheme.typography.titleLarge)
+                    TextButton(close) { Text(tr("Close")) }
+                }
+                Row(Modifier.fillMaxWidth().height(112.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    samples.take(3).forEach { AppIcon(it, it.name, 72.dp * look.scale) }
+                }
+                @Composable fun choice(title: String, names: List<String>, chosen: Int, pick: (Int) -> Unit) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                        names.forEachIndexed { i, name -> FilterChip(i == chosen, { pick(i) }, { Text(name) }) }
+                    }
+                }
+                choice(say("Shape", "Bentuk"), listOf(say("Square", "Petak"), say("Rounded", "Bulat sikit"), say("Round", "Bulat")), look.shape, setShape)
+                choice(say("Size", "Saiz"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), look.size, setSize)
+                choice(say("Style", "Gaya"), listOf(iconPacks[8]) + iconPacks.dropLast(1), (pack + 1) % iconPacks.size) { setPack(if (it == 0) 8 else it - 1) }
+            }
+        }
     }
 }
