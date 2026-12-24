@@ -1,0 +1,3 @@
+<resources>
+  <string name="edge_guard">Menutup bar notifikasi tablet semasa CinematicOS di hadapan, supaya swipe dari atas membuka panel CinematicOS. Tidak membaca kandungan skrin. (Covers the tablet\'s bar while CinematicOS is in front. It does not read the screen.)</string>
+</resources>

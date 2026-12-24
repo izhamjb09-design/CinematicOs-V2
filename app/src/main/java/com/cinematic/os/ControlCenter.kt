@@ -12,6 +12,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.MediaRouter
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.ConnectivityManager
@@ -25,21 +26,29 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.telephony.TelephonyManager
 import android.view.PixelCopy
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,15 +56,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -64,74 +77,69 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private class Glass(val quality: GlassQuality, val tint: Color, val accent: Color)
-private val LocalGlass = compositionLocalOf { Glass(GlassQuality.HIGH, Color(0xFF17294A), Color(0xFF8AB4F8)) }
-
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+private val BLUE = Color(0xFF2F7FE6)
+private val GREEN = Color(0xFF34C759)
 
-/** A rounded floating pane: tint, a light-catching rim and, at High, an inner glow and reflection. */
-private fun Modifier.glass(g: Glass, radius: Int = 26, lit: Boolean = false): Modifier {
-    val shape = RoundedCornerShape(radius.dp)
-    val base = when {
-        lit -> g.accent
-        g.quality == GlassQuality.LITE -> lerp(g.tint, Color.Black, .55f).copy(alpha = .96f)
-        else -> lerp(g.tint, Color.Black, .45f).copy(alpha = .62f)
-    }
-    if (g.quality == GlassQuality.LITE) return clip(shape).background(base)
-    val sheen = if (g.quality == GlassQuality.HIGH && !lit) .05f else 0f
-    return clip(shape).background(base)
-        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = sheen), Color.Transparent)))
-        .border(1.dp, Color.White.copy(alpha = .10f), shape)
+/** Text that grows with the panel, so the layout is the same on every screen. */
+@Composable
+private fun Words(text: String, part: Float, modifier: Modifier = Modifier, bold: Boolean = false, color: Color = Color.White, lines: Int = 1) {
+    val size = with(LocalDensity.current) { (LocalGlass.current.unit * part).toSp() }
+    Text(text, modifier, color, size, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, lineHeight = size * 1.2f, maxLines = lines, overflow = TextOverflow.Ellipsis)
 }
 
-/** Press springs the pane inwards; the Material ripple shows where it was touched. */
+/** A round key. [pane] keys are glass of their own, the others sit on a pane. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GlassTile(symbol: String, name: String, state: String, on: Boolean, modifier: Modifier = Modifier, click: () -> Unit) {
-    val g = LocalGlass.current
+private fun Key(icon: String, name: String, size: Dp, on: Color? = null, tint: Color = Color.White, pane: Boolean = false, hold: (() -> Unit)? = null, click: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && g.quality != GlassQuality.LITE) .97f else 1f,
-        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium), label = "press")
-    Column(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(18.dp))
-        .clickable(source, null, onClick = click).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(60.dp).glass(g, 30, on), Alignment.Center) { LineIcon(symbol, if (on) Color(0xFF0C111D) else Color.White, 24.dp) }
-        Spacer(Modifier.height(6.dp))
-        Text(name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-        Text(state, color = Color.White.copy(alpha = .65f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+    val scale by animateFloatAsState(if (pressed) .9f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "press")
+    val base = Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }
+    val rim = Brush.linearGradient(listOf(Color.White.copy(alpha = .5f), Color.White.copy(alpha = .06f), Color.White.copy(alpha = .3f)))
+    Box((if (pane && on == null) base.glassPane(size / 2) else base.clip(CircleShape).background(on ?: Color.White.copy(alpha = .1f)).border(1.dp, rim, CircleShape))
+        .combinedClickable(source, null, onLongClick = hold, onClick = click).semantics { contentDescription = name }, Alignment.Center) { GlassIcon(icon, size * .46f, tint) }
+}
+
+/** Drag anywhere on the bar. The value follows the finger, a tap jumps to that place, holding opens the details. */
+@Composable
+private fun GlassSlider(icon: String, name: String, value: Float, upright: Boolean, modifier: Modifier, hold: () -> Unit, change: (Float, Boolean) -> Unit) {
+    val unit = LocalGlass.current.unit
+    val now by rememberUpdatedState(value)
+    val send by rememberUpdatedState(change)
+    val open by rememberUpdatedState(hold)
+    var at by remember { mutableFloatStateOf(0f) }
+    var held by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (held) 1.025f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "hold")
+    val shown by animateFloatAsState(value, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh), label = "value")
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.glassPane(unit / 2).semantics { contentDescription = "$name ${(value * 100).roundToInt()}%" }
+        .pointerInput(upright) { detectTapGestures(onLongPress = { open() }) { send((if (upright) 1f - it.y / size.height else it.x / size.width).coerceIn(0f, 1f), true) } }
+        .pointerInput(upright) {
+            detectDragGestures(onDragStart = { held = true; at = now }, onDragEnd = { held = false; send(at, true) }, onDragCancel = { held = false; send(at, true) }) { c, d ->
+                c.consume()
+                at = (at + if (upright) -d.y / size.height else d.x / size.width).coerceIn(0f, 1f)
+                send(at, false)
+            }
+        }.drawBehind {
+            val fill = Color.White.copy(alpha = .42f)
+            if (upright) drawRect(fill, Offset(0f, size.height * (1 - shown)), androidx.compose.ui.geometry.Size(size.width, size.height * shown))
+            else drawRect(fill, size = androidx.compose.ui.geometry.Size(size.width * shown, size.height))
+        }) {
+        GlassIcon(icon, unit * .42f, modifier = if (upright) Modifier.align(Alignment.BottomCenter).padding(bottom = unit * .29f) else Modifier.align(Alignment.CenterStart).padding(start = unit * .29f))
     }
 }
 
 @Composable
-private fun Pane(title: String, key: String, expanded: String, expand: (String) -> Unit, modifier: Modifier = Modifier,
-                 content: @Composable ColumnScope.(Boolean) -> Unit) {
-    val g = LocalGlass.current
-    val open = key in expanded.split(",")
-    val animate = if (g.quality == GlassQuality.LITE) Modifier else Modifier.animateContentSize(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
-    Column(modifier.fillMaxWidth().glass(g).then(animate).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { expand(key) }, Arrangement.SpaceBetween) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            LineIcon(if (open) "show" else "hide", Color.White.copy(alpha = .7f), 18.dp)
+private fun Line(icon: String, name: String, state: String, on: Color? = null, click: () -> Unit) {
+    val u = LocalGlass.current.unit
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(u * .3f)).clickable(onClick = click).padding(u * .06f), Arrangement.spacedBy(u * .16f), Alignment.CenterVertically) {
+        Box(Modifier.size(u * .62f).clip(CircleShape).background(on ?: Color.White.copy(alpha = .14f)), Alignment.Center) { GlassIcon(icon, u * .3f) }
+        Column(Modifier.weight(1f)) {
+            Words(name, .18f, bold = true)
+            if (state.isNotEmpty()) Words(state, .145f, color = Color.White.copy(alpha = .72f))
         }
-        content(open)
+        GlassIcon("right", u * .2f, Color.White.copy(alpha = .6f))
     }
-}
-
-/** Very small copy of the wallpaper stretched full screen: a soft blur that also works on Android 10. */
-@Composable
-private fun rememberBackdrop(wall: String, quality: GlassQuality): ImageBitmap? {
-    val context = LocalContext.current
-    val image by produceState<ImageBitmap?>(null, wall, quality) {
-        value = if (wall.isEmpty() || quality == GlassQuality.LITE) null else withContext(Dispatchers.IO) {
-            runCatching {
-                val side = if (quality == GlassQuality.HIGH) 48 else 32
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, Uri.parse(wall))) { d, info, _ ->
-                    d.setTargetSize(side, maxOf(1, side * info.size.height / info.size.width))
-                }.asImageBitmap()
-            }.getOrNull()
-        }
-    }
-    return image
 }
 
 /** Saves a picture of the launcher window only. Android does not let an app capture other apps this way. */
@@ -156,39 +164,30 @@ private fun captureLauncher(activity: ComponentActivity) {
 }
 
 @Composable
-fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, openTheater: () -> Unit, close: () -> Unit) {
+fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
     val activity = context as ComponentActivity
     val audio = remember { context.getSystemService(AudioManager::class.java) }
-    val notifications = remember { context.getSystemService(NotificationManager::class.java) }
+    val alerts = remember { context.getSystemService(NotificationManager::class.java) }
     val camera = remember { context.getSystemService(CameraManager::class.java) }
     val perf = LocalPerf.current
     var tick by remember { mutableIntStateOf(0) }
     var torch by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf("") }
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var explain by remember { mutableStateOf(false) }
-    BackHandler { if (editing) editing = false else close() }
+    // "" is the panel itself; otherwise the pane that is opened wide
+    var page by rememberSaveable { mutableStateOf("") }
+    BackHandler { if (page.isEmpty()) close() else page = "" }
     WhileVisible(perf.updateFactor) { while (true) { delay(800L * perf.updateFactor); tick++ } }
 
-    val quality = if (perf.level == AnimLevel.LOW) GlassQuality.LITE else layout.quality
-    val theme = LocalThemeTop.current
-    // Tint follows the wallpaper when there is one, otherwise the theme
-    val tint by produceState(theme, wall, theme) { value = if (wall.isEmpty()) theme else coloursFrom(context, wall)?.let { Color(it.second) } ?: theme }
-    val backdrop = rememberBackdrop(wall, quality)
-    val glass = Glass(quality, tint, MaterialTheme.colorScheme.primary)
-
-    fun go(intent: Intent) = runCatching { context.startActivity(intent) }
-        .onFailure { toast(context, say("Not available on this device", "Tidak tersedia pada peranti ini")) }
-    fun go(action: String, own: Boolean = false) =
-        go(Intent(action).apply { if (own) data = Uri.parse("package:${context.packageName}") })
-    fun expand(key: String) {
-        val list = expanded.split(",").filter { it.isNotEmpty() }
-        expanded = (if (key in list) list - key else list + key).joinToString(",")
+    fun go(intent: Intent) = runCatching { context.startActivity(intent) }.isSuccess
+    fun go(action: String, own: Boolean = false) {
+        if (!go(Intent(action).apply { if (own) data = Uri.parse("package:${context.packageName}") })) toast(context, say("Not available on this device", "Tidak tersedia pada peranti ini"))
+    }
+    val record = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.let { ScreenRecorder.start(context.applicationContext, result.resultCode, it); close() }
     }
 
-    // tick re-reads system state, so changes made elsewhere show up
+    // tick re-reads the tablet's real state, so changes made elsewhere show up
     tick
     val resolver = context.contentResolver
     val unknown = say("Not available", "Tidak tersedia")
@@ -198,19 +197,17 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
     val bluetooth = runCatching { context.getSystemService(BluetoothManager::class.java).adapter?.isEnabled }.getOrNull()
     val airplane = Settings.Global.getInt(resolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
     val net = context.getSystemService(ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork) }
-    val network = when {
-        net == null -> say("No network", "Tiada rangkaian")
-        else -> (if (net.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) "Wi-Fi" else if (net.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) say("Mobile data", "Data mudah alih") else say("Network", "Rangkaian")) +
-            if (net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) say(" · internet available", " · internet tersedia") else say(" · no internet confirmed", " · internet tidak disahkan")
-    }
-    val autoLight = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+    val internet = net?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    val sim = runCatching { context.getSystemService(TelephonyManager::class.java).simState == TelephonyManager.SIM_STATE_READY }.getOrDefault(false)
+    val mobile = net?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
     val rotate = Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
-    val dnd = notifications.currentInterruptionFilter.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
+    val dnd = alerts.currentInterruptionFilter.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
     val saverOn = context.getSystemService(PowerManager::class.java).isPowerSaveMode
-    val muted = audio.isStreamMute(AudioManager.STREAM_MUSIC)
     val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
-    var volume by remember(tick) { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
-    var brightness by remember(autoLight) { mutableFloatStateOf(Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f) }
+    val realVolume = if (audio.isStreamMute(AudioManager.STREAM_MUSIC)) 0f else audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max
+    var volumeDrag by remember { mutableStateOf<Float?>(null) }
+    val volume = volumeDrag ?: realVolume
+    var bright by remember { mutableFloatStateOf(Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f) }
     val flashId = remember {
         runCatching { camera.cameraIdList.firstOrNull { camera.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } }.getOrNull()
     }
@@ -222,201 +219,247 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
         onDispose { camera.unregisterTorchCallback(callback) }
     }
     val listener = Settings.Secure.getString(resolver, "enabled_notification_listeners").orEmpty().contains(context.packageName + "/")
-    val player = runCatching {
-        context.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(context, MediaListener::class.java)).firstOrNull()
-    }.getOrNull()
+    val player = musicSessions(context)?.firstOrNull()
+    // The route Android itself uses for media at this moment
+    val route = runCatching { context.getSystemService(MediaRouter::class.java).getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO) }.getOrNull()
+    val wireless = route?.deviceType == MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH || audio.isBluetoothA2dpOn
+    val outputs = audioOutputs(context)
+    val output = if (wireless) outputs.firstOrNull { it.link == Link.BLUETOOTH }?.name ?: route?.name?.toString().orEmpty() else say("Tablet speaker", "Speaker tablet").takeIf { outputs.none { o -> o.link == Link.WIRED || o.link == Link.USB } } ?: route?.name?.toString().orEmpty()
+    fun chooseOutput() {
+        if (!go(Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", player?.packageName ?: context.packageName))) { openPanel("sound") }
+    }
+    fun wifiPanel() = go(Settings.Panel.ACTION_WIFI)
+    fun hotspot() { if (!go(Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"))) go(Settings.ACTION_WIRELESS_SETTINGS) }
 
-    fun tileInfo(id: String): Triple<String, String, Pair<String, Boolean>> = when (id) {
-        "focus" -> Triple("focus", say("Focus", "Fokus"), onOff(dnd) to dnd)
-        "record" -> Triple("record", say("Screen record", "Rakam skrin"), say("System only", "Guna sistem") to false)
-        "screenshot" -> Triple("screenshot", say("Screenshot", "Tangkap skrin"), say("Launcher only", "Launcher sahaja") to false)
-        "cast" -> Triple("cast", say("Screen cast", "Siaran skrin"), say("Open settings", "Buka tetapan") to false)
-        "torch" -> Triple("torch", say("Flashlight", "Lampu suluh"), (if (flashId == null) unknown else onOff(torch)) to torch)
-        else -> Triple("battery", say("Battery saver", "Penjimat bateri"), onOff(saverOn) to saverOn)
+    // icon, name, colour when it is on
+    fun tool(id: String): Triple<String, String, Color?> {
+        val on = Color.White.copy(alpha = .92f)
+        return when (id) {
+            "rotate" -> Triple("rotate", say("Rotation lock", "Kunci pusingan"), on.takeIf { !rotate })
+            "cast" -> Triple("cast", say("Screen cast", "Siaran skrin"), null)
+            "torch" -> Triple("torch", say("Flashlight", "Lampu suluh"), on.takeIf { torch })
+            "camera" -> Triple("camera", say("Camera", "Kamera"), null)
+            "bell" -> Triple("bell", say("Notifications", "Notifikasi"), null)
+            "timer" -> Triple("timer", say("Timer", "Pemasa"), on.takeIf { ToolClock.timerEnd > 0 })
+            "record" -> Triple("record", say("Screen recording", "Rakam skrin"), on.takeIf { ScreenRecorder.running })
+            "screenshot" -> Triple("screenshot", say("Screenshot", "Tangkap skrin"), null)
+            "focus" -> Triple("focus", say("Focus", "Fokus"), on.takeIf { dnd })
+            "battery" -> Triple("battery", say("Battery saver", "Penjimat bateri"), on.takeIf { saverOn })
+            else -> Triple("eq", "Equalizer", null)
+        }
     }
     fun act(id: String) {
         when (id) {
-            "focus" -> if (notifications.isNotificationPolicyAccessGranted) notifications.setInterruptionFilter(
-                if (dnd) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-            else go(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
-            "record" -> explain = true
-            "screenshot" -> { close(); Handler(Looper.getMainLooper()).postDelayed({ captureLauncher(activity) }, 600) }
+            "rotate" -> if (canWrite) Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, if (rotate) 0 else 1) else go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true)
             "cast" -> go(Settings.ACTION_CAST_SETTINGS)
-            "torch" -> if (flashId == null) toast(context, unknown) else runCatching { camera.setTorchMode(flashId, !torch) }.onFailure { toast(context, unknown) }
-            else -> go(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            "torch" -> if (flashId == null || runCatching { camera.setTorchMode(flashId, !torch) }.isFailure) toast(context, unknown)
+            "camera" -> if (!go(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))) toast(context, unknown)
+            "bell" -> { close(); notifications() }
+            "timer" -> { close(); timer() }
+            "record" -> if (ScreenRecorder.running) ScreenRecorder.stop(context)
+                else runCatching { record.launch(context.getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent()) }.onFailure { toast(context, unknown) }
+            "screenshot" -> { close(); Handler(Looper.getMainLooper()).postDelayed({ captureLauncher(activity) }, 600) }
+            "focus" -> if (alerts.isNotificationPolicyAccessGranted) alerts.setInterruptionFilter(if (dnd) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                else go(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            "battery" -> go(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            else -> openPanel("eq")
         }
         tick++
     }
 
-    val connectivity: @Composable () -> Unit = {
-        Pane(say("Connectivity", "Sambungan"), "net", expanded, ::expand) { open ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassTile("wifi", "Wi-Fi", onOff(wifi), wifi == true, Modifier.weight(1f)) { go(Settings.Panel.ACTION_WIFI) }
-                GlassTile("bluetooth", "Bluetooth", onOff(bluetooth), bluetooth == true, Modifier.weight(1f)) { toggleBluetooth(context, openPanel); tick++ }
-                GlassTile("plane", say("Airplane", "Pesawat"), onOff(airplane), airplane, Modifier.weight(1f)) { go(Settings.ACTION_AIRPLANE_MODE_SETTINGS) }
-            }
-            Text(network)
-            if (open) {
-                Text(say("Android keeps Wi-Fi and airplane mode switches to itself, so those two open a system panel.", "Android menyimpan suis Wi-Fi dan mod pesawat untuk sistem, jadi dua itu membuka panel sistem."), style = MaterialTheme.typography.bodySmall)
-                TextButton({ go(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }) { Text(say("Internet panel", "Panel internet")) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Six keys, a volume bar and their gaps across; four rows down
+        val tall = maxHeight > maxWidth
+        val u = minOf(maxWidth * (if (tall) .92f else .69f) / 8.56f, maxHeight * .74f / 4.78f)
+        val gap = u * .26f
+        val big = u * 2 + gap
+        val glass = remember(layout.quality, layout.opacity, screen, u, perf.level) { Glass(if (perf.level == AnimLevel.LOW) GlassQuality.LITE else layout.quality, layout.opacity, screen, u) }
+        val quiet = remember { MutableInteractionSource() }
+
+        val data = player?.metadata
+        val state = player?.playbackState
+        val playing = state?.state == PlaybackState.STATE_PLAYING
+        val art = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val length = data?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        val position = if (state == null) 0L else (state.position + if (playing) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0L).coerceIn(0L, maxOf(length, 0L))
+        val song = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: say("Nothing playing", "Tiada lagu")
+        val artist = data?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: if (listener) "" else say("Tap to allow access", "Ketik untuk beri akses")
+        val cover: @Composable (Dp) -> Unit = { size ->
+            Box(Modifier.size(size).clip(RoundedCornerShape(size * .22f)).background(Color.White.copy(alpha = .14f)), Alignment.Center) {
+                if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else GlassIcon("music", size * .42f)
             }
         }
-    }
-    val media: @Composable () -> Unit = {
-        Pane(say("Media", "Media"), "media", expanded, ::expand) { open ->
-            val data = player?.metadata
-            val state = player?.playbackState
-            val playing = state?.state == PlaybackState.STATE_PLAYING
-            val art = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            val length = data?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-            val position = if (state == null) 0L else (state.position + if (playing) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0L)
-                .coerceIn(0L, maxOf(length, 0L))
-            var seek by remember { mutableStateOf<Float?>(null) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val size = if (open) 120.dp else 64.dp
-                if (art != null) Image(art.asImageBitmap(), say("Album artwork", "Kulit album"), Modifier.size(size).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-                else Box(Modifier.size(size).glass(glass, 12), Alignment.Center) { LineIcon("music") }
-                Column(Modifier.weight(1f)) {
-                    Text(data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: say("Nothing playing", "Tiada lagu dimainkan"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), maxLines = 1, style = MaterialTheme.typography.bodySmall)
+        val keys: @Composable (Dp) -> Unit = { size ->
+            val dim = if (player == null) Color.White.copy(alpha = .4f) else Color.White
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                listOf(Triple("prev", say("Previous", "Sebelum"), { player?.transportControls?.skipToPrevious(); Unit }),
+                    Triple(if (playing) "pause" else "play", if (playing) say("Pause", "Jeda") else say("Play", "Main"), { if (playing) player?.transportControls?.pause() else player?.transportControls?.play(); Unit }),
+                    Triple("next", say("Next", "Seterusnya"), { player?.transportControls?.skipToNext(); Unit })).forEach { (icon, name, click) ->
+                    Box(Modifier.size(size * 1.5f).clip(CircleShape).clickable(enabled = player != null) { click(); tick++ }.semantics { contentDescription = name }, Alignment.Center) { GlassIcon(icon, size, dim) }
                 }
             }
-            Slider(seek ?: position.toFloat(), { seek = it }, enabled = length > 0, valueRange = 0f..maxOf(length, 1L).toFloat(),
-                onValueChangeFinished = { seek?.let { player?.transportControls?.seekTo(it.toLong()) }; seek = null })
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                TextButton({ player?.transportControls?.skipToPrevious() }, enabled = player != null) { LineIcon("prev") }
-                FilledTonalButton({ if (playing) player?.transportControls?.pause() else player?.transportControls?.play() }, enabled = player != null) { LineIcon(if (playing) "pause" else "play") }
-                TextButton({ player?.transportControls?.skipToNext() }, enabled = player != null) { LineIcon("next") }
-            }
-            if (!listener) TextButton({ go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }) { Text(say("Allow Notification access for media controls", "Benarkan akses Notifikasi untuk kawalan media")) }
         }
-    }
-    val display: @Composable () -> Unit = {
-        Pane(say("Display", "Paparan"), "display", expanded, ::expand) { open ->
-            FatSlider("settings", say("Brightness", "Kecerahan"), brightness) {
-                brightness = it.coerceAtLeast(.04f)
-                if (canWrite) {
-                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, (brightness * 255).toInt())
-                } else activity.window.attributes = activity.window.attributes.apply { screenBrightness = brightness }
-            }
-            if (!canWrite) TextButton({ go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }) { Text(say("Allow system brightness and rotation", "Benarkan kecerahan dan pusingan sistem")) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                fun write(key: String, value: Int) { if (canWrite) { Settings.System.putInt(resolver, key, value); tick++ } else go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }
-                GlassTile("auto", say("Auto light", "Auto cerah"), onOff(autoLight), autoLight, Modifier.weight(1f)) { write(Settings.System.SCREEN_BRIGHTNESS_MODE, if (autoLight) 0 else 1) }
-                GlassTile("focus", say("Sleep", "Skrin tidur"), say("Choose", "Pilih"), false, Modifier.weight(1f)) { openPanel("display") }
-                GlassTile("rotate", say("Rotation", "Pusingan"), onOff(rotate), rotate, Modifier.weight(1f)) { write(Settings.System.ACCELEROMETER_ROTATION, if (rotate) 0 else 1) }
-            }
-            if (open) TextButton({ openPanel("display") }) { Text(say("More display options", "Lagi pilihan paparan")) }
-        }
-    }
-    val sound: @Composable () -> Unit = {
-        Pane(say("Audio", "Audio"), "audio", expanded, ::expand) { open ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(say("Volume", "Kelantangan"), Modifier.weight(1f))
-                TextButton({ runCatching { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0) }; tick++ }) {
-                    Text(if (muted) say("Unmute", "Bunyikan") else say("Mute", "Senyap"))
-                }
-            }
-            FatSlider("volume", say("Media", "Media"), volume / max, !audio.isVolumeFixed) { volume = it * max; runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume.roundToInt(), 0) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassTile("out", say("Output", "Output"), say("Choose", "Pilih"), false, Modifier.weight(1f)) { openPanel("sound") }
-                GlassTile("eq", "Equalizer", say("Launcher", "Launcher"), false, Modifier.weight(1f)) {
-                    openPanel("eq")
-                }
-                GlassTile("music", "Home Theater", say("Audio center", "Pusat audio"), false, Modifier.weight(1f)) { close(); openTheater() }
-            }
-            if (open) audioOutputs(context).forEach { Text("${it.link.name} · ${it.name}", style = MaterialTheme.typography.bodySmall) }
-        }
-    }
-    val quick: @Composable () -> Unit = {
-        val columns = 4
-        var cellW by remember { mutableIntStateOf(0) }
-        var cellH by remember { mutableIntStateOf(0) }
-        var dragId by remember { mutableStateOf<String?>(null) }
-        var drag by remember { mutableStateOf(Offset.Zero) }
-        Pane(say("Quick actions", "Tindakan pantas"), "quick", expanded, ::expand) {
-            val latest by rememberUpdatedState(layout)
-            Text(if (editing) say("Hold and drag to move. Tap to hide or show.", "Tekan lama dan seret untuk pindah. Ketik untuk sembunyi atau papar.")
-                else say("Hold a tile to rearrange.", "Tekan lama jubin untuk susun."), style = MaterialTheme.typography.bodySmall)
-            val ids = if (editing) layout.visible + layout.order.filter { it in layout.hidden } else layout.visible
-            ids.chunked(columns).forEach { row ->
-                Row(Modifier.zIndex(if (dragId in row) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { id ->
-                        key(id) {
-                            val (symbol, name, state) = tileInfo(id)
-                            val movable = id !in layout.hidden
-                            Box(Modifier.weight(1f).zIndex(if (dragId == id) 1f else 0f).onSizeChanged { cellW = it.width; cellH = it.height }
-                                .offset { if (dragId == id) IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) else IntOffset.Zero }
-                                .pointerInput(id, movable) {
-                                    if (movable) detectDragGesturesAfterLongPress(
-                                        onDragStart = { editing = true; dragId = id; drag = Offset.Zero },
-                                        onDrag = { change, amount -> change.consume(); drag += amount },
-                                        onDragEnd = {
-                                            val now = latest
-                                            save(now.move(id, dragTarget(now.visible.indexOf(id), drag.x, drag.y, cellW.toFloat(), cellH.toFloat(), columns, now.visible.size)))
-                                            dragId = null
-                                        },
-                                        onDragCancel = { dragId = null })
-                                }) {
-                                GlassTile(symbol, name, if (editing) (if (movable) say("Shown", "Dipapar") else say("Hidden", "Disembunyi")) else state.first,
-                                    !editing && state.second, Modifier.fillMaxWidth()) { if (editing) save(layout.toggle(id)) else act(id) }
+
+        CompositionLocalProvider(LocalGlass provides glass, LocalContentColor provides Color.White) {
+            var pulled by remember { mutableFloatStateOf(0f) }
+            Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.background(Color.Black.copy(alpha = .3f)).clickable(quiet, null) { if (page.isEmpty()) close() else page = "" }
+                .pointerInput(Unit) { detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled < -60f) close() }) { _, dy -> pulled += dy } }, Alignment.Center) {
+                val wide by animateFloatAsState(if (page.isEmpty()) 0f else 1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "page")
+                if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }, Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                // Connectivity
+                                val cell = u * .8f
+                                Column(Modifier.size(big).glassPane(u * .58f).combinedClickable(quiet, null, onLongClick = { page = "net" }) { page = "net" }.padding(u * .2f), Arrangement.SpaceBetween) {
+                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                        Key("plane", say("Airplane mode ", "Mod pesawat ") + onOff(airplane), cell, Color(0xFFFF9F0A).takeIf { airplane }, hold = { page = "net" }) { go(Settings.ACTION_AIRPLANE_MODE_SETTINGS) }
+                                        Key("wifi", "Wi-Fi " + onOff(wifi), cell, BLUE.takeIf { wifi == true }, hold = { page = "net" }) { wifiPanel() }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                        Key("bluetooth", "Bluetooth " + onOff(bluetooth), cell, BLUE.takeIf { bluetooth == true }, hold = { page = "net" }) { toggleBluetooth(context, openPanel); tick++ }
+                                        Column(Modifier.size(cell).clip(RoundedCornerShape(u * .2f)).clickable { page = "net" }.semantics { contentDescription = say("More connections", "Lagi sambungan") }, Arrangement.SpaceBetween) {
+                                            @Composable fun mini(icon: String, on: Color?) = Box(Modifier.size(u * .37f).clip(CircleShape).background(on ?: Color.White.copy(alpha = .12f)).border(1.dp, Color.White.copy(alpha = .22f), CircleShape), Alignment.Center) { GlassIcon(icon, u * .2f) }
+                                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { mini("cell", GREEN.takeIf { mobile }); mini("hub", null) }
+                                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { mini("link", null); mini("globe", BLUE.takeIf { internet }) }
+                                        }
+                                    }
+                                }
+                                // Media
+                                Column(Modifier.size(big).glassPane(u * .58f).combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(u * .18f), Arrangement.SpaceBetween) {
+                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                        cover(u * .78f)
+                                        Key("airplay", say("Sound output", "Output bunyi"), u * .74f) { chooseOutput() }
+                                    }
+                                    Column {
+                                        Words(song, .2f, bold = true)
+                                        Words(artist, .18f, color = Color.White.copy(alpha = .85f))
+                                        Box(Modifier.padding(top = u * .06f).fillMaxWidth().height(u * .035f).clip(CircleShape).background(Color.White.copy(alpha = .2f))) {
+                                            if (length > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(position / length.toFloat()).background(Color.White))
+                                        }
+                                    }
+                                    keys(u * .32f)
+                                }
+                                // Device: the light card on the right
+                                Box(Modifier.size(big).clip(RoundedCornerShape(u * .58f)).background(Color(0xFFF1F2F4)).drawBehind {
+                                    val c = Offset(size.width / 2, size.height * .42f)
+                                    listOf(.32f, .46f, .6f, .76f).forEach { drawCircle(Color(0xFF9FB4D0).copy(alpha = .42f - it * .3f), size.width * it, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())) }
+                                }.border(1.5.dp, Color.White, RoundedCornerShape(u * .58f)).combinedClickable(quiet, null, onLongClick = { page = "device" }) { page = "device" }) {
+                                    Box(Modifier.align(Alignment.TopCenter).padding(top = u * .56f).size(u * .74f).clip(CircleShape).background(BLUE), Alignment.Center) { GlassIcon(if (wireless) "headphones" else if (output == say("Tablet speaker", "Speaker tablet")) "tablet" else "speaker", u * .4f) }
+                                    Column(Modifier.align(Alignment.BottomCenter).padding(u * .08f).fillMaxWidth().clip(RoundedCornerShape(u * .5f)).background(Color(0xFF7D8087).copy(alpha = .9f)).padding(horizontal = u * .2f, vertical = u * .08f)) {
+                                        Words(output, .18f, bold = true)
+                                        Words(if (wireless) say("Connected by Bluetooth", "Bersambung Bluetooth") else say("Sound plays here", "Bunyi keluar di sini"), .145f)
+                                    }
+                                }
+                            }
+                            // Tools: hold and drag to change the order, slide for the rest
+                            val latest by rememberUpdatedState(layout)
+                            var dragId by remember { mutableStateOf<String?>(null) }
+                            var drag by remember { mutableFloatStateOf(0f) }
+                            val step = with(LocalDensity.current) { (u + gap).toPx() }
+                            Row(Modifier.width(u * 6 + gap * 5).horizontalScroll(rememberScrollState(), dragId == null), Arrangement.spacedBy(gap)) {
+                                layout.visible.forEach { id ->
+                                    key(id) {
+                                        val (icon, name, on) = tool(id)
+                                        val lift by animateFloatAsState(if (dragId == id) 1.12f else 1f, label = "lift")
+                                        Box(Modifier.zIndex(if (dragId == id) 1f else 0f).offset { IntOffset(if (dragId == id) drag.roundToInt() else 0, 0) }.graphicsLayer { scaleX = lift; scaleY = lift }
+                                            .pointerInput(id) {
+                                                detectDragGesturesAfterLongPress(onDragStart = { dragId = id; drag = 0f }, onDrag = { c, d -> c.consume(); drag += d.x }, onDragCancel = { dragId = null },
+                                                    onDragEnd = { save(latest.move(id, rowTarget(latest.visible.indexOf(id), drag, step, latest.visible.size))); dragId = null })
+                                            }) { Key(icon, name, u, on, if (on != null) Color(0xFF1B1D22) else Color.White, pane = true) { act(id) } }
+                                    }
+                                }
+                            }
+                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, false, Modifier.size(u * 6 + gap * 5, u), { openPanel("display") }) { v, _ ->
+                                bright = v.coerceAtLeast(.02f)
+                                if (canWrite) {
+                                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, (bright * 255).roundToInt().coerceAtLeast(1))
+                                } else activity.window.attributes = activity.window.attributes.apply { screenBrightness = bright }
                             }
                         }
+                        GlassSlider(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, true, Modifier.size(u, u * 4 + gap * 3), { openPanel("sound") }) { v, done ->
+                            volumeDrag = if (done) null else v
+                            runCatching {
+                                if (v > 0 && audio.isStreamMute(AudioManager.STREAM_MUSIC)) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).roundToInt(), 0)
+                            }
+                            if (done) tick++
+                        }
                     }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    Row(Modifier.glassPane(u * .25f).clickable { page = "edit" }.padding(horizontal = u * .22f, vertical = u * .12f), Arrangement.spacedBy(u * .1f), Alignment.CenterVertically) {
+                        GlassIcon("sliders", u * .2f); Words(say("Customise", "Ubah suai"), .16f)
+                    }
                 }
-            }
-            TextButton({ editing = !editing }) { Text(if (editing) say("Done", "Selesai") else say("Edit tiles", "Edit jubin")) }
-        }
-    }
-    val more: @Composable () -> Unit = {
-        Pane(say("Settings and permissions", "Tetapan dan kebenaran"), "more", expanded, ::expand) { open ->
-            Text(say("Glass quality", "Kualiti kaca"))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassQuality.entries.forEach { q -> FilterChip(layout.quality == q, { save(layout.copy(quality = q)) }, { Text(q.name.lowercase().replaceFirstChar { it.uppercase() }) }) }
-            }
-            if (perf.level == AnimLevel.LOW) Text(say("Lite glass is in use because of Lite Mode or battery saving.", "Kaca Lite digunakan kerana Mod Lite atau penjimatan bateri."), style = MaterialTheme.typography.bodySmall)
-            if (open) {
-                @Composable fun link(label: String, action: String, status: String = "", own: Boolean = false) =
-                    TextButton({ go(action, own) }, Modifier.fillMaxWidth()) { Text(label, Modifier.weight(1f)); Text(status) }
-                fun allowed(ok: Boolean) = if (ok) say("Allowed", "Dibenarkan") else say("Not allowed", "Tidak dibenarkan")
-                link(say("Notification access", "Akses notifikasi"), Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, allowed(listener))
-                link(say("Do Not Disturb access", "Akses Jangan Ganggu"), Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, allowed(notifications.isNotificationPolicyAccessGranted))
-                link(say("Modify settings", "Ubah tetapan"), Settings.ACTION_MANAGE_WRITE_SETTINGS, allowed(canWrite), true)
-                listOf("Default launcher" to Settings.ACTION_HOME_SETTINGS, "Wi-Fi" to Settings.ACTION_WIFI_SETTINGS, "Bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
-                    "Display" to Settings.ACTION_DISPLAY_SETTINGS, "Sound" to Settings.ACTION_SOUND_SETTINGS, "Battery saver" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
-                    "Apps" to Settings.ACTION_APPLICATION_SETTINGS, "Storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
-                    "Date and time" to Settings.ACTION_DATE_SETTINGS, "All settings" to Settings.ACTION_SETTINGS).forEach { (label, action) -> link(tr(label), action) }
-                link("Cinematic OS app details", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own = true)
-            }
-        }
-    }
 
-    CompositionLocalProvider(LocalGlass provides glass, LocalContentColor provides Color.White) {
-        // Home stays visible on the left; a tap there closes the panel
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)).clickable(remember { MutableInteractionSource() }, null, onClick = close)) {
-            Box(Modifier.align(Alignment.TopEnd).padding(14.dp).widthIn(max = 500.dp).fillMaxWidth().fillMaxHeight().clip(RoundedCornerShape(34.dp))
-                .background(Brush.linearGradient(listOf(lerp(tint, Color.Black, .4f), Color(0xFF0A0C12)))).border(1.dp, Color.White.copy(alpha = .1f), RoundedCornerShape(34.dp))
-                .clickable(remember { MutableInteractionSource() }, null) {}) {
-                if (backdrop != null) Image(backdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .45f, filterQuality = FilterQuality.Low)
-                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-                    // Swipe up on the header to close
-                    var pulled by remember { mutableFloatStateOf(0f) }
-                    Row(Modifier.fillMaxWidth().pointerInput(Unit) {
-                        detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled < -60f) close() }) { _, dy -> pulled += dy }
-                    }.padding(vertical = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Text(say("Control Center", "Pusat Kawalan"), style = MaterialTheme.typography.headlineSmall)
-                        TextButton(close) { Text(tr("Close"), color = Color.White) }
+                var last by remember { mutableStateOf(page) }
+                if (page.isNotEmpty()) last = page
+                if (wide > .01f) Column(Modifier.graphicsLayer { alpha = wide; scaleX = .86f + wide * .14f; scaleY = scaleX }.width(minOf(u * 6 + gap * 5, maxWidth * .92f)).heightIn(max = maxHeight * .86f)
+                    .glassPane(u * .58f).background(Color(0xFF15171B).copy(alpha = .3f)).clickable(quiet, null) {}.verticalScroll(rememberScrollState()).padding(u * .32f), Arrangement.spacedBy(u * .1f)) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = u * .08f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Words(when (last) { "net" -> say("Connections", "Sambungan"); "media" -> say("Now playing", "Sedang dimainkan"); "device" -> say("Sound and devices", "Bunyi dan peranti"); else -> say("Customise Control Center", "Ubah suai Control Center") }, .26f, Modifier.weight(1f), bold = true)
+                        Key("close", say("Close", "Tutup"), u * .5f) { page = "" }
                     }
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) { connectivity(); media(); display(); sound(); quick(); more() }
+                    when (last) {
+                        "net" -> {
+                            Line("wifi", "Wi-Fi", onOff(wifi) + say(" · opens Android's small panel", " · buka panel kecil Android"), BLUE.takeIf { wifi == true }) { wifiPanel() }
+                            Line("bluetooth", "Bluetooth", onOff(bluetooth), BLUE.takeIf { bluetooth == true }) { toggleBluetooth(context, openPanel); tick++ }
+                            Line("plane", say("Airplane mode", "Mod pesawat"), onOff(airplane) + say(" · opens settings", " · buka tetapan"), Color(0xFFFF9F0A).takeIf { airplane }) { go(Settings.ACTION_AIRPLANE_MODE_SETTINGS) }
+                            Line("cell", say("Mobile data", "Data mudah alih"), if (!sim) say("No SIM", "Tiada SIM") else if (mobile) say("In use", "Sedang digunakan") else say("SIM ready", "SIM sedia"), GREEN.takeIf { mobile }) { go(Settings.ACTION_DATA_ROAMING_SETTINGS) }
+                            Line("link", "Hotspot", say("Opens settings", "Buka tetapan")) { hotspot() }
+                            Line("globe", "Internet", if (internet) say("Connected", "Tersambung") else say("Not confirmed", "Tidak disahkan"), BLUE.takeIf { internet }) { go(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }
+                            Line("hub", say("Nearby devices and files", "Peranti berdekatan dan fail"), say("Connection hub", "Hab Sambungan")) { close(); hub() }
+                            Words(say("Android lets only the system switch Wi-Fi, mobile data and airplane mode.", "Android hanya benarkan sistem menukar Wi-Fi, data dan mod pesawat."), .14f, Modifier.padding(top = u * .08f), color = Color.White.copy(alpha = .65f), lines = 2)
+                        }
+                        "media" -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(u * .3f), verticalAlignment = Alignment.CenterVertically) {
+                                cover(u * 1.9f)
+                                Column(Modifier.weight(1f)) {
+                                    Words(song, .28f, bold = true, lines = 2); Words(artist, .2f, color = Color.White.copy(alpha = .8f))
+                                    var seek by remember { mutableStateOf<Float?>(null) }
+                                    Slider(seek ?: position.toFloat(), { seek = it }, enabled = length > 0, valueRange = 0f..maxOf(length, 1L).toFloat(), onValueChangeFinished = { seek?.let { player?.transportControls?.seekTo(it.toLong()) }; seek = null },
+                                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = .25f)))
+                                    keys(u * .4f)
+                                }
+                            }
+                            Line("airplay", say("Sound output", "Output bunyi"), output) { chooseOutput() }
+                            Line("eq", "Equalizer", "") { openPanel("eq") }
+                        }
+                        "device" -> {
+                            Line(if (wireless) "headphones" else "tablet", output, say("Sound plays here", "Bunyi keluar di sini"), BLUE) { chooseOutput() }
+                            outputs.filter { it.name != output && !(it.link == Link.SPEAKER && !wireless) }.forEach { Line("speaker", if (it.link == Link.SPEAKER) say("Tablet speaker", "Speaker tablet") else it.name, say("Available · tap to switch", "Sedia · ketik untuk tukar")) { chooseOutput() } }
+                            Line("bluetooth", say("Paired devices", "Peranti dipasangkan"), "Bluetooth " + onOff(bluetooth), BLUE.takeIf { bluetooth == true }) { openPanel("bt") }
+                            Line("volume", "Home Theater", say("Audio center", "Pusat audio")) { close(); openTheater() }
+                        }
+                        else -> {
+                            Words(say("Glass quality", "Kualiti kaca"), .17f)
+                            Row(horizontalArrangement = Arrangement.spacedBy(u * .1f)) {
+                                listOf(GlassQuality.HIGH to say("High", "Tinggi"), GlassQuality.MEDIUM to say("Medium", "Sederhana"), GlassQuality.LITE to "Lite").forEach { (q, name) ->
+                                    Box(Modifier.weight(1f).clip(RoundedCornerShape(u * .25f)).background(if (layout.quality == q) BLUE else Color.White.copy(alpha = .12f)).clickable { save(layout.copy(quality = q)) }.padding(u * .14f), Alignment.Center) { Words(name, .16f) }
+                                }
+                            }
+                            Words(say("Glass tint", "Kelegapan kaca"), .17f, Modifier.padding(top = u * .1f))
+                            Slider(layout.opacity.toFloat(), { save(layout.copy(opacity = it.roundToInt())) }, valueRange = 4f..45f, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = .25f)))
+                            Words(say("Tools (tap to show or hide, hold one in the panel to move it)", "Alat (ketik untuk papar atau sorok, tekan lama dalam panel untuk pindah)"), .17f, lines = 2)
+                            layout.order.chunked(6).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(gap * .8f)) {
+                                    row.forEach { id ->
+                                        val shown = id !in layout.hidden
+                                        Column(Modifier.width(u * .84f).graphicsLayer { alpha = if (shown) 1f else .4f }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Key(tool(id).first, tool(id).second, u * .66f, BLUE.takeIf { shown }) { save(layout.toggle(id)) }
+                                            Words(tool(id).second, .12f, Modifier.padding(top = u * .05f))
+                                        }
+                                    }
+                                }
+                            }
+                            fun allowed(ok: Boolean) = if (ok) say("Allowed", "Dibenarkan") else say("Not allowed", "Belum dibenarkan")
+                            Line("bell", say("Notification access", "Akses notifikasi"), allowed(listener)) { go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+                            Line("sun", say("Change brightness and rotation", "Ubah kecerahan dan pusingan"), allowed(canWrite)) { go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }
+                            Line("focus", say("Do Not Disturb access", "Akses Jangan Ganggu"), allowed(alerts.isNotificationPolicyAccessGranted)) { go(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) }
+                        }
+                    }
                 }
             }
         }
     }
-    if (explain) AlertDialog({ explain = false },
-        title = { Text(say("Screen recording", "Rakaman skrin")) },
-        text = { Text(say("CinematicOS does not record the screen. Use the tablet's own screen recorder from the system quick settings.",
-            "CinematicOS tidak merakam skrin. Guna perakam skrin tablet daripada tetapan pantas sistem.")) },
-        confirmButton = { TextButton({ explain = false }) { Text("OK") } })
 }

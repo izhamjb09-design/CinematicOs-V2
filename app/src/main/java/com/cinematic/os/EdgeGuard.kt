@@ -1,0 +1,92 @@
+package com.cinematic.os
+
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+
+/**
+ * Optional, and only the person can switch it on in Android's settings. Android lets nothing but an accessibility
+ * service place something over its status bar. While the launcher is in front, an invisible strip on the top edge
+ * takes swipes before the tablet's own panel does, and a black strip covers the tablet's bar for the moment it
+ * appears. It cannot read the screen (canRetrieveWindowContent is false) and it is gone in every other app.
+ */
+class EdgeGuard : AccessibilityService() {
+    companion object {
+        private var service: EdgeGuard? = null
+        private var swipe: ((Boolean) -> Unit)? = null
+        fun attach(onSwipe: (Boolean) -> Unit) { swipe = onSwipe; service?.show() }
+        fun detach() { swipe = null; service?.hide() }
+        fun cover() { service?.coverBar() }
+        fun enabled(context: Context): Boolean {
+            val name = ComponentName(context, EdgeGuard::class.java)
+            return Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().split(":")
+                .any { ComponentName.unflattenFromString(it) == name }
+        }
+    }
+    private val handler = Handler(Looper.getMainLooper())
+    private val uncover = Runnable { remove(cover); cover = null }
+    private var strip: View? = null
+    private var cover: View? = null
+    private val windows get() = getSystemService(WindowManager::class.java)
+
+    override fun onServiceConnected() { service = this; if (swipe != null) show() }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+    override fun onUnbind(intent: Intent?): Boolean { hide(); service = null; return super.onUnbind(intent) }
+
+    private fun add(view: View, height: Int, extra: Int) = runCatching {
+        windows.addView(view, WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or extra,
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP })
+    }.isSuccess
+    private fun remove(view: View?) { if (view != null) runCatching { windows.removeViewImmediate(view) } }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun show() {
+        if (strip != null) return
+        val density = resources.displayMetrics.density
+        val view = View(this)
+        var start = 0f
+        var left = false
+        var done = false
+        view.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { start = e.rawY; left = e.x < v.width / 2; done = false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (e.rawY - start > 6 * density) coverBar()
+                    if (!done && e.rawY - start > 36 * density) { done = true; swipe?.invoke(left) }
+                }
+            }
+            true
+        }
+        if (add(view, (14 * density).toInt(), 0)) strip = view
+    }
+
+    private fun coverBar() {
+        handler.removeCallbacks(uncover)
+        handler.postDelayed(uncover, 1300)
+        if (cover != null) return
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val height = maxOf(if (id > 0) resources.getDimensionPixelSize(id) else 0, (24 * resources.displayMetrics.density).toInt())
+        val view = View(this).apply { setBackgroundColor(Color.BLACK) }
+        if (add(view, height, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) cover = view
+    }
+
+    private fun hide() {
+        handler.removeCallbacks(uncover)
+        remove(strip); strip = null
+        remove(cover); cover = null
+    }
+}

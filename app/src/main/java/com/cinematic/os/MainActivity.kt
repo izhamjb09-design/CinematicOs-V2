@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,11 +107,13 @@ class MainActivity : ComponentActivity() {
             android.view.MotionEvent.ACTION_MOVE -> if (edgeTouch && event.rawY - edgeStart > 16 * resources.displayMetrics.density) {
                 edgeTouch = false
                 edgeAt = android.os.SystemClock.uptimeMillis()
+                EdgeGuard.cover()
                 listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn)
             }
         }
         return super.dispatchTouchEvent(event)
     }
+    private var edgeSwipe: ((Boolean) -> Unit)? = null
     /** Closes the tablet's own notification panel if it opened from the launcher's top edge. Android 12 and later refuse this. */
     @Suppress("DEPRECATION")
     private fun closeSystemPanel() {
@@ -143,8 +146,21 @@ class MainActivity : ComponentActivity() {
     }
 
     // Re-scan on every return, so installs and removals show up
-    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.refresh(); PerfStats.watch(window) }
-    override fun onPause() { PerfStats.unwatch(window); super.onPause() }
+    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.refresh(); PerfStats.watch(window)
+        EdgeGuard.attach { left -> edgeAt = android.os.SystemClock.uptimeMillis(); listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn); edgeSwipe?.invoke(left) }
+        shared(intent) }
+    override fun onNewIntent(next: Intent) { super.onNewIntent(next); setIntent(next) }
+    /** A playlist sent with the Share button of a music app. */
+    private fun shared(from: Intent?) {
+        if (from?.action != Intent.ACTION_SEND) return
+        val text = from.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        val name = from.getStringExtra(Intent.EXTRA_TITLE) ?: from.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+        setIntent(Intent(this, MainActivity::class.java))
+        val ok = Playlists.add(applicationContext, lifecycleScope, text, name)
+        if (ok) vm.tab.value = "Music"
+        Toast.makeText(this, if (ok) say("Playlist added to the Music tab", "Playlist ditambah ke tab Muzik") else say("No playlist link found", "Tiada pautan playlist dijumpai"), Toast.LENGTH_SHORT).show()
+    }
+    override fun onPause() { EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) vm.trim() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
@@ -185,6 +201,18 @@ class MainActivity : ComponentActivity() {
         val eq = remember(prefs.eq) { EqConfig.decode(prefs.eq) }
         LaunchedEffect(eq) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { EqEngine.apply(this@MainActivity, eq) } }
         LaunchedEffect(tab) { widget = -1 }
+        val cc = remember(prefs.cc) { CcLayout.decode(prefs.cc) }
+        // The picture behind the glass is taken just before the panel opens
+        var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+        var opening by remember { mutableStateOf(false) }
+        fun openControls(wait: Long = 0) {
+            if (controls || opening) return
+            opening = true
+            window.decorView.postDelayed({ blurredScreen(this@MainActivity, cc.quality) { screen = it; controls = true; opening = false } }, wait)
+        }
+        val swiped by rememberUpdatedState { left: Boolean -> if (left) { controls = false; alerts = true } else { alerts = false; openControls() } }
+        DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; onDispose { edgeSwipe = null } }
+        var timerOpen by remember { mutableStateOf(false) }
         val openPanel = remember { { page: String -> controls = false; menu = page } }
         val shown = remember(apps, prefs.hidden) { apps.filter { it.pkg !in prefs.hidden } }
         LaunchedEffect(spoken) {
@@ -242,35 +270,18 @@ class MainActivity : ComponentActivity() {
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         EdgeGlow()
-        var musicCharts by rememberSaveable { mutableStateOf(false) }
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
         Column(Modifier.fillMaxSize()
             .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp)) {
-            TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { controls = true }) { menu = "main" }
+            TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { openControls() }) { menu = "main" }
             val video = shown.filter(prefs::isVideo)
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
-            // Music: the player beside the live website of the music app that is chosen or playing
-            val now = if (tab == "Music") rememberNowPlaying(prefs.player) else null
-            val musicPkg = if (tab != "Music") "" else prefs.player.ifEmpty { now?.pkg ?: remember(apps) { musicApps(this@MainActivity, apps) }.firstOrNull { musicSite(it.pkg) != null }?.pkg.orEmpty() }
-            val songs = if (musicCharts) null else musicSite(musicPkg)
-            if (tab == "Music" && musicSite(musicPkg) != null) Row(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
-                FilterChip(!musicCharts, { musicCharts = false }, { Text(say("Live from ", "Live dari ") + (apps.find { it.pkg == musicPkg }?.name ?: "app")) })
-                FilterChip(musicCharts, { musicCharts = true }, { Text(say("Charts and search", "Carta dan carian")) })
-            }
             // The chosen service fills the whole tab
             if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f))
-            else if (songs != null) {
-                val player: @Composable () -> Unit = { MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open) }
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val half = maxHeight * .5f
-                    if (maxWidth > 820.dp) Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        Column(Modifier.weight(.4f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) { player() }
-                        SiteView(musicPkg, songs, Modifier.weight(.6f).fillMaxHeight())
-                    } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.heightIn(max = half).verticalScroll(rememberScrollState())) { player() }
-                        SiteView(musicPkg, songs, Modifier.fillMaxWidth().weight(1f))
-                    }
-                }
+            // Music on a wide screen: the player stays in view beside the lists of the music app
+            else if (tab == "Music" && LocalConfiguration.current.screenWidthDp >= 900) Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(.42f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) { MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open) }
+                Column(Modifier.weight(.58f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) { MusicBrowser(prefs.player, apps) }
             }
             else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else 120.dp)) {
@@ -290,6 +301,7 @@ class MainActivity : ComponentActivity() {
                             LivePreview(chosen, { it.pkg in music || it.category == ApplicationInfo.CATEGORY_AUDIO }, ::open,
                                 { app -> vm.update(MOVIE) { app.pkg }; if (!prefs.isVideo(app)) vm.setVideo(app.pkg, true); tab = "Movies" }) { picker = "hero" }
                         }
+                        item(span = { GridItemSpan(maxLineSpan) }) { GuardHint(false) }
                         item(span = { GridItemSpan(maxLineSpan) }) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "ios" } }
                         val fav = shown.filter { it.pkg in prefs.fav }
                         val recent = prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }
@@ -440,14 +452,14 @@ class MainActivity : ComponentActivity() {
                     }
                     "sound" -> SoundPage()
                     "eq" -> EqualizerPage(eq) { next -> vm.update(EQ) { next.encode() } }
-                    "display" -> DisplayPage()
+                    "display" -> { GuardHint(true); DisplayPage() }
                     "bt" -> BluetoothPage { leave { connectPage = "BLUETOOTH"; connect = true } }
                     "connect" -> {
                         val quick = rememberQuick()
                         PanelRow("Wi-Fi", if (quick.wifi.on) say("On · small system panel", "Hidup · panel kecil sistem") else say("Off · small system panel", "Mati · panel kecil sistem"), "wifi", Color(0xFF2F8FD8)) { quick.wifi.click() }
                         PanelRow("Bluetooth", if (quick.bluetooth.on) say("On", "Hidup") else say("Off", "Mati"), "bluetooth", Color(0xFF3B6FE0)) { menu = "bt" }
                         PanelRow(say("Connection hub", "Hab Sambungan"), say("QR, nearby devices, files", "QR, peranti berdekatan, fail"), "hub", Color(0xFF1FA39A)) { leave { connect = true } }
-                        PanelRow(tr("Control Center"), say("Or swipe down on the top right", "Atau swipe dari atas kanan"), "sliders", Color(0xFF8B5CF6)) { leave { controls = true } }
+                        PanelRow(tr("Control Center"), say("Or swipe down on the top right", "Atau swipe dari atas kanan"), "sliders", Color(0xFF8B5CF6)) { leave { openControls(300) } }
                     }
                     "anim" -> {
                         PanelChoice(say("Home animation", "Animasi Utama"), listOf(say("Off", "Mati"), say("Calm", "Tenang"), say("Cinematic", "Sinematik")), prefs.homeAnim) { vm.set(HOME_ANIM, it) }
@@ -485,21 +497,21 @@ class MainActivity : ComponentActivity() {
         var pullLeft by remember { mutableStateOf(false) }
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).pointerInput(Unit) {
             detectVerticalDragGestures(onDragStart = { pull = 0f; pullLeft = it.x < size.width / 2 },
-                onDragEnd = { if (pull > 60f) { if (pullLeft) alerts = true else controls = true } }) { _, dy -> pull += dy }
+                onDragEnd = { if (pull > 60f) { if (pullLeft) alerts = true else openControls() } }) { _, dy -> pull += dy }
         })
-        val cc = remember(prefs.cc) { CcLayout.decode(prefs.cc) }
         val calm = cc.quality == GlassQuality.LITE || perf.level == AnimLevel.LOW
         AnimatedVisibility(controls,
-            enter = if (calm) fadeIn(tween(100)) else fadeIn(tween(200)) + slideInVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium)) { -it / 6 },
-            exit = if (calm) fadeOut(tween(80)) else fadeOut(tween(180)) + slideOutVertically(tween(220)) { -it / 8 }) {
-            PanelTheme { ControlCenter(cc, { c -> vm.update(CC) { c.encode() } }, prefs.wall,
-                { connectPage = "THEATER"; connect = true }) { controls = false } }
+            enter = if (calm) fadeIn(tween(100)) else fadeIn(tween(180)) + androidx.compose.animation.scaleIn(spring(.72f, Spring.StiffnessMediumLow), .82f, TransformOrigin(1f, 0f)),
+            exit = if (calm) fadeOut(tween(80)) else fadeOut(tween(170)) + androidx.compose.animation.scaleOut(tween(200), .9f, TransformOrigin(1f, 0f))) {
+            PanelTheme { ControlCenter(cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true },
+                { alerts = true }, { connect = true }, { timerOpen = true }) { controls = false } }
         }
         AnimatedVisibility(alerts,
             enter = if (calm) fadeIn(tween(100)) else fadeIn(tween(200)) + slideInVertically(tween(240)) { -it / 6 },
             exit = if (calm) fadeOut(tween(80)) else fadeOut(tween(180)) + slideOutVertically(tween(220)) { -it / 8 }) {
             PanelTheme { NotificationPanel { alerts = false } }
         }
+        if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { MiniTools() } } }
         AnimatedVisibility(performance, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { PerformanceScreen(perfConfig, savePerf) { performance = false } }
         }

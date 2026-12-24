@@ -4,12 +4,13 @@ package com.cinematic.os
 
 enum class GlassQuality { HIGH, MEDIUM, LITE }
 
-val QUICK_TILES = listOf("focus", "record", "screenshot", "cast", "torch", "battery")
+/** Round tools; the first six are visible, the others are reached by sliding the row. */
+val QUICK_TILES = listOf("rotate", "cast", "torch", "camera", "bell", "timer", "record", "screenshot", "focus", "battery", "eq")
 
-data class CcLayout(val quality: GlassQuality = GlassQuality.HIGH, val order: List<String> = QUICK_TILES, val hidden: Set<String> = emptySet()) {
+data class CcLayout(val quality: GlassQuality = GlassQuality.HIGH, val order: List<String> = QUICK_TILES, val hidden: Set<String> = emptySet(), val opacity: Int = 16) {
     val visible get() = order.filter { it !in hidden }
 
-    fun encode() = "${quality.name};${order.joinToString(",")};${hidden.joinToString(",")}"
+    fun encode() = "${quality.name};${order.joinToString(",")};${hidden.joinToString(",")};$opacity"
 
     /** Moves a visible tile to another visible position; hidden tiles keep their places. */
     fun move(id: String, to: Int): CcLayout {
@@ -25,17 +26,15 @@ data class CcLayout(val quality: GlassQuality = GlassQuality.HIGH, val order: Li
     companion object {
         fun decode(text: String): CcLayout {
             val p = text.split(";")
-            val saved = p.getOrNull(1).orEmpty().split(",").filter { it in QUICK_TILES }.distinct()
-            return CcLayout(GlassQuality.entries.find { it.name == p.getOrNull(0) } ?: GlassQuality.HIGH,
-                saved + QUICK_TILES.filter { it !in saved }, p.getOrNull(2).orEmpty().split(",").filter { it in QUICK_TILES }.toSet())
+            val quality = GlassQuality.entries.find { it.name == p.getOrNull(0) } ?: GlassQuality.HIGH
+            // Arrangements saved before the glass design used other tiles
+            val opacity = p.getOrNull(3)?.toIntOrNull() ?: return CcLayout(quality)
+            val saved = p[1].split(",").filter { it in QUICK_TILES }.distinct()
+            return CcLayout(quality, saved + QUICK_TILES.filter { it !in saved }, p[2].split(",").filter { it in QUICK_TILES }.toSet(), opacity.coerceIn(4, 45))
         }
     }
 }
 
-/** Grid position a tile was dragged to, from how far the finger moved. */
-fun dragTarget(from: Int, dx: Float, dy: Float, cellWidth: Float, cellHeight: Float, columns: Int, count: Int): Int {
-    if (cellWidth <= 0 || cellHeight <= 0 || count == 0) return from
-    val col = (from % columns + Math.round(dx / cellWidth)).coerceIn(0, columns - 1)
-    val row = (from / columns + Math.round(dy / cellHeight)).coerceIn(0, (count - 1) / columns)
-    return (row * columns + col).coerceIn(0, count - 1)
-}
+/** Position in a row a tile was dragged to, from how far the finger moved. */
+fun rowTarget(from: Int, dx: Float, step: Float, count: Int): Int =
+    if (step <= 0 || count == 0) from else (from + Math.round(dx / step)).coerceIn(0, count - 1)

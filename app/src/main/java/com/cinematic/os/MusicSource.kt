@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Media sessions of other apps, the playing one first. Null without notification access. */
 fun musicSessions(context: Context): List<MediaController>? = runCatching {
@@ -61,28 +62,50 @@ private class Library(private val context: Context, private val pkg: String) {
         private set
     var path by mutableStateOf<List<Pair<String, String>>>(emptyList())
         private set
+    /** The first level opened up: the app's own shelves, such as Playlists or Recently played. */
+    var shelves by mutableStateOf<List<Pair<MediaBrowser.MediaItem, List<MediaBrowser.MediaItem>>>>(emptyList())
+        private set
+    var refused by mutableStateOf(false)
+        private set
+    private val watched = mutableListOf<String>()
     private var browser: MediaBrowser? = null
     private var shown: String? = null
 
     fun connect() {
         val service = runCatching {
             context.packageManager.queryIntentServices(Intent("android.media.browse.MediaBrowserService").setPackage(pkg), 0).firstOrNull()?.serviceInfo
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run { refused = true; return }
         runCatching {
             browser = MediaBrowser(context, ComponentName(service.packageName, service.name), object : MediaBrowser.ConnectionCallback() {
                 override fun onConnected() { runCatching { browser?.root?.let { load(it) } } }
+                override fun onConnectionFailed() { refused = true }
                 override fun onConnectionSuspended() { items = emptyList(); path = emptyList() }
             }, null).also { it.connect() }
-        }
+        }.onFailure { refused = true }
     }
     private fun load(id: String) {
         val b = browser ?: return
         shown?.let { runCatching { b.unsubscribe(it) } }
         shown = id
+        watched -= id
         b.subscribe(id, object : MediaBrowser.SubscriptionCallback() {
-            override fun onChildrenLoaded(parentId: String, children: MutableList<MediaBrowser.MediaItem>) { if (parentId == shown) items = children.take(60) }
+            override fun onChildrenLoaded(parentId: String, children: MutableList<MediaBrowser.MediaItem>) {
+                if (parentId != shown) return
+                items = children.take(100)
+                if (path.isEmpty()) openShelves(children.filter { it.isBrowsable }.take(8))
+            }
             override fun onError(parentId: String) { if (parentId == shown) items = emptyList() }
         })
+    }
+    private fun openShelves(folders: List<MediaBrowser.MediaItem>) {
+        val b = browser ?: return
+        shelves = folders.map { f -> f to shelves.find { it.first.mediaId == f.mediaId }?.second.orEmpty() }
+        folders.mapNotNull { it.mediaId }.filter { it !in watched }.forEach { id ->
+            watched += id
+            runCatching { b.subscribe(id, object : MediaBrowser.SubscriptionCallback() {
+                override fun onChildrenLoaded(parentId: String, children: MutableList<MediaBrowser.MediaItem>) { shelves = shelves.map { if (it.first.mediaId == parentId) it.first to children.take(60).toList() else it } }
+            }) }
+        }
     }
     fun open(item: MediaBrowser.MediaItem) {
         val id = item.mediaId ?: return
@@ -133,22 +156,54 @@ fun AppMusic(now: NowPlaying?, selected: String, apps: List<App>) {
                 }
             }
         }
-        if (library.items.isNotEmpty() || library.path.isNotEmpty()) {
+        if (library.path.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(library.path.lastOrNull()?.second ?: say("From $name", "Dari $name"), style = MaterialTheme.typography.titleLarge)
-                if (library.path.isNotEmpty()) TextButton({ library.back() }) { Text(say("Back", "Kembali")) }
+                Text(library.path.last().second, style = MaterialTheme.typography.titleLarge)
+                TextButton({ library.back() }) { Text(say("Back", "Kembali")) }
             }
             if (library.items.isEmpty()) Text(say("Nothing shared here", "Tiada kandungan dikongsi di sini"))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(library.items) { _, item ->
-                    val d = item.description
-                    MediaCard(d.title?.toString().orEmpty(), d.subtitle?.toString().orEmpty(), d.iconBitmap ?: d.iconUri, false, !item.isPlayable) { library.open(item) }
+            Shelf(library.items, library)
+        } else {
+            library.items.filter { !it.isBrowsable }.let { if (it.isNotEmpty()) { Text(say("From $name", "Dari $name"), style = MaterialTheme.typography.titleLarge); Shelf(it, library) } }
+            library.shelves.forEach { (folder, items) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(folder.description.title?.toString() ?: name, style = MaterialTheme.typography.titleLarge)
+                    TextButton({ library.open(folder) }) { Text(say("Open", "Buka")) }
                 }
+                Shelf(items, library)
             }
         }
         if (queue.isEmpty() && library.items.isEmpty() && library.path.isEmpty())
-            Text(say("$name does not share its queue or library with other apps. Songs you pick below are sent to it.",
-                "$name tidak berkongsi giliran atau koleksinya dengan app lain. Lagu yang anda pilih di bawah akan dihantar kepadanya."),
+            Text(if (library.refused) say("$name keeps its own library closed to other apps, so send your playlists here with its Share button.",
+                "$name menutup koleksinya daripada app lain, jadi hantar playlist anda ke sini melalui butang Kongsi dalam app itu.")
+                else say("$name shares no songs yet. Open it once and play a song.", "$name belum berkongsi lagu. Buka app itu sekali dan mainkan satu lagu."),
                 style = MaterialTheme.typography.bodySmall)
+        SharedPlaylists(pkg, name)
+        PlayedSongs(pkg, name)
+    }
+}
+
+@Composable
+private fun Shelf(items: List<MediaBrowser.MediaItem>, library: Library) = LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    itemsIndexed(items) { _, item ->
+        val d = item.description
+        MediaCard(d.title?.toString().orEmpty(), d.subtitle?.toString().orEmpty(), d.iconBitmap ?: d.iconUri, false, !item.isPlayable) { library.open(item) }
+    }
+}
+
+/** What this app has really played on the tablet. A tap plays it again in the app. */
+@Composable
+private fun PlayedSongs(pkg: String, name: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { Played.open(context) }
+    val songs = Played.list.filter { it.first == pkg }.take(30)
+    if (songs.isEmpty()) return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(say("Played in $name", "Pernah dimainkan di $name"), style = MaterialTheme.typography.titleLarge)
+        TextButton({ Played.clear(context) }) { Text(say("Clear", "Kosongkan")) }
+    }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(songs) { _, s -> MediaCard(s.second, s.third, null, false, false) { scope.launch { sendSong(context, pkg, s.second, s.third) } } }
     }
 }

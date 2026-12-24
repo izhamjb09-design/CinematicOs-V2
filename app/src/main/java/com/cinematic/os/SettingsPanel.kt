@@ -324,3 +324,26 @@ fun ColumnScope.BluetoothPage(openHub: () -> Unit) {
     paired.forEach { d -> PanelRow(runCatching { d.name }.getOrNull() ?: d.address, say("Paired", "Dipasangkan"), "bluetooth", Color(0xFF2F8FD8), end = {}) { openHub() } }
     PanelRow(say("Search, battery and names", "Cari, bateri dan nama"), say("Bluetooth center", "Pusat Bluetooth"), "nearby", Color(0xFF1FA39A)) { openHub() }
 }
+
+/** The one switch that keeps the tablet's own bar away. Only the person can turn it on, in Android's settings. */
+@Composable
+fun GuardHint(always: Boolean) {
+    val context = LocalContext.current
+    val memory = remember { context.getSharedPreferences("hints", Context.MODE_PRIVATE) }
+    var on by remember { mutableStateOf(EdgeGuard.enabled(context)) }
+    var hidden by remember { mutableStateOf(memory.getBoolean("guard", false)) }
+    WhileVisible(Unit) { while (true) { on = EdgeGuard.enabled(context); delay(1500) } }
+    fun open() { system(context, Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+    if (always) PanelRow(say("Block the tablet's notification bar", "Sekat bar notifikasi asal"), if (on) say("On", "Hidup") else say("Off. Turn on CinematicOS in Accessibility", "Mati. Hidupkan CinematicOS dalam Kebolehcapaian"), "bell", Color(0xFFD8475C)) { open() }
+    else if (!on && !hidden) Surface(shape = RoundedCornerShape(Radius.medium), color = MaterialTheme.colorScheme.surface.copy(alpha = .7f), contentColor = MaterialTheme.colorScheme.onBackground) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), Arrangement.spacedBy(10.dp)) {
+            Text(say("Tablet's own bar still coming down?", "Bar asal tablet masih turun?"), style = MaterialTheme.typography.titleMedium)
+            Text(say("Android needs your permission once. Open Accessibility, choose \"CinematicOS: sekat bar notifikasi\" under installed services, and turn it on. It cannot read your screen.",
+                "Android perlukan izin anda sekali sahaja. Buka Kebolehcapaian, pilih \"CinematicOS: sekat bar notifikasi\" di bahagian perkhidmatan dipasang, dan hidupkan. Ia tidak boleh membaca skrin anda."))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ open() }) { Text(say("Open settings", "Buka tetapan")) }
+                TextButton({ hidden = true; memory.edit().putBoolean("guard", true).apply() }) { Text(say("Not now", "Tidak perlu")) }
+            }
+        }
+    }
+}

@@ -60,7 +60,15 @@ class MediaListener : NotificationListenerService() {
 
     override fun onListenerConnected() { service = this; refresh() }
     override fun onListenerDisconnected() { service = null; active = emptyList() }
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        refresh()
+        // A player's notification changes with every song; the song name goes to the "played" list on this tablet
+        if (sbn?.notification?.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) runCatching {
+            musicSessions(this)?.find { it.packageName == sbn.packageName }?.metadata?.let { m ->
+                Played.add(applicationContext, sbn.packageName, m.getString(android.media.MediaMetadata.METADATA_KEY_TITLE).orEmpty(), m.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST).orEmpty())
+            }
+        }
+    }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
     override fun onDestroy() { service = null; active = emptyList(); super.onDestroy() }
 }

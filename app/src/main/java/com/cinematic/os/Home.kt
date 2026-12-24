@@ -33,7 +33,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-/** Tabs in one quiet bar on the left, three round buttons on the right. */
+/** Tabs in one quiet bar on the left, search and settings on the right. */
 @Composable
 fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: () -> Unit, notifications: () -> Unit, controls: () -> Unit, settings: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -58,8 +58,8 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
             }
         }
         StatusText()
-        val names = mapOf("search" to tr("Search apps"), "bell" to tr("Notifications"), "sliders" to tr("Control Center"), "settings" to tr("Settings"))
-        listOf("search" to search, "bell" to notifications, "sliders" to controls, "settings" to settings).forEach { (icon, click) ->
+        val names = mapOf("search" to tr("Search apps"), "settings" to tr("Settings"))
+        listOf("search" to search, "settings" to settings).forEach { (icon, click) ->
             Surface(click, Modifier.size(46.dp).semantics { contentDescription = names.getValue(icon) }, shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
                 contentColor = colors.onBackground, border = BorderStroke(1.dp, colors.outlineVariant)) {
                 Box(contentAlignment = Alignment.Center) { LineIcon(icon) }

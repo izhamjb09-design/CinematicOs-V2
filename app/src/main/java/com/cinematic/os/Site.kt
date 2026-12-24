@@ -37,15 +37,6 @@ val sites = mapOf(
     "com.disney.disneyplus" to site("https://www.disneyplus.com/", "disneyplus.com", "/(play|video)/"),
     "com.amazon.avod.thirdpartyclient" to site("https://www.primevideo.com/", "primevideo.com", "/detail/"))
 
-/** Official websites of music services, matched by name so changed versions of an app work too. A song opens in the app itself. */
-fun musicSite(pkg: String): Site? = when {
-    "youtube.music" in pkg -> site("https://music.youtube.com/", "youtube.com", "^/watch")
-    "spotify" in pkg -> site("https://open.spotify.com/", "spotify.com", "/(track|episode)/")
-    "joox" in pkg -> site("https://www.joox.com/my", "joox.com", "/single/")
-    "soundcloud" in pkg -> site("https://m.soundcloud.com/discover", "soundcloud.com", "^/(?!discover|search|you|charts|pages|legal|signin)[^/]+/(?!sets|tracks|albums|likes|followers)[^/]+$")
-    else -> null
-}
-
 private const val QUIET = "document.querySelectorAll('video,audio').forEach(function(m){m.pause()})"
 
 fun Site.owns(uri: Uri) = uri.scheme == "https" && uri.host.orEmpty().let { it == domain || it.endsWith(".$domain") }

@@ -3,6 +3,7 @@ plugins { id("com.android.application") version "8.5.2" }
 android {
     namespace = "test.stub"; compileSdk = 34
     defaultConfig { minSdk = 29; targetSdk = 34 }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     flavorDimensions += "app"
     productFlavors {
         create("viu") { dimension = "app"; applicationId = "com.vuclip.viu"; manifestPlaceholders["label"] = "Viu" }

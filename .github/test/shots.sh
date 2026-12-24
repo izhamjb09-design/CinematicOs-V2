@@ -30,6 +30,22 @@ adb shell am force-stop $P; adb shell run-as $P rm -rf cache/feeds; adb shell am
 if [ "$FOCUS" = sites ]; then
 tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 6; adb shell input tap 1500 700; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 -iE 'ResumedActivity')"; adb logcat -d | grep -E "START u0" | tail -4 | cut -c1-260
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+if [ "$FOCUS" = cc ]; then
+adb shell input swipe 2200 60 2200 900 250; shot cc 2.5
+tap "Lagi sambungan"; shot cc_net 2; adb shell input keyevent BACK; sleep 1
+tap "Ubah suai"; shot cc_edit 2; adb shell input keyevent BACK; sleep 1
+adb shell input swipe 700 1180 1500 1180 500; shot cc_bright 1; echo "BRIGHT $(adb shell settings get system screen_brightness)"
+tap Pemasa; shot cc_timer 2; adb shell input keyevent BACK; sleep 1
+adb shell input swipe 2200 60 2200 900 250; sleep 2; adb shell input swipe 700 1020 1800 1020 300; sleep 1; tap "Rakam skrin"; shot cc_rec 2; tap "START NOW"; tap "Start now"; sleep 6; adb shell dumpsys activity services $P | grep -E "ScreenRecorder|isForeground" | head -4
+adb shell am startservice -n $P/.ScreenRecorder -a stop >/dev/null 2>&1; adb shell input swipe 2200 60 2200 900 250; sleep 2; adb shell input swipe 700 1020 1800 1020 300; sleep 1; tap "Rakam skrin"; sleep 3; adb shell ls -la /sdcard/Movies/CinematicOS | sed 's/^/REC /'; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
+adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 4
+adb shell dumpsys accessibility | grep -iE "EdgeGuard" | head -2 | cut -c1-200
+(sleep 0.35; adb exec-out screencap -p > /tmp/m.png) & adb shell input swipe 300 3 300 900 1500; wait; convert /tmp/m.png -resize 900x -quality 60 /tmp/m.jpg; echo "SHOT a${API}_guard_mid $(base64 -w0 /tmp/m.jpg)"; shot guard_left 0.3; shot guard_left2 2; adb shell input keyevent BACK; sleep 1
+adb shell input swipe 2200 3 2200 900 250; shot guard_right 0.3; shot guard_right2 2; adb shell input keyevent BACK; sleep 1
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell input swipe 1200 3 1200 900 250; shot guard_other 1; adb shell cmd statusbar collapse; adb shell am start -W -n $P/.MainActivity; sleep 3
+adb shell "am start -W -n $P/.AddPlaylist -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://music.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI&si=x'"; shot music 9
+adb shell input swipe 1900 1300 1900 500 400; shot music2 2; adb shell input swipe 1900 1300 1900 500 400; shot music3 2
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ -n "$FOCUS" ]; then
 bar(){ adb shell dumpsys window | grep -E "mCurrentFocus|mTopIsFullscreen|mStatusBar=|isStatusBarVisible|mTransient" | head -5 | tr -d '\r' | sed "s/^/BAR $1 /"; adb shell dumpsys window windows | grep -A25 "Window #.* StatusBar" | grep -oE "isVisible=[a-z]*|mHasSurface=[a-z]*|isOnScreen=[a-z]*" | tr '\n' ' ' | sed "s/^/BAR $1 sb /"; echo; }
 bar before
