@@ -21,6 +21,7 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
+          disk-size: 2048M
           profile: pixel_c
           disable-animations: false
           script: bash .github/test/shots.sh

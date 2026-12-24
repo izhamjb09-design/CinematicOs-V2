@@ -25,6 +25,7 @@ adb shell am start -W -n $P/.MainActivity
 shot home 8
 adb shell wm size; adb shell input swipe 300 5 300 900 300; shot notif; adb shell input keyevent BACK; sleep 1
 adb shell input swipe 2200 5 2200 900 300; shot control; adb shell input keyevent BACK; sleep 1
+tap "Tambah ke dok"; sleep 2; for a in Camera Clock Contacts Email Files Gallery Phone; do tap $a; done; shot dock_picker; tap Selesai; shot dock
 tap "Pilih aplikasi"; shot picker; adb shell input keyevent BACK
 tap Filem; shot movies; tap Muzik; shot music
 adb shell input swipe 600 1300 600 500 300; shot music2

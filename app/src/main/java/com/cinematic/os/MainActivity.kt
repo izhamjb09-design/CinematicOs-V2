@@ -121,11 +121,18 @@ class MainActivity : ComponentActivity() {
         start(packageManager.getLaunchIntentForPackage(app.pkg)).onSuccess { vm.opened(app.pkg) }
     }
 
+    private fun pin(app: App) {
+        val pinned = vm.prefs.value.pinned
+        if (app.pkg !in pinned && pinned.count { p -> vm.apps.value.any { it.pkg == p } } >= DOCK_LIMIT)
+            Toast.makeText(this, say("The dock holds $DOCK_LIMIT apps. Remove one first.", "Dok hanya muat $DOCK_LIMIT aplikasi. Buang satu dahulu."), Toast.LENGTH_SHORT).show()
+        else vm.togglePin(app.pkg)
+    }
+
     @Composable
     private fun Launcher() {
         val apps by vm.apps.collectAsState()
         val prefs by vm.prefs.collectAsState()
-        var tab by rememberSaveable { mutableStateOf("Home") }
+        var tab by vm.tab
         var query by rememberSaveable { mutableStateOf("") }
         BackHandler { tab = "Home" }
         var controls by remember { mutableStateOf(false) }
@@ -289,7 +296,7 @@ class MainActivity : ComponentActivity() {
             when (picker) {
                 "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { vm.setVideo(it.pkg, !prefs.isVideo(it)) }) { picker = "" }
                 "game" -> AppPicker(tr("Games"), shown, prefs::isGame, { vm.setGame(it.pkg, !prefs.isGame(it)) }) { picker = "" }
-                "dock" -> AppPicker(tr("Dock"), shown, { it.pkg in prefs.pinned }, { vm.togglePin(it.pkg) }) { picker = "" }
+                "dock" -> AppPicker(tr("Dock") + say(" (up to $DOCK_LIMIT apps)", " (maksimum $DOCK_LIMIT aplikasi)"), shown, { it.pkg in prefs.pinned }, { pin(it) }) { picker = "" }
                 else -> AppPicker(say("Home preview", "Preview di Utama"), shown, { it.pkg in prefs.hero }, { vm.toggle(HERO, it.pkg) }) { picker = "" }
             }
         }
@@ -301,6 +308,7 @@ class MainActivity : ComponentActivity() {
                     MenuItem("sliders", tr("Control Center")) { controls = true },
                     MenuItem("theme", tr("Theme"), themes.getOrElse(prefs.theme) { themes[0] }.name, true) { menu = "theme" },
                     MenuItem("icons", tr("Icons"), say("Shape, size", "Bentuk, saiz"), true) { menu = "icons" },
+                    MenuItem("show", tr("Dock"), "${shown.count { it.pkg in prefs.pinned }.coerceAtMost(DOCK_LIMIT)}/$DOCK_LIMIT") { picker = "dock" },
                     MenuItem("wallpaper", tr("Wallpaper")) { pickWall.launch(arrayOf("image/*")) },
                     if (prefs.wall.isEmpty()) null else MenuItem("restore", tr("Reset wallpaper")) { vm.setWall("") },
                     MenuItem("visual", say("Visual", "Visual"), say("Productivity", "Produktiviti")) { center = true },
@@ -332,7 +340,7 @@ class MainActivity : ComponentActivity() {
                 { vm.set(ICONS, it) }, { vm.set(ICON_SHAPE, it) }, { vm.set(ICON_SIZE, it) }) { menu = "" }
             else SettingsMenu(title, items) { menu = "" }
         }
-        if (site == null) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(5) }, prefs.side, { vm.set(SIDE, (prefs.side + 1) % 3) }, { picker = "dock" }, ::open)
+        if (site == null) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { ConnectivityHub(connectPage) { connect = false; connectPage = null } }
         }
@@ -444,7 +452,7 @@ class MainActivity : ComponentActivity() {
             DropdownMenu(menu, { menu = false }) {
                 fun act(f: () -> Unit) = { menu = false; f() }
                 DropdownMenuItem({ Text(if (app.pkg in prefs.pinned) tr("Unpin from Home") else tr("Pin to Home")) },
-                    act { vm.togglePin(app.pkg) })
+                    act { pin(app) })
                 DropdownMenuItem({ Text(if (prefs.isGame(app)) tr("Remove from games") else tr("Add to games")) },
                     act { vm.setGame(app.pkg, !prefs.isGame(app)) })
                 DropdownMenuItem({ Text(if (app.pkg in prefs.fav) tr("Remove favourite") else tr("Add favourite")) },

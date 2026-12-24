@@ -30,6 +30,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             it[FAV].orEmpty(), it[HIDDEN].orEmpty(), it[THEME] ?: 0, it[SIDE] ?: 0, it[WALL].orEmpty(), it[WATCH].orEmpty(), it[SAVER_MIN] ?: 2, it[SAVER_STYLE] ?: 0, it[PLAYER].orEmpty(), it[GPOSTERS].orEmpty(), it[CHARGE_CLOCK] ?: 1, it[ICONS] ?: 8, it[ENGLISH] ?: 0, it[WX_CITY].orEmpty(), it[TOUCH].orEmpty(), it[VP].orEmpty(), it[NOTES].orEmpty(), it[CLIPS].orEmpty(), it[PIN_PANEL].orEmpty(), it[PERF].orEmpty(), it[CC].orEmpty(), it[HERO].orEmpty(), it[VIDEO_ADD].orEmpty(), it[VIDEO_REMOVE].orEmpty(), it[MOVIE].orEmpty(), it[ICON_SHAPE] ?: 1, it[ICON_SIZE] ?: 1)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs())
 
+    /** Survives rotation but not a crash, so a website that crashed is never reopened by itself. */
+    val tab = androidx.compose.runtime.mutableStateOf("Home")
     private var banners = false
     private var loading: Job? = null
 
