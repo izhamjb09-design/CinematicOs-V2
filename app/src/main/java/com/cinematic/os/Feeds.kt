@@ -119,6 +119,13 @@ object Feeds {
             .firstOrNull { name.isNotEmpty() && plain(it.name).startsWith(name) }
     }
     suspend fun today(c: Context) = parseSchedule(fetch(c, "tv-today", "https://api.tvmaze.com/schedule/web?date=${LocalDate.now()}", 6 * HOUR))
+
+    /** Today and the six days before it. A missing older day is skipped. */
+    suspend fun week(c: Context): List<Show> = (today(c) + (1L..6L).flatMap { back ->
+        val day = LocalDate.now().minusDays(back)
+        try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", 72 * HOUR)) }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+    }).distinctBy { it.id }.sortedByDescending { it.weight }
     suspend fun shows(c: Context, query: String) = parseShowSearch(fetch(c, "tv-$query", "https://api.tvmaze.com/search/shows?q=${q(query)}", 24 * HOUR))
 }
 

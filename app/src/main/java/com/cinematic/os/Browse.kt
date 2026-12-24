@@ -178,19 +178,19 @@ private val channels = mapOf("com.netflix.mediaclient" to "Netflix", "com.disney
 
 /** Home banner. Each chosen app gets current titles, chart songs or its store pictures from the internet. */
 @Composable
-fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit, choose: () -> Unit) {
+fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit, browse: (App) -> Unit, choose: () -> Unit) {
     val context = LocalContext.current
     val feed = rememberFeed(apps.map { it.pkg } to malay) {
         var problem: Exception? = null
         suspend fun <T> attempt(load: suspend () -> T): T? = try { load() }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { problem = e; null }
         val groups = apps.map { app ->
-            val go = listOf(say("Open ", "Buka ") + app.name to { open(app) })
+            val go = listOfNotNull(say("Open ", "Buka ") + app.name to { open(app) }, if (app.pkg in sites) say("Browse here", "Lihat di sini") to { browse(app) } else null)
             val channel = channels[app.pkg]
-            val shows = if (channel == null) emptyList() else attempt { Feeds.today(context) }.orEmpty().filter { it.channel == channel }.take(4)
+            val shows = if (channel == null) emptyList() else attempt { Feeds.week(context) }.orEmpty().filter { it.channel == channel }.take(4)
             val songs = if (isMusic(app)) attempt { Feeds.songs(context, "") }.orEmpty().take(4) else emptyList()
             when {
-                shows.isNotEmpty() -> shows.map { Slide("${app.pkg}${it.id}", it.title, say("New today on ", "Baharu hari ini di ") + "${it.channel} · ${it.detail}", it.image, true, credit = "TVmaze.com", actions = go) }
+                shows.isNotEmpty() -> shows.map { Slide("${app.pkg}${it.id}", it.title, say("New this week on ", "Baharu minggu ini di ") + "${it.channel} · ${it.detail}", it.image, true, credit = "TVmaze.com", actions = go) }
                 songs.isNotEmpty() -> songs.map { Slide("${app.pkg}${it.id}", it.title, it.artist + say(" · Popular in Malaysia", " · Popular di Malaysia"), it.art, true, credit = "iTunes", actions = go) }
                 else -> {
                     val page = attempt { Feeds.app(context, app) }
@@ -217,7 +217,7 @@ fun ShowBrowser(watch: Set<String>, toggle: (String) -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val feed = rememberFeed(query.trim(), if (query.isBlank()) 0 else 500) {
-        if (query.isBlank()) Feeds.today(context).filter { it.channel in channels.values }.take(20) else Feeds.shows(context, query)
+        if (query.isBlank()) Feeds.week(context).filter { it.channel in channels.values }.take(20) else Feeds.shows(context, query)
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SearchField(query, { query = it }, say("Search shows and series", "Cari drama dan siri"))
@@ -225,7 +225,7 @@ fun ShowBrowser(watch: Set<String>, toggle: (String) -> Unit) {
         if (title.isNotEmpty() && title !in watch) TextButton({ toggle(title); query = "" }) {
             Text(say("Add \"$title\" to watchlist", "Tambah \"$title\" ke senarai tonton"))
         }
-        Text(if (title.isEmpty()) say("New today", "Baharu hari ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
+        Text(if (title.isEmpty()) say("New this week", "Baharu minggu ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
         FeedStatus(feed)
         if (feed.data?.isEmpty() == true) Text(tr("No matches."))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

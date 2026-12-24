@@ -1,0 +1,11 @@
+// Empty stand-ins with the package names of two streaming apps, used only on the test emulator
+plugins { id("com.android.application") version "8.5.2" }
+android {
+    namespace = "test.stub"; compileSdk = 34
+    defaultConfig { minSdk = 29; targetSdk = 34 }
+    flavorDimensions += "app"
+    productFlavors {
+        create("viu") { dimension = "app"; applicationId = "com.vuclip.viu"; manifestPlaceholders["label"] = "Viu" }
+        create("iqiyi") { dimension = "app"; applicationId = "com.iqiyi.i18n"; manifestPlaceholders["label"] = "iQIYI" }
+    }
+}

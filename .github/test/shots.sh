@@ -28,5 +28,12 @@ tap "Pilih aplikasi"; shot picker; adb shell input keyevent BACK
 tap Filem; shot movies; tap Muzik; shot music
 adb shell input swipe 600 1300 600 500 300; shot music2
 tap Permainan; shot games; tap Aplikasi; shot apps
+# Same screens with the real internet
+for a in .github/test/stub/build/outputs/apk/*/debug/*.apk; do adb install -r "$a"; done
+adb shell am force-stop $P; adb shell run-as $P rm -rf cache/feeds
+adb shell svc wifi enable; adb shell svc data enable; sleep 15
+adb shell am start -W -n $P/.MainActivity; shot live_home 25
+tap Filem; shot live_movies 20; tap iQIYI; shot site_iqiyi 30; tap Viu; shot site_viu 30
+tap Muzik; shot live_music 15; adb shell input swipe 1200 1500 1200 500 300; shot live_music2 10; tap Permainan; shot live_games 20
 adb logcat -d | grep -E "FATAL|AndroidRuntime" | head -40
 adb shell pidof $P && echo ALIVE || echo DEAD

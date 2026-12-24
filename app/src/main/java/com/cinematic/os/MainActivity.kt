@@ -194,10 +194,15 @@ class MainActivity : ComponentActivity() {
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         EdgeGlow()
+        val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
         Column(Modifier.fillMaxSize()
             .systemBarsPadding().padding(horizontal = 32.dp)) {
             TopBar(tabs, tab, { tab = it }, { tab = "Apps" }, { alerts = true }, { controls = true }) { menu = "main" }
-            LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; 8 -> 160.dp; else -> 120.dp }), verticalArrangement = Arrangement.spacedBy(12.dp),
+            val video = shown.filter(prefs::isVideo)
+            if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
+            // The chosen service fills the whole tab
+            if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f))
+            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; 8 -> 160.dp; else -> 120.dp }), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 120.dp)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(tr(text), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
@@ -212,7 +217,8 @@ class MainActivity : ComponentActivity() {
                         val last = prefs.recent.firstNotNullOfOrNull { p -> shown.find { it.pkg == p } }
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             val chosen = shown.filter { it.pkg in prefs.hero }.ifEmpty { shown.filter(prefs::isVideo).take(4) }.ifEmpty { listOfNotNull(last) }
-                            LivePreview(chosen, { it.pkg in music || it.category == ApplicationInfo.CATEGORY_AUDIO }, ::open) { picker = "hero" }
+                            LivePreview(chosen, { it.pkg in music || it.category == ApplicationInfo.CATEGORY_AUDIO }, ::open,
+                                { app -> vm.update(MOVIE) { app.pkg }; if (!prefs.isVideo(app)) vm.setVideo(app.pkg, true); tab = "Movies" }) { picker = "hero" }
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) { HomeWidgets(prefs.city, vm::setCity) }
                         val fav = shown.filter { it.pkg in prefs.fav }
@@ -230,7 +236,6 @@ class MainActivity : ComponentActivity() {
                     "Movies" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch) { vm.toggle(WATCH, it) } }
                         section("Your streaming apps", shown.filter(prefs::isVideo), "No supported apps found")
-                        item(span = { GridItemSpan(maxLineSpan) }) { AddButton(say("Add app", "Tambah aplikasi")) { picker = "video" } }
                     }
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -326,7 +331,7 @@ class MainActivity : ComponentActivity() {
             // Picking a theme or icon pack closes the whole menu
             SettingsMenu(title, items) { menu = "" }
         }
-        Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(5) }, prefs.side, { vm.set(SIDE, (prefs.side + 1) % 3) }, { picker = "dock" }, ::open)
+        if (site == null) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(5) }, prefs.side, { vm.set(SIDE, (prefs.side + 1) % 3) }, { picker = "dock" }, ::open)
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { ConnectivityHub(connectPage) { connect = false; connectPage = null } }
         }
