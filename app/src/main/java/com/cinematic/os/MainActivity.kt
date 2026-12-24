@@ -119,9 +119,8 @@ class MainActivity : ComponentActivity() {
         var system by rememberSaveable { mutableStateOf(false) }
         var connect by rememberSaveable { mutableStateOf(false) }
         var connectPage by remember { mutableStateOf<String?>(null) }
-        var moreMenu by remember { mutableStateOf(false) }
-        var iconMenu by remember { mutableStateOf(false) }
-        var themeMenu by remember { mutableStateOf(false) }
+        // "" closed, otherwise the page of the settings grid
+        var menu by rememberSaveable { mutableStateOf("") }
         var filter by rememberSaveable { mutableStateOf("All") }
         var recentFirst by rememberSaveable { mutableStateOf(false) }
         var showHidden by rememberSaveable { mutableStateOf(false) }
@@ -181,66 +180,11 @@ class MainActivity : ComponentActivity() {
         EdgeGlow()
         Column(Modifier.fillMaxSize()
             .systemBarsPadding().padding(horizontal = 32.dp)) {
-            Row(Modifier.padding(vertical = 12.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                tabs.forEach { FilterChip(tab == it, { tab = it }, { Text(tr(it)) }, colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary)) }
-                val quiet = MaterialTheme.colorScheme.onBackground.copy(alpha = .78f)
-                MaterialTheme(MaterialTheme.colorScheme.copy(primary = quiet), AppShapes, AppType) {
-                Box {
-                    TextButton({ themeMenu = true }) { Text(tr("Theme")) }
-                    DropdownMenu(themeMenu, { themeMenu = false }) {
-                        themes.forEachIndexed { i, t ->
-                            DropdownMenuItem({ Text(t.name) }, { vm.set(THEME, i); themeMenu = false })
-                        }
-                    }
-                }
-                TextButton({ start(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), listen) }) { Text(tr("Voice")) }
-                TextButton({ vm.set(SAVER_MIN, when (prefs.saverMin) { 0 -> 1; 1 -> 2; 2 -> 5; else -> 0 }) }) {
-                    Text(if (prefs.saverMin == 0) "Screensaver off" else "Screensaver ${prefs.saverMin} min")
-                }
-                TextButton({ vm.set(SAVER_STYLE, (prefs.saverStyle + 1) % savers.size) }) { Text(savers[prefs.saverStyle]) }
-                TextButton({ vm.set(ENGLISH, 1 - prefs.english) }) { Text(if (prefs.english == 0) "English" else "Bahasa Melayu") }
-                TextButton({ center = true }) { Text(say("Visual & Productivity", "Visual & Produktiviti")) }
-                TextButton({ fxSettings = true }) { Text(say("Touch", "Sentuhan")) }
-                TextButton({ system = true }) { Text(say("System", "Sistem")) }
-                TextButton({ connect = true }) { Text(say("Connect", "Sambungan")) }
-                TextButton({ performance = true }) { Text(say("Performance", "Prestasi")) }
-                FilterChip(perfConfig.mode == PerfMode.LITE, { savePerf(perfConfig.copy(mode = if (perfConfig.mode == PerfMode.LITE) PerfMode.CINEMATIC else PerfMode.LITE, anim = null)) }, { Text("Lite") })
-                TextButton({ controls = true }) { Text(tr("Controls")) }
-                Box {
-                    TextButton({ iconMenu = true }) { Text(tr("Icons")) }
-                    DropdownMenu(iconMenu, { iconMenu = false }) {
-                        iconPacks.forEachIndexed { i, name ->
-                            DropdownMenuItem({ Text(if (i == prefs.icons) "$name (selected)" else name) },
-                                { vm.set(ICONS, i); iconMenu = false })
-                        }
-                    }
-                }
-                Box {
-                    TextButton({ moreMenu = true }) { Text(tr("Ambient and backup")) }
-                    DropdownMenu(moreMenu, { moreMenu = false }) {
-                        DropdownMenuItem({ Text(if (prefs.chargeClock == 1) "Clock when charging: on" else "Clock when charging: off") },
-                            { vm.set(CHARGE_CLOCK, 1 - prefs.chargeClock) })
-                        DropdownMenuItem({ Text("Use clock as screensaver") },
-                            { vm.set(SAVER_STYLE, savers.indexOf("Clock")); moreMenu = false })
-                        DropdownMenuItem({ Text("Back up settings") },
-                            { moreMenu = false; saveBackup.launch("cinematic-os-backup.json") })
-                        DropdownMenuItem({ Text("Restore settings") },
-                            { moreMenu = false; loadBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
-                    }
-                }
-                TextButton({ pickWall.launch(arrayOf("image/*")) }) { Text(tr("Wallpaper")) }
-                if (prefs.wall.isNotEmpty()) TextButton({ vm.setWall("") }) { Text(tr("Reset wallpaper")) }
-                TextButton({ start(Intent(Settings.ACTION_SETTINGS)) }) { Text(tr("Settings")) }
-                TextButton({ start(Intent(Settings.ACTION_HOME_SETTINGS)) }) { Text(tr("Set as launcher")) }
-                }
-            }
+            TopBar(tabs, tab, { tab = it }, { tab = "Apps" }, { controls = true }) { menu = "main" }
             LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; 8 -> 160.dp; else -> 120.dp }), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 120.dp)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(text, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
+                    Text(tr(text), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
                 }
                 fun section(title: String, list: List<App>, empty: String) {
                     heading(title)
@@ -249,19 +193,22 @@ class MainActivity : ComponentActivity() {
                 }
                 when (tab) {
                     "Home" -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) { Hero(shown, prefs) }
+                        val last = prefs.recent.firstNotNullOfOrNull { p -> shown.find { it.pkg == p } }
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("Wi-Fi" to Settings.ACTION_WIFI_SETTINGS, "Bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
-                                    "Sound" to Settings.ACTION_SOUND_SETTINGS, "Display" to Settings.ACTION_DISPLAY_SETTINGS,
-                                    "Battery saver" to Settings.ACTION_BATTERY_SAVER_SETTINGS)
-                                    .forEach { (name, action) -> OutlinedButton({ start(Intent(action)) }) { Text(name) } }
-                            }
+                            HeroBanner(last, { last?.let(::open) }) { pickWall.launch(arrayOf("image/*")) }
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { WeatherCard(prefs.city, vm::setCity) }
-                        section("Favourites", shown.filter { it.pkg in prefs.fav }, "Long-press an app to add a favourite")
-                        section("Pinned", shown.filter { it.pkg in prefs.pinned }, "Long-press an app to pin it")
-                        section("Recently opened", prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }, "Nothing opened yet")
+                        item(span = { GridItemSpan(maxLineSpan) }) { HomeWidgets(prefs.city, vm::setCity) { start(Intent(it)) } }
+                        val fav = shown.filter { it.pkg in prefs.fav }
+                        val pinned = shown.filter { it.pkg in prefs.pinned }
+                        val recent = prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }
+                        if (fav.isNotEmpty()) section("Favourites", fav, "")
+                        if (pinned.isNotEmpty()) section("Pinned", pinned, "")
+                        if (recent.isNotEmpty()) section("Recently opened", recent, "")
+                        if (fav.isEmpty() && pinned.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(say("Tip: long-press an app in Apps to pin it or add a favourite.",
+                                "Petua: tekan lama aplikasi di tab Aplikasi untuk semat atau jadikan kegemaran."),
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f))
+                        }
                     }
                     "Movies" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) { Watchlist(prefs.watch) { vm.toggle(WATCH, it) } }
@@ -312,7 +259,45 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Dock(shown.filter { it.pkg in prefs.pinned }, prefs.side, { vm.set(SIDE, (prefs.side + 1) % 3) }, ::open)
+        if (menu.isNotEmpty()) PanelTheme {
+            fun onOff(on: Boolean) = if (on) say("On", "Hidup") else say("Off", "Mati")
+            val items = when (menu) {
+                "theme" -> themes.mapIndexed { i, t -> MenuItem("theme", t.name, if (i == prefs.theme) say("Selected", "Dipilih") else "") { vm.set(THEME, i) } }
+                "icons" -> iconPacks.mapIndexed { i, name -> MenuItem("icons", name, if (i == prefs.icons) say("Selected", "Dipilih") else "") { vm.set(ICONS, i) } }
+                else -> listOfNotNull(
+                    MenuItem("sliders", tr("Control Center")) { controls = true },
+                    MenuItem("theme", tr("Theme"), themes.getOrElse(prefs.theme) { themes[0] }.name, true) { menu = "theme" },
+                    MenuItem("icons", tr("Icon packs"), "", true) { menu = "icons" },
+                    MenuItem("wallpaper", tr("Wallpaper")) { pickWall.launch(arrayOf("image/*")) },
+                    if (prefs.wall.isEmpty()) null else MenuItem("restore", tr("Reset wallpaper")) { vm.setWall("") },
+                    MenuItem("visual", say("Visual", "Visual"), say("Productivity", "Produktiviti")) { center = true },
+                    MenuItem("touch", say("Touch", "Sentuhan")) { fxSettings = true },
+                    MenuItem("system", say("System", "Sistem")) { system = true },
+                    MenuItem("hub", say("Connect", "Sambungan")) { connect = true },
+                    MenuItem("perf", say("Performance", "Prestasi")) { performance = true },
+                    MenuItem("battery", "Lite", onOff(perfConfig.mode == PerfMode.LITE), true) {
+                        savePerf(perfConfig.copy(mode = if (perfConfig.mode == PerfMode.LITE) PerfMode.CINEMATIC else PerfMode.LITE, anim = null))
+                    },
+                    MenuItem("voice", tr("Voice")) {
+                        start(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), listen)
+                    },
+                    MenuItem("focus", "Screensaver", if (prefs.saverMin == 0) say("Off", "Mati") else "${prefs.saverMin} min", true) {
+                        vm.set(SAVER_MIN, when (prefs.saverMin) { 0 -> 1; 1 -> 2; 2 -> 5; else -> 0 })
+                    },
+                    MenuItem("screenshot", say("Saver style", "Gaya saver"), savers[prefs.saverStyle], true) { vm.set(SAVER_STYLE, (prefs.saverStyle + 1) % savers.size) },
+                    MenuItem("record", say("Charging clock", "Jam mengecas"), onOff(prefs.chargeClock == 1), true) { vm.set(CHARGE_CLOCK, 1 - prefs.chargeClock) },
+                    MenuItem("files", tr("Back up settings")) { saveBackup.launch("cinematic-os-backup.json") },
+                    MenuItem("restore", tr("Restore settings")) { loadBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    MenuItem("language", tr("Language"), if (prefs.english == 0) "Bahasa Melayu" else "English", true) { vm.set(ENGLISH, 1 - prefs.english) },
+                    MenuItem("settings", say("Android settings", "Tetapan Android")) { start(Intent(Settings.ACTION_SETTINGS)) },
+                    MenuItem("home", tr("Set as launcher")) { start(Intent(Settings.ACTION_HOME_SETTINGS)) })
+            }
+            val title = when (menu) { "theme" -> tr("Theme"); "icons" -> tr("Icon packs"); else -> tr("Settings") }
+            // Picking a theme or icon pack closes the whole menu
+            SettingsMenu(title, items) { menu = "" }
+        }
+        Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(5) }, prefs.side, { vm.set(SIDE, (prefs.side + 1) % 3) }, ::open)
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { ConnectivityHub(connectPage) { connect = false; connectPage = null } }
         }
@@ -381,17 +366,6 @@ class MainActivity : ComponentActivity() {
         Screensaver(prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
         }
         }
-        }
-    }
-
-    @Composable
-    private fun Hero(apps: List<App>, prefs: Prefs) {
-        val last = prefs.recent.firstNotNullOfOrNull { p -> apps.find { it.pkg == p } }
-        Column(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(28.dp))
-            .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = .4f), Color.Transparent)))
-            .padding(32.dp), verticalArrangement = Arrangement.Bottom) {
-            Text(last?.name ?: "Cinematic OS", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.displaySmall)
-            if (last != null) Button({ open(last) }) { Text("Open again") }
         }
     }
 

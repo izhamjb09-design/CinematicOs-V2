@@ -74,7 +74,25 @@ private val LINE_ICONS = mapOf(
     "nearby" to "M12 12h.01M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14",
     "files" to "M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4",
     "clipboard" to "M8 8h12v13H8zM16 8V3H4v13h4",
-    "more" to "M5 12h.01M12 12h.01M19 12h.01")
+    "more" to "M5 12h.01M12 12h.01M19 12h.01",
+    "search" to "M11 4a7 7 0 1 0 .01 0M16 16l4 4",
+    "sliders" to "M4 8h10M18 8h2M16 6v4M4 16h2M10 16h10M8 14v4",
+    "settings" to "M12 9a3 3 0 1 0 .01 0M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
+    "theme" to "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
+    "icons" to "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14a3 3 0 1 0 .01 0",
+    "wallpaper" to "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 8.5h.01",
+    "restore" to "M4 12a8 8 0 1 0 2.5-5.8M4 3v4h4",
+    "visual" to "M4 5h16v11H4zM9 20h6M12 16v4",
+    "touch" to "M12 12h.01M12 7a5 5 0 1 0 .01 0M12 3a9 9 0 1 0 .01 0",
+    "system" to "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+    "hub" to "M12 5h.01M5 18h.01M19 18h.01M11 7l-5 9M13 7l5 9M8 18h8",
+    "perf" to "M4 18a8 8 0 1 1 16 0M12 16l4-5",
+    "voice" to "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4",
+    "language" to "M12 3a9 9 0 1 0 .01 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+    "home" to "M4 11l8-7 8 7M6 10v10h12V10",
+    "move" to "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+    "hide" to "M6 9l6 6 6-6",
+    "show" to "M6 15l6-6 6 6")
 
 @Composable
 fun LineIcon(name: String, tint: Color = LocalContentColor.current, size: Dp = 22.dp) {
