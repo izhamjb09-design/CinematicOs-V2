@@ -139,7 +139,6 @@ class MainActivity : ComponentActivity() {
         val fxConfig = remember(prefs.touch) { FxConfig.decode(prefs.touch) }
         // Off while the keyboard is up, so typing in a field stays private and calm
         val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        val effects = fxConfig.on && perf.touchEffects && !typing
         var fxSettings by remember { mutableStateOf(false) }
         val vp = remember(prefs.vp) { Vp(prefs.vp) }
         var center by rememberSaveable { mutableStateOf(false) }
@@ -147,7 +146,8 @@ class MainActivity : ComponentActivity() {
         val perfConfig = remember(prefs.perf) { PerfConfig.decode(prefs.perf) }
         // A full-screen panel hides the scenery, so it stops moving underneath
         val perf = rememberPerf(perfConfig, !motionAllowed(), connect || system || center || performance || controls)
-        val savePerf = { c: PerfConfig -> vm.update(PERF) { c.encode() } }
+        val effects = fxConfig.on && perf.touchEffects && !typing
+        val savePerf: (PerfConfig) -> Unit = { c -> vm.update(PERF) { c.encode() } }
         var switcher by rememberSaveable { mutableStateOf(false) }
         // Names of the open floating windows, comma separated
         var windows by rememberSaveable { mutableStateOf("") }
