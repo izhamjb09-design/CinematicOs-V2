@@ -26,9 +26,9 @@ hold(){ adb shell input swipe $1 $2 $1 $2 900; }
 if [ "$QUICK" = true ]; then
 for a in .github/test/stub/build/outputs/apk/*/debug/*.apk; do adb install -r "$a" >/dev/null; done
 adb shell appops set $P WRITE_SETTINGS allow; adb shell svc wifi enable; adb shell svc data enable; sleep 12
-adb shell am start -W -n $P/.MainActivity; shot home 14
+adb shell am force-stop $P; adb shell run-as $P rm -rf cache/feeds; adb shell am start -W -n $P/.MainActivity; shot home 14
 adb shell input swipe 1280 1500 1280 700 400; shot widgets 2
-hold 300 700; shot widgetedit 2; tap Besar; sleep 1; tap Nothing; shot widgetbig 2; tap Selesai; sleep 1
+hold 250 1110; shot widgetedit 2; tap Besar; sleep 1; tap Nothing; shot widgetbig 2; tap Selesai; sleep 1
 tap "Tambah widget"; shot gallery 2; tap Pixel; shot gallery2 1; tap Kembali; sleep 1
 tap Tetapan; shot set_main 2; tap "Paparan dan tema"; shot set_look 2; tap Kembali; sleep 1; tap Bunyi; shot set_sound 2; tap Equalizer; shot set_eq 3; tap Rock; shot set_eq2 1; tap Kembali; sleep 1; tap Kembali; sleep 1; tap "Skrin tablet"; shot set_display 2; tap Tutup; sleep 1
 adb shell input swipe 2200 3 2200 900 250; shot control 0.7; shot control2 2; adb shell input keyevent BACK; sleep 1
