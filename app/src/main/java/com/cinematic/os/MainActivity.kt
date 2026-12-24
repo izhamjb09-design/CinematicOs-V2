@@ -51,7 +51,7 @@ private fun Prefs.isVideo(a: App) = a.pkg !in videoRemove && (a.pkg in movies ||
 private val movies = setOf("com.netflix.mediaclient", "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient",
     "com.google.android.youtube", "com.vuclip.viu", "com.iqiyi.i18n", "com.huawei.himovie", "com.huawei.himovie.overseas")
 private val music = setOf("com.spotify.music", "com.google.android.apps.youtube.music", "com.huawei.music",
-    "com.android.mediacenter", "com.apple.android.music", "com.soundcloud.android")
+    "com.android.mediacenter", "com.tencent.ibg.joox", "com.apple.android.music", "com.soundcloud.android")
 
 class MainActivity : ComponentActivity() {
     private val vm: LauncherViewModel by viewModels()
@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open)
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { MusicBrowser(prefs.player) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { MusicBrowser(prefs.player, apps) }
                     }
                     "Gaming" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {

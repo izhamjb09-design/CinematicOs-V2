@@ -22,7 +22,7 @@ adb shell am start -W -n $P/.MainActivity; sleep 6; adb shell am force-stop $P
 adb shell run-as $P mkdir -p cache/feeds
 for f in .github/test/feeds/*; do adb push "$f" /data/local/tmp/f >/dev/null; adb shell "run-as $P cp /data/local/tmp/f cache/feeds/$(basename $f)"; done
 adb shell am start -W -n $P/.MainActivity
-if [ "$QUICK" = true ]; then sleep 8; tap Aplikasi; shot cards; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+if [ "$QUICK" = true ]; then sleep 8; tap Aplikasi; shot cards; tap Muzik; shot music; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 shot home 8
 adb shell wm size; adb shell input swipe 300 5 300 900 300; shot notif; adb shell input keyevent BACK; sleep 1
 adb shell input swipe 2200 5 2200 900 300; shot control; adb shell input keyevent BACK; sleep 1

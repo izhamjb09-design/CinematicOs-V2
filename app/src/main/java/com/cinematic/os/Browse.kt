@@ -301,20 +301,27 @@ private class Sampler {
 }
 
 @Composable
-fun MusicBrowser(app: String) {
+fun MusicBrowser(selected: String, apps: List<App>) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var album by remember { mutableStateOf<Album?>(null) }
     val sampler = remember { Sampler() }
     DisposableEffect(Unit) { onDispose { sampler.stop() } }
     val wait = if (query.isBlank()) 0L else 500L
-    val albums = rememberFeed(query.trim(), wait) { Feeds.albums(context, query) }
-    val songs = rememberFeed(query.trim() to album?.id, if (album == null) wait else 0) {
-        album?.let { Feeds.tracks(context, it.id) } ?: Feeds.songs(context, query)
+    val now = rememberNowPlaying(selected)
+    // Songs picked here go to the app that is playing, unless another one was chosen
+    val app = selected.ifEmpty { now?.pkg.orEmpty() }
+    // Without a search, the lists follow the artist that is playing
+    val artist = now?.artist.orEmpty().trim()
+    val term = query.trim().ifEmpty { artist }
+    val albums = rememberFeed(term, wait) { Feeds.albums(context, term).ifEmpty { if (query.isBlank()) Feeds.albums(context, "") else emptyList() } }
+    val songs = rememberFeed(term to album?.id, if (album == null) wait else 0) {
+        album?.let { Feeds.tracks(context, it.id) } ?: Feeds.songs(context, term).ifEmpty { if (query.isBlank()) Feeds.songs(context, "") else emptyList() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        AppMusic(now, selected, apps)
         SearchField(query, { query = it; album = null }, say("Search songs, albums or artists", "Cari lagu, album atau artis"))
-        Text(if (query.isBlank()) say("Popular albums", "Album popular") else say("Albums", "Album"), style = MaterialTheme.typography.titleLarge)
+        Text(if (query.isBlank() && artist.isNotEmpty()) say("Albums from ", "Album daripada ") + artist else if (query.isBlank()) say("Popular albums", "Album popular") else say("Albums", "Album"), style = MaterialTheme.typography.titleLarge)
         FeedStatus(albums)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(albums.data.orEmpty(), key = { it.id }) { a ->
@@ -328,7 +335,7 @@ fun MusicBrowser(app: String) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(album?.title ?: if (query.isBlank()) say("Popular songs", "Lagu popular") else say("Songs", "Lagu"),
+            Text(album?.title ?: if (query.isBlank() && artist.isNotEmpty()) say("More from ", "Lagi daripada ") + artist else if (query.isBlank()) say("Popular songs", "Lagu popular") else say("Songs", "Lagu"),
                 Modifier.weight(1f, false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
             if (album != null) TextButton({ album = null }) { Text(say("Back", "Kembali")) }
         }

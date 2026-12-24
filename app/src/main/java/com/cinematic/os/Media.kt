@@ -1,9 +1,7 @@
 package com.cinematic.os
 
-import android.content.ComponentName
 import android.content.Intent
 import android.media.MediaMetadata
-import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.provider.Settings
 import android.graphics.Bitmap
@@ -37,10 +35,7 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
     WhileVisible(factor) { while (true) { delay(1000L * factor); tick++ } }
     val chosen = apps.find { it.pkg == selected }
     val sessions = remember(tick) {
-        runCatching {
-            context.getSystemService(MediaSessionManager::class.java)
-                .getActiveSessions(ComponentName(context, MediaListener::class.java))
-        }.getOrNull()
+        musicSessions(context)
     }
     val player = sessions?.firstOrNull { selected.isEmpty() || it.packageName == selected }
     val state = player?.playbackState
@@ -59,9 +54,9 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(say("Music Player", "Pemain Muzik"), style = MaterialTheme.typography.headlineSmall)
         Box {
-            OutlinedButton({ menu = true }) { Text(say("Music app: ", "Aplikasi muzik: ") + (chosen?.name ?: say("Any app", "Mana-mana"))) }
+            OutlinedButton({ menu = true }) { Text(say("Music app: ", "Aplikasi muzik: ") + (chosen?.name ?: apps.find { it.pkg == player?.packageName }?.let { say("Auto", "Auto") + " (${it.name})" } ?: say("Auto", "Auto"))) }
             DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text(say("Any app", "Mana-mana")) }, { select(""); menu = false })
+                DropdownMenuItem({ Text(say("Auto: the app that is playing", "Auto: app yang sedang main")) }, { select(""); menu = false })
                 apps.forEach { a -> DropdownMenuItem({ Text(a.name) }, { select(a.pkg); menu = false }) }
             }
         }

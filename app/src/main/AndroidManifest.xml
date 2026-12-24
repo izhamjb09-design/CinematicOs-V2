@@ -23,6 +23,7 @@
     <category android:name="android.intent.category.LAUNCHER"/>
   </intent>
   <intent><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/></intent>
+  <intent><action android:name="android.media.browse.MediaBrowserService"/></intent>
   <package android:name="com.huawei.appmarket"/>
   </queries>
   <application android:label="Cinematic OS" android:icon="@drawable/ic_launcher"
