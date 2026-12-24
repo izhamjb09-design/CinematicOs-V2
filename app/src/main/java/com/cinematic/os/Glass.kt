@@ -32,27 +32,29 @@ import androidx.compose.ui.unit.dp
 import kotlin.concurrent.thread
 
 /** One pass of a box blur along rows; the result is turned on its side, so two passes blur both ways. */
-private fun blurPass(src: IntArray, w: Int, h: Int, r: Int): IntArray {
-    val out = IntArray(src.size)
+private fun blurPass(src: IntArray, out: IntArray, w: Int, h: Int, r: Int) {
     val n = r * 2 + 1
     for (y in 0 until h) {
+        val row = y * w
         var a = 0; var b = 0; var c = 0
-        fun at(x: Int) = src[y * w + x.coerceIn(0, w - 1)]
-        for (x in -r..r) { val p = at(x); a += p shr 16 and 255; b += p shr 8 and 255; c += p and 255 }
+        for (x in -r..r) { val p = src[row + (if (x < 0) 0 else if (x >= w) w - 1 else x)]; a += p shr 16 and 255; b += p shr 8 and 255; c += p and 255 }
         for (x in 0 until w) {
             out[x * h + y] = (255 shl 24) or (a / n shl 16) or (b / n shl 8) or (c / n)
-            val add = at(x + r + 1); val drop = at(x - r)
+            val add = src[row + (if (x + r + 1 >= w) w - 1 else x + r + 1)]
+            val drop = src[row + (if (x - r < 0) 0 else x - r)]
             a += (add shr 16 and 255) - (drop shr 16 and 255); b += (add shr 8 and 255) - (drop shr 8 and 255); c += (add and 255) - (drop and 255)
         }
     }
-    return out
 }
 
-/** A small, softly blurred picture of the launcher as it looks now. It stays in memory only while the panel is open. */
+/**
+ * A small, softly blurred picture of the launcher as it looks now, kept in memory only while the panel is used.
+ * [done] is called at once with the plain small picture, so the panel opens without waiting, and again with the blurred one.
+ */
 fun blurredScreen(activity: Activity, quality: GlassQuality, done: (ImageBitmap?) -> Unit) {
     val view = activity.window.decorView
     val main = Handler(Looper.getMainLooper())
-    val part = if (quality == GlassQuality.HIGH) 4 else 8
+    val part = if (quality == GlassQuality.HIGH) 7 else 10
     val w = view.width / part
     val h = view.height / part
     if (quality == GlassQuality.LITE || w < 8 || h < 8) return done(null)
@@ -60,21 +62,26 @@ fun blurredScreen(activity: Activity, quality: GlassQuality, done: (ImageBitmap?
         val small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         PixelCopy.request(activity.window, small, { result ->
             if (result != PixelCopy.SUCCESS) done(null)
-            else thread {
-                val image = runCatching {
-                    var pixels = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
-                    val r = if (quality == GlassQuality.HIGH) 4 else 2
-                    repeat(2) { pixels = blurPass(blurPass(pixels, w, h, r), h, w, r) }
-                    Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
-                }.getOrNull()
-                main.post { done(image) }
+            else {
+                done(small.asImageBitmap())
+                thread {
+                    runCatching {
+                        val a = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
+                        val b = IntArray(w * h)
+                        repeat(2) { blurPass(a, b, w, h, 2); blurPass(b, a, h, w, 2) }
+                        Bitmap.createBitmap(a, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+                    }.onSuccess { main.post { done(it) } }
+                }
             }
         }, main)
     }.onFailure { done(null) }
 }
 
-class Glass(val quality: GlassQuality, val opacity: Int, val screen: ImageBitmap?, val unit: Dp) { var root by mutableStateOf<LayoutCoordinates?>(null) }
-val LocalGlass = compositionLocalOf { Glass(GlassQuality.LITE, 16, null, 80.dp) }
+class Glass(val quality: GlassQuality, val opacity: Int, private val picture: State<ImageBitmap?>, private val place: MutableState<LayoutCoordinates?>, val unit: Dp) {
+    val screen get() = picture.value
+    var root by place
+}
+val LocalGlass = compositionLocalOf<Glass> { error("no glass") }
 
 private fun DrawScope.behind(g: Glass, at: Offset, zoom: Float) {
     val root = g.root ?: return

@@ -40,6 +40,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -84,7 +85,8 @@ private val GREEN = Color(0xFF34C759)
 /** Text that grows with the panel, so the layout is the same on every screen. */
 @Composable
 private fun Words(text: String, part: Float, modifier: Modifier = Modifier, bold: Boolean = false, color: Color = Color.White, lines: Int = 1) {
-    val size = with(LocalDensity.current) { (LocalGlass.current.unit * part).toSp() }
+    // Never smaller than comfortable reading size on a small panel
+    val size = with(LocalDensity.current) { maxOf(LocalGlass.current.unit * part, 11.5.dp).toSp() }
     Text(text, modifier, color, size, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal, lineHeight = size * 1.2f, maxLines = lines, overflow = TextOverflow.Ellipsis)
 }
 
@@ -269,14 +271,17 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Six keys, a volume bar and their gaps across; four rows down
-        val tall = maxHeight > maxWidth
-        val u = minOf(maxWidth * (if (tall) .92f else .69f) / 8.56f, maxHeight * .74f / 4.78f)
+        // A slim column at the right edge: the player on top, then four keys and the volume bar
+        val u = minOf(maxWidth * (if (maxWidth < 600.dp) .92f else if (maxHeight > maxWidth) .56f else .325f) / 6.04f, maxHeight * .86f / 8.8f)
         val gap = u * .26f
-        val pageWide = minOf(u * 6 + gap * 5, maxWidth * .92f)
+        val full = u * 5 + gap * 4
+        val four = u * 4 + gap * 3
+        val pageWide = full
         val pageTall = maxHeight * .86f
         val big = u * 2 + gap
-        val glass = remember(layout.quality, layout.opacity, screen, u, perf.level) { Glass(if (perf.level == AnimLevel.LOW) GlassQuality.LITE else layout.quality, layout.opacity, screen, u) }
+        val picture = rememberUpdatedState(screen)
+        val place = remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+        val glass = remember(layout.quality, layout.opacity, u, perf.level) { Glass(if (perf.level == AnimLevel.LOW) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
         val quiet = remember { MutableInteractionSource() }
 
         val data = player?.metadata
@@ -305,10 +310,27 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
 
         CompositionLocalProvider(LocalGlass provides glass, LocalContentColor provides Color.White) {
             var pulled by remember { mutableFloatStateOf(0f) }
-            Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.background(Color.Black.copy(alpha = .3f)).clickable(quiet, null) { if (page.isEmpty()) close() else page = "" }
-                .pointerInput(Unit) { detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled < -60f) close() }) { _, dy -> pulled += dy } }, Alignment.Center) {
+            Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.background(Color.Black.copy(alpha = .22f)).clickable(quiet, null) { if (page.isEmpty()) close() else page = "" }
+                .pointerInput(Unit) { detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled < -60f) close() }) { _, dy -> pulled += dy } }.padding(16.dp), Alignment.TopEnd) {
                 val wide by animateFloatAsState(if (page.isEmpty()) 0f else 1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "page")
                 if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }, Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
+                    // Media, the largest pane
+                    Column(Modifier.size(full, u * 2.75f).glassPane(u * .58f).combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(u * .26f), Arrangement.SpaceBetween) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(u * .22f), Alignment.CenterVertically) {
+                            cover(u * 1.15f)
+                            Column(Modifier.weight(1f)) { Words(song, .27f, bold = true); Words(artist, .2f, color = Color.White.copy(alpha = .82f)) }
+                            Key("airplay", say("Sound output", "Output bunyi"), u * .68f) { chooseOutput() }
+                        }
+                        var seek by remember { mutableStateOf<Float?>(null) }
+                        val part = seek ?: if (length > 0) position / length.toFloat() else 0f
+                        fun send() { seek?.let { player?.transportControls?.seekTo((it * length).toLong()) }; seek = null; tick++ }
+                        val latestSend by rememberUpdatedState(::send)
+                        Box(Modifier.fillMaxWidth().height(u * .3f).pointerInput(length > 0) { if (length > 0) detectTapGestures { seek = (it.x / size.width).coerceIn(0f, 1f); latestSend() } }
+                            .pointerInput(length > 0) { if (length > 0) detectHorizontalDragGestures(onDragEnd = { latestSend() }, onDragCancel = { seek = null }) { c, _ -> c.consume(); seek = (c.position.x / size.width).coerceIn(0f, 1f) } }, Alignment.CenterStart) {
+                            Box(Modifier.fillMaxWidth().height(u * .08f).clip(CircleShape).background(Color.White.copy(alpha = .22f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).background(Color.White)) }
+                        }
+                        keys(u * .4f)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -328,21 +350,6 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                                         }
                                     }
                                 }
-                                // Media
-                                Column(Modifier.size(big).glassPane(u * .58f).combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(u * .18f), Arrangement.SpaceBetween) {
-                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                        cover(u * .78f)
-                                        Key("airplay", say("Sound output", "Output bunyi"), u * .74f) { chooseOutput() }
-                                    }
-                                    Column {
-                                        Words(song, .2f, bold = true)
-                                        Words(artist, .18f, color = Color.White.copy(alpha = .85f))
-                                        Box(Modifier.padding(top = u * .06f).fillMaxWidth().height(u * .035f).clip(CircleShape).background(Color.White.copy(alpha = .2f))) {
-                                            if (length > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(position / length.toFloat()).background(Color.White))
-                                        }
-                                    }
-                                    keys(u * .32f)
-                                }
                                 // Device: the light card on the right
                                 Box(Modifier.size(big).clip(RoundedCornerShape(u * .58f)).background(Color(0xFFF1F2F4)).drawBehind {
                                     val c = Offset(size.width / 2, size.height * .42f)
@@ -360,7 +367,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                             var dragId by remember { mutableStateOf<String?>(null) }
                             var drag by remember { mutableFloatStateOf(0f) }
                             val step = with(LocalDensity.current) { (u + gap).toPx() }
-                            Row(Modifier.width(u * 6 + gap * 5).horizontalScroll(rememberScrollState(), dragId == null), Arrangement.spacedBy(gap)) {
+                            Row(Modifier.width(four).horizontalScroll(rememberScrollState(), dragId == null), Arrangement.spacedBy(gap)) {
                                 layout.visible.forEach { id ->
                                     key(id) {
                                         val (icon, name, on) = tool(id)
@@ -373,7 +380,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                                     }
                                 }
                             }
-                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, false, Modifier.size(u * 6 + gap * 5, u), { openPanel("display") }) { v, _ ->
+                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, false, Modifier.size(four, u), { openPanel("display") }) { v, _ ->
                                 bright = v.coerceAtLeast(.02f)
                                 if (canWrite) {
                                     Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
@@ -398,7 +405,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                 var last by remember { mutableStateOf(page) }
                 if (page.isNotEmpty()) last = page
                 if (wide > .01f) Column(Modifier.graphicsLayer { alpha = wide; scaleX = .86f + wide * .14f; scaleY = scaleX }.width(pageWide).heightIn(max = pageTall)
-                    .glassPane(u * .58f).background(Color(0xFF15171B).copy(alpha = .3f)).clickable(quiet, null) {}.verticalScroll(rememberScrollState()).padding(u * .32f), Arrangement.spacedBy(u * .1f)) {
+                    .glassPane(u * .58f).background(Color(0xFF15171B).copy(alpha = .3f)).clickable(quiet, null) {}.smoothScroll().padding(u * .32f), Arrangement.spacedBy(u * .1f)) {
                     Row(Modifier.fillMaxWidth().padding(bottom = u * .08f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Words(when (last) { "net" -> say("Connections", "Sambungan"); "media" -> say("Now playing", "Sedang dimainkan"); "device" -> say("Sound and devices", "Bunyi dan peranti"); else -> say("Customise Control Center", "Ubah suai Control Center") }, .26f, Modifier.weight(1f), bold = true)
                         Key("close", say("Close", "Tutup"), u * .5f) { page = "" }
@@ -444,7 +451,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                             Words(say("Glass tint", "Kelegapan kaca"), .17f, Modifier.padding(top = u * .1f))
                             Slider(layout.opacity.toFloat(), { save(layout.copy(opacity = it.roundToInt())) }, valueRange = 4f..45f, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = .25f)))
                             Words(say("Tools (tap to show or hide, hold one in the panel to move it)", "Alat (ketik untuk papar atau sorok, tekan lama dalam panel untuk pindah)"), .17f, lines = 2)
-                            layout.order.chunked(6).forEach { row ->
+                            layout.order.chunked(5).forEach { row ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(gap * .8f)) {
                                     row.forEach { id ->
                                         val shown = id !in layout.hidden

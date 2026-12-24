@@ -283,7 +283,7 @@ fun WidgetView(w: HomeWidget, city: String, selected: Boolean = false, change: (
                     }
                 }
                 "music" -> MusicWidget(w, look, body)
-                "todo" -> Column(body.verticalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) {
+                "todo" -> Column(body.smoothScroll(), Arrangement.spacedBy(2.dp)) {
                     title(widgetName("todo"))
                     val list = todos(w.data)
                     if (list.isEmpty()) small(say("Hold to add tasks", "Tekan lama untuk tambah tugasan"))
@@ -414,7 +414,7 @@ fun BoxScope.WidgetEditor(list: List<HomeWidget>, index: Int, city: String, save
     }
     Surface(Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp).fillMaxWidth().imePadding(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 16.dp) {
-        Column(Modifier.padding(20.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(20.dp).heightIn(max = 420.dp).smoothScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(widgetName(w.type), style = MaterialTheme.typography.titleLarge)
                 Button({ select(-1) }) { Text(say("Done", "Selesai")) }
@@ -477,7 +477,7 @@ fun WidgetGallery(start: String, city: String, add: (HomeWidget) -> Unit, close:
                 WIDGET_STYLES.forEach { (id, name) -> FilterChip(id == style, { style = id }, { Text(name) }) }
             }
             val list = WIDGET_TYPES.map { newWidget(it, style) }
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.smoothScroll()) {
                 WidgetGrid(list) { list.forEach { w -> Box { WidgetView(w, city, tap = {
                     add(w); android.widget.Toast.makeText(context, widgetName(w.type) + say(" added to Home", " ditambah ke Utama"), android.widget.Toast.LENGTH_SHORT).show()
                 }) } } }

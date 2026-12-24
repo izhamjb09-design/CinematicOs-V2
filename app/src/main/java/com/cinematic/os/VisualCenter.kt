@@ -62,7 +62,7 @@ fun VisualCenter(vp: Vp, wall: String, city: String, save: (String) -> Unit, set
     val scope = rememberCoroutineScope()
     BackHandler(onBack = close)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = .76f), contentColor = MaterialTheme.colorScheme.onBackground) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp).smoothScroll(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(say("CINEMATICOS VISUAL & PRODUCTIVITY CENTER", "PUSAT VISUAL & PRODUKTIVITI CINEMATICOS"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(close) { Text(tr("Close")) }

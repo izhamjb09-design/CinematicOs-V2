@@ -33,7 +33,7 @@ private fun qrImage(text: String, size: Int = 600): Bitmap {
 
 @Composable
 private fun Screen(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    Column(Modifier.fillMaxSize().smoothScroll(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 
 /** Pairing requests and connected devices, shared by the QR, file and clipboard screens. */
 @Composable

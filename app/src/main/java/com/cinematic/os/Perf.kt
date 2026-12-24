@@ -119,7 +119,7 @@ fun PerformanceScreen(config: PerfConfig, save: (PerfConfig) -> Unit, close: () 
         }
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = .96f)) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(20.dp).smoothScroll(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Text(say("Performance Optimizer", "Pengoptimum Prestasi"), style = MaterialTheme.typography.headlineSmall)
                 TextButton(close) { Text(say("Close", "Tutup")) }

@@ -91,7 +91,7 @@ fun TheaterScreen(store: HubStore) {
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
     val bonded = bondedDevices(context).filter { it.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO }
     val saved = store.get("theater")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().smoothScroll(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         HubCard {
             val external = main != null && main.link != Link.SPEAKER
             Heading((if (external) "● " else "○ ") + if (external) main!!.name else say("No external audio connected", "Tiada audio luaran disambung"))

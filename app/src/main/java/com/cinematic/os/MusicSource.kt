@@ -147,7 +147,7 @@ fun AppMusic(now: NowPlaying?, selected: String, apps: List<App>) {
         val queue = now?.queue.orEmpty()
         if (now != null && queue.isNotEmpty()) {
             Text(say("Up next in $name", "Giliran di $name"), style = MaterialTheme.typography.titleLarge)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(queue) { _, item ->
                     val d = item.description
                     MediaCard(d.title?.toString().orEmpty(), d.subtitle?.toString().orEmpty(), d.iconBitmap ?: d.iconUri, item.queueId == now.activeId, false) {
@@ -184,7 +184,7 @@ fun AppMusic(now: NowPlaying?, selected: String, apps: List<App>) {
 }
 
 @Composable
-private fun Shelf(items: List<MediaBrowser.MediaItem>, library: Library) = LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Shelf(items: List<MediaBrowser.MediaItem>, library: Library) = LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     itemsIndexed(items) { _, item ->
         val d = item.description
         MediaCard(d.title?.toString().orEmpty(), d.subtitle?.toString().orEmpty(), d.iconBitmap ?: d.iconUri, false, !item.isPlayable) { library.open(item) }
@@ -203,7 +203,7 @@ private fun PlayedSongs(pkg: String, name: String) {
         Text(say("Played in $name", "Pernah dimainkan di $name"), style = MaterialTheme.typography.titleLarge)
         TextButton({ Played.clear(context) }) { Text(say("Clear", "Kosongkan")) }
     }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(songs) { _, s -> MediaCard(s.second, s.third, null, false, false) { scope.launch { sendSong(context, pkg, s.second, s.third) } } }
     }
 }

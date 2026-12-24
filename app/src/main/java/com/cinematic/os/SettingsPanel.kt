@@ -134,7 +134,7 @@ fun SidePanel(page: String, title: String, back: (() -> Unit)?, close: () -> Uni
                     else { val side = if (targetState.first == "main") -1 else 1
                         (slideInHorizontally(tween(260)) { it * side / 3 } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(220)) { -it * side / 4 } + fadeOut(tween(140))) }
                 }, contentKey = { it.first }, label = "page") { (shown, name) ->
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 26.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.fillMaxSize().smoothScroll().padding(horizontal = 22.dp, vertical = 26.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                             if (shown != "main") IconButton({ (back ?: close)() }, Modifier.semantics { contentDescription = say("Back", "Kembali") }) { LineIcon("left") }
                             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
@@ -153,7 +153,7 @@ fun PanelRow(title: String, note: String = "", icon: String? = null, color: Colo
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .97f else 1f, label = "row")
-    Row(Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(18.dp))
+    Row(Modifier.reveal().fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(18.dp))
         .background(if (pressed) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
         .clickable(source, ripple(), onClick = click).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {

@@ -33,7 +33,7 @@ fun TouchFxSettings(config: FxConfig, save: (FxConfig) -> Unit, close: () -> Uni
         dismissButton = { TextButton({ save(FxConfig()) }) { Text(say("Restore defaults", "Pulihkan tetapan asal")) } },
         title = { Text(say("Touch feedback", "Kesan sentuhan")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.smoothScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(say("Effects enabled", "Kesan dihidupkan"), Modifier.weight(1f))
                     Switch(config.on, { save(config.copy(on = it)) })

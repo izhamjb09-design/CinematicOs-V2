@@ -79,7 +79,7 @@ private fun Calculator() {
 }
 
 @Composable
-private fun Stopwatch(timer: Boolean) {
+fun Stopwatch(timer: Boolean) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var minutes by rememberSaveable { mutableStateOf("") }
     WhileVisible(timer) { while (true) { now = SystemClock.elapsedRealtime(); delay(100) } }
@@ -186,7 +186,7 @@ fun ColumnScope.MiniTools() {
         listOf(say("Calculator", "Kalkulator"), say("Stopwatch", "Jam randik"), say("Timer", "Pemasa"), say("Converter", "Penukar"),
             say("Calendar", "Kalendar"), say("World clock", "Jam dunia")).forEachIndexed { i, name -> FilterChip(tool == i, { tool = i }, { Text(name) }) }
     }
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.weight(1f).smoothScroll(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when (tool) { 0 -> Calculator(); 1 -> Stopwatch(false); 2 -> Stopwatch(true); 3 -> Converter(); 4 -> Calendar(); else -> WorldClock() }
     }
 }

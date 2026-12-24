@@ -244,7 +244,7 @@ fun ShowBrowser(watch: Set<String>, toggle: (String) -> Unit) {
         Text(if (title.isEmpty()) say("New this week", "Baharu minggu ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
         FeedStatus(feed)
         if (feed.data?.isEmpty() == true) Text(tr("No matches."))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(feed.data.orEmpty(), key = { it.id }) { show ->
                 val saved = show.title in watch
                 Column(Modifier.width(150.dp).clip(RoundedCornerShape(Radius.medium)).clickable { toggle(show.title) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -262,7 +262,7 @@ fun ShowBrowser(watch: Set<String>, toggle: (String) -> Unit) {
         }
         if (watch.isNotEmpty()) {
             Text(tr("Watchlist"), style = MaterialTheme.typography.titleLarge)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(watch.sorted()) { InputChip(true, { toggle(it) }, { Text(it) }, trailingIcon = { LineIcon("close", size = 14.dp) }) }
             }
         }
@@ -317,7 +317,7 @@ fun MusicBrowser(selected: String, apps: List<App>) {
         SearchField(query, { query = it; album = null }, say("Search songs, albums or artists", "Cari lagu, album atau artis"))
         Text(if (query.isBlank() && artist.isNotEmpty()) say("Albums from ", "Album daripada ") + artist else if (query.isBlank()) say("Popular albums", "Album popular") else say("Albums", "Album"), style = MaterialTheme.typography.titleLarge)
         FeedStatus(albums)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(albums.data.orEmpty(), key = { it.id }) { a ->
                 Column(Modifier.width(140.dp).clip(RoundedCornerShape(Radius.medium)).clickable { album = if (album?.id == a.id) null else a },
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -339,7 +339,7 @@ fun MusicBrowser(selected: String, apps: List<App>) {
             val columns = if (maxWidth >= 720.dp) 2 else 1
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 songs.data.orEmpty().chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { song ->
                             Surface({ sampler.stop(); if (sending.isEmpty()) scope.launch { sending = song.id; try { sendSong(context, app, song.title, song.artist) } finally { sending = "" } } }, Modifier.weight(1f), shape = RoundedCornerShape(Radius.small),
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = .6f), contentColor = MaterialTheme.colorScheme.onBackground) {

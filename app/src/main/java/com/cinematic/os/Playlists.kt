@@ -180,7 +180,7 @@ fun SharedPlaylists(pkg: String, name: String) {
                 }
             }
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(mine, key = { it.link }) { p ->
                 Column(Modifier.width(150.dp).clip(RoundedCornerShape(Radius.medium)).clickable { if (p.tracks.isEmpty()) openLink(context, pkg, p.link) else open = if (open == p.link) null else p.link }, Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.size(150.dp).clip(RoundedCornerShape(Radius.medium)).background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
@@ -198,7 +198,7 @@ fun SharedPlaylists(pkg: String, name: String) {
                 TextButton({ Playlists.remove(context, p); open = null }) { Text(say("Remove", "Buang")) }
             }
             p.tracks.forEach { t ->
-                Surface({ openLink(context, pkg, t.link) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.small), color = MaterialTheme.colorScheme.surface.copy(alpha = .6f), contentColor = MaterialTheme.colorScheme.onBackground) {
+                Surface({ openLink(context, pkg, t.link) }, Modifier.reveal().fillMaxWidth(), shape = RoundedCornerShape(Radius.small), color = MaterialTheme.colorScheme.surface.copy(alpha = .6f), contentColor = MaterialTheme.colorScheme.onBackground) {
                     Row(Modifier.padding(8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         AsyncImage(t.art, null, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
                         Column(Modifier.weight(1f)) {

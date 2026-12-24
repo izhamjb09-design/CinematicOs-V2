@@ -214,15 +214,15 @@ class MainActivity : ComponentActivity() {
         val cc = remember(prefs.cc) { CcLayout.decode(prefs.cc) }
         // The picture behind the glass is taken just before the panel opens
         var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+        var timerOpen by remember { mutableStateOf(false) }
         var opening by remember { mutableStateOf(false) }
         fun openControls(wait: Long = 0) {
             if (controls || opening) return
             opening = true
-            window.decorView.postDelayed({ blurredScreen(this@MainActivity, cc.quality) { screen = it; controls = true; opening = false } }, wait)
+            window.decorView.postDelayed({ blurredScreen(this@MainActivity, cc.quality) { screen = it; if (opening) { controls = true; opening = false; timerOpen = false } } }, wait)
         }
         val swiped by rememberUpdatedState { left: Boolean -> if (left) { controls = false; alerts = true } else { alerts = false; openControls() } }
         DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; onDispose { edgeSwipe = null } }
-        var timerOpen by remember { mutableStateOf(false) }
         val openPanel = remember { { page: String -> controls = false; menu = page } }
         val shown = remember(apps, prefs.hidden) { apps.filter { it.pkg !in prefs.hidden } }
         LaunchedEffect(spoken) {
@@ -267,6 +267,7 @@ class MainActivity : ComponentActivity() {
         CompositionLocalProvider(LocalGlow provides rememberGlow(vp)) {
         WeatherLoader(vp, prefs.city)
         TimerAlarm()
+        SmoothDisplay(this@MainActivity)
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
         Box(Modifier.fillMaxSize().watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
@@ -285,23 +286,25 @@ class MainActivity : ComponentActivity() {
             .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp)) {
             TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { openControls() }) { menu = "main" }
             val video = shown.filter(prefs::isVideo)
+            // Room for the dock below the lists
+            val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
             // The chosen service fills the whole tab
             if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f))
             // Music on a wide screen: the player stays in view beside the lists of the music app
             else if (tab == "Music" && LocalConfiguration.current.screenWidthDp >= 900) Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(24.dp)) {
-                Column(Modifier.weight(.42f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) { MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open) }
-                Column(Modifier.weight(.58f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 120.dp)) { MusicBrowser(prefs.player, apps) }
+                Column(Modifier.weight(.42f).fillMaxHeight().smoothScroll().padding(bottom = foot)) { MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open) }
+                Column(Modifier.weight(.58f).fillMaxHeight().smoothScroll().padding(bottom = foot)) { MusicBrowser(prefs.player, apps) }
             }
-            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else 120.dp)) {
+            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(tr(text), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
+                    Text(tr(text), Modifier.reveal(), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
                 }
                 fun section(title: String, list: List<App>, empty: String) {
                     heading(title)
                     if (list.isEmpty()) heading(empty)
-                    else itemsIndexed(list, key = { _, it -> title + it.pkg }) { i, it -> Box(Modifier.appear(i)) { Tile(it, prefs) } }
+                    else itemsIndexed(list, key = { _, it -> title + it.pkg }) { i, it -> Box(Modifier.reveal().appear(i)) { Tile(it, prefs) } }
                 }
                 when (tab) {
                     "Home" -> {
@@ -312,7 +315,7 @@ class MainActivity : ComponentActivity() {
                                 { app -> vm.update(MOVIE) { app.pkg }; if (!prefs.isVideo(app)) vm.setVideo(app.pkg, true); tab = "Movies" }) { picker = "hero" }
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) { GuardHint(false) }
-                        item(span = { GridItemSpan(maxLineSpan) }) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "ios" } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "ios" } } }
                         val fav = shown.filter { it.pkg in prefs.fav }
                         val recent = prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }
                         if (fav.isNotEmpty()) section("Favourites", fav, "")
@@ -337,7 +340,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             GamePosters(shown.filter(prefs::isGame), prefs.gamePosters, { vm.toggle(GPOSTERS, it) }, ::open)
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { GamePanel() }
+                        item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { GamePanel() } }
                         section("Games", shown.filter(prefs::isGame), say("No games yet", "Belum ada permainan"))
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -365,7 +368,7 @@ class MainActivity : ComponentActivity() {
                 else -> AppPicker(say("Home preview", "Preview di Utama"), shown, { it.pkg in prefs.hero }, { vm.toggle(HERO, it.pkg) }) { picker = "" }
             }
         }
-        if (site == null && widget < 0) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
+        if (prefs.dockOn == 1 && site == null && widget < 0) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { ConnectivityHub(connectPage) { connect = false; connectPage = null } }
         }
@@ -451,7 +454,8 @@ class MainActivity : ComponentActivity() {
                         PanelChoice(say("Icon size", "Saiz ikon"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), prefs.iconSize) { vm.set(ICON_SIZE, it) }
                         PanelRow(tr("Wallpaper"), say("Choose a picture", "Pilih gambar"), "wallpaper", Color(0xFF2F8FD8)) { leave { pickWall.launch(arrayOf("image/*")) } }
                         if (prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", Color(0xFF7A7F8A)) { vm.setWall("") }
-                        PanelRow(tr("Dock"), "${shown.count { it.pkg in prefs.pinned }.coerceAtMost(DOCK_LIMIT)}/$DOCK_LIMIT app", "show", Color(0xFF1FA39A)) { leave { picker = "dock" } }
+                        PanelSwitch(say("Show the dock", "Papar dok"), say("App row at the bottom of the screen", "Barisan app di bawah skrin"), prefs.dockOn == 1) { vm.set(DOCK_ON, if (it) 1 else 0) }
+                        if (prefs.dockOn == 1) PanelRow(tr("Dock"), "${shown.count { it.pkg in prefs.pinned }.coerceAtMost(DOCK_LIMIT)}/$DOCK_LIMIT app", "show", Color(0xFF1FA39A)) { leave { picker = "dock" } }
                         PanelRow(say("Home banner", "Banner Utama"), say("Apps shown in the banner", "App yang dipaparkan"), "visual", Color(0xFFD8475C)) { leave { picker = "hero" } }
                         PanelRow(say("Hidden apps", "App tersembunyi"), "${prefs.hidden.size}", "hide", Color(0xFF7A7F8A)) { leave { picker = "hidden" } }
                         PanelRow(say("Visual and productivity", "Visual dan produktiviti"), say("Notes, tools, clipboard, effects", "Nota, alatan, papan klip, kesan"), "sliders", Color(0xFF8B5CF6)) { leave { center = true } }
@@ -521,7 +525,7 @@ class MainActivity : ComponentActivity() {
             exit = if (calm) fadeOut(tween(80)) else fadeOut(tween(180)) + slideOutVertically(tween(220)) { -it / 8 }) {
             PanelTheme { NotificationPanel { alerts = false } }
         }
-        if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { MiniTools() } } }
+        if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Stopwatch(true) } } } }
         AnimatedVisibility(performance, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { PerformanceScreen(perfConfig, savePerf) { performance = false } }
         }
