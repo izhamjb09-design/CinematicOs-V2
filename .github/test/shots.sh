@@ -22,7 +22,27 @@ adb shell am start -W -n $P/.MainActivity; sleep 6; adb shell am force-stop $P
 adb shell run-as $P mkdir -p cache/feeds
 for f in .github/test/feeds/*; do adb push "$f" /data/local/tmp/f >/dev/null; adb shell "run-as $P cp /data/local/tmp/f cache/feeds/$(basename $f)"; done
 adb shell am start -W -n $P/.MainActivity
-if [ "$QUICK" = true ]; then sleep 8; tap Aplikasi; shot cards; tap Muzik; shot music; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+hold(){ adb shell input swipe $1 $2 $1 $2 900; }
+if [ "$QUICK" = true ]; then
+for a in .github/test/stub/build/outputs/apk/*/debug/*.apk; do adb install -r "$a" >/dev/null; done
+adb shell appops set $P WRITE_SETTINGS allow; adb shell svc wifi enable; adb shell svc data enable; sleep 12
+adb shell am start -W -n $P/.MainActivity; shot home 14
+adb shell input swipe 1280 1500 1280 700 400; shot widgets 2
+hold 300 700; shot widgetedit 2; tap Besar; sleep 1; tap Nothing; shot widgetbig 2; tap Selesai; sleep 1
+tap "Tambah widget"; shot gallery 2; tap Pixel; shot gallery2 1; tap Kembali; sleep 1
+tap Tetapan; shot set_main 2; tap "Paparan dan tema"; shot set_look 2; tap Kembali; sleep 1; tap Bunyi; shot set_sound 2; tap Equalizer; shot set_eq 3; tap Rock; shot set_eq2 1; tap Kembali; sleep 1; tap Kembali; sleep 1; tap "Skrin tablet"; shot set_display 2; tap Tutup; sleep 1
+adb shell input swipe 2200 3 2200 900 250; shot control 0.7; shot control2 2; adb shell input keyevent BACK; sleep 1
+adb shell input swipe 300 3 300 900 250; shot notif 0.7; adb shell input keyevent BACK; sleep 1
+tap Muzik; shot music 8; adb shell input swipe 1280 1500 1280 500 400; shot music2 3
+tap "30 saat"; sleep 7; adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | grep -o 'text="Henti"' | head -1; adb shell dumpsys media.audio_flinger | grep -i "standby" | head -3
+adb exec-out cat /sdcard/u.xml > /tmp/u.xml; xy=$(python3 -c "
+import re
+for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
+    if 'text=\"30 saat\"' in n:
+        a=list(map(int,re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups())); print(a[0]-300,(a[1]+a[3])//2); break")
+adb shell input tap $xy; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 mResumedActivity)"
+adb shell am start -W -n $P/.MainActivity; sleep 2; tap Permainan; shot games 8; tap Aplikasi; shot apps 3
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 shot home 8
 adb shell wm size; adb shell input swipe 300 5 300 900 300; shot notif; adb shell input keyevent BACK; sleep 1
 adb shell input swipe 2200 5 2200 900 300; shot control; adb shell input keyevent BACK; sleep 1

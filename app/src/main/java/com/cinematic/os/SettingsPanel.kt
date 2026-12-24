@@ -26,6 +26,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -265,7 +266,7 @@ fun ColumnScope.EqualizerPage(config: EqConfig, save: (EqConfig) -> Unit) {
                         detectTapGestures { at(it.y); keep() }
                     }
                     .pointerInput(range, config) {
-                        androidx.compose.foundation.gestures.detectVerticalDragGestures(onDragEnd = { save(config.copy(on = true, levels = levels().toMutableList().also { it[i] = level.roundToInt() })) }) { c, _ ->
+                        detectVerticalDragGestures(onDragEnd = { save(config.copy(on = true, levels = levels().toMutableList().also { it[i] = level.roundToInt() })) }) { c, _ ->
                             c.consume(); level = range.last - (c.position.y / size.height).coerceIn(0f, 1f) * (range.last - range.first)
                         }
                     }, Alignment.BottomCenter) {
