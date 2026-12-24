@@ -8,12 +8,19 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "com.cinematic.os"
-        minSdk = 29; targetSdk = 34; versionCode = 38; versionName = "6.0-v38"
+        minSdk = 29; targetSdk = 34; versionCode = 39; versionName = "6.0-v39"
     }
     // One fixed test key, so a new build installs over the old one
     signingConfigs.getByName("debug") {
         storeFile = file("debug.keystore"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
     }
+    // The version for the tablet: compiled and optimised, several times faster than a debug build, with the same key
+    buildTypes.getByName("release") {
+        signingConfig = signingConfigs.getByName("debug")
+        isMinifyEnabled = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")
+    }
+    lint { checkReleaseBuilds = false }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

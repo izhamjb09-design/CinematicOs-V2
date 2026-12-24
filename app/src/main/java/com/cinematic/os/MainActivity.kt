@@ -30,6 +30,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.*
@@ -269,16 +270,41 @@ class MainActivity : ComponentActivity() {
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         EdgeGlow()
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
-        Column(Modifier.fillMaxSize()
+        // Sideways swipes that no row, slider or website has used move to the next tab
+        val slide = remember { Animatable(0f) }
+        val slides = rememberCoroutineScope()
+        val turn: (Int, Float) -> Unit = { dir, width ->
+            val next = if (dir == 0) null else tabs.getOrNull(tabs.indexOf(tab) + dir)
+            slides.launch {
+                if (next != null) { slide.animateTo(-dir * width * .3f, tween(110)); tab = next; slide.snapTo(dir * width * .3f) }
+                slide.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
+            }
+        }
+        val swipeTabs = Modifier.pointerInput(widget >= 0) {
+            if (widget >= 0) return@pointerInput
+            val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
+            var moved = 0f
+            detectHorizontalDragGestures(onDragStart = { moved = 0f; speed.resetTracking() }, onDragCancel = { turn(0, 0f) }, onDragEnd = {
+                val v = speed.calculateVelocity().x
+                val far = kotlin.math.abs(moved) > 110.dp.toPx() || (kotlin.math.abs(v) > 500.dp.toPx() && v * moved > 0)
+                turn(if (!far) 0 else if (moved < 0) 1 else -1, size.width.toFloat())
+            }) { c, d -> c.consume(); moved += d; speed.addPosition(c.uptimeMillis, c.position); slides.launch { slide.snapTo(moved * .55f) } }
+        }
+        val sliding = Modifier.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
+        Column(Modifier.fillMaxSize().then(swipeTabs)
             .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp)) {
             TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { openControls() }) { menu = "main" }
             val video = shown.filter(prefs::isVideo)
+            val opened = remember(tab) { android.os.SystemClock.uptimeMillis() }
+            val grid = key(tab) { rememberLazyGridState() }
+            val gridNow by rememberUpdatedState(grid)
+            QuietWhile { gridNow.isScrollInProgress }
             // Room for the dock below the lists
             val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
             // The chosen service fills the whole tab
-            if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f))
-            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp),
+            if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f).then(sliding))
+            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f), state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(tr(text), Modifier.reveal(), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
@@ -286,7 +312,7 @@ class MainActivity : ComponentActivity() {
                 fun section(title: String, list: List<App>, empty: String) {
                     heading(title)
                     if (list.isEmpty()) heading(empty)
-                    else itemsIndexed(list, key = { _, it -> title + it.pkg }) { i, it -> Box(Modifier.reveal().appear(i)) { Tile(it, prefs) } }
+                    else itemsIndexed(list, key = { _, it -> title + it.pkg }, contentType = { _, _ -> "app" }) { i, it -> Box(Modifier.reveal().appear(i, opened)) { Tile(it, prefs) } }
                 }
                 when (tab) {
                     "Home" -> {

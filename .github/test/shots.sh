@@ -11,7 +11,7 @@ for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
 PY
 ); if [ -z "$xy" ]; then echo "MISSING $1"; else adb shell input tap $xy; fi; }
 logs(){ adb logcat -d -s AndroidRuntime:E DEBUG:F chromium:E libc:F | tail -60 | cut -c1-300; adb logcat -d | grep -E "START u0|has died|crash" | tail -15 | cut -c1-300; }
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell svc wifi disable; adb shell svc data disable
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed
@@ -38,7 +38,7 @@ back; cc 3; shot cc_top3 0; p 1800 120; shot cc_media 2; back; p 2198 600; shot 
 adb shell input swipe 2285 864 1763 864 1500; shot cc_scroll 1; p 2126 864; shot cc_timer 2; back
 cc; adb shell input swipe 2285 864 1763 864 1500; sleep 1; p 2300 864; shot cc_rec 2; tap "Start now"; sleep 6; adb shell dumpsys activity services $P | grep -E "ScreenRecorder|isForeground" | head -4
 cc; adb shell input swipe 2285 864 1763 864 1500; sleep 1; shot cc_rec_on 0; p 2300 864; sleep 4; adb shell ls -la /sdcard/Movies/CinematicOS | sed 's/^/REC /'; back; back
-adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 6; tap Aplikasi; sleep 2; adb shell input swipe 1200 1500 1200 1100 900; shot reveal 0; tap Utama; sleep 1; tap Tetapan; sleep 2; tap "Paparan dan tema"; sleep 2; adb shell input swipe 2200 1500 2200 500 400; sleep 2; tap "Papar dok"; shot dock_set 1; tap Tutup; shot dock_off 1
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 6; tap Aplikasi; sleep 2; adb shell input swipe 1200 1500 1200 1100 900; shot reveal 0; adb shell dumpsys gfxinfo $P reset >/dev/null; for k in 1 2 3; do adb shell input swipe 1200 1500 1200 500 200; sleep 1; adb shell input swipe 1200 500 1200 1500 200; sleep 1; done; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" | head -6 | sed "s/^/GFX /"; for d in 1 2 3; do adb shell input swipe 700 1650 1500 1650 250; shot tab_back$d 1.5; done; adb shell input swipe 1500 1650 700 1650 250; shot tab_next 1.5; tap Utama; sleep 1; tap Tetapan; sleep 2; tap "Paparan dan tema"; sleep 2; adb shell input swipe 2200 1500 2200 500 400; sleep 2; tap "Papar dok"; shot dock_set 1; tap Tutup; shot dock_off 1
 adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 4
 adb shell dumpsys accessibility | grep -iE "EdgeGuard" | head -2 | cut -c1-200
 (sleep 0.35; adb exec-out screencap -p > /tmp/m.png) & adb shell input swipe 300 3 300 900 1500; wait; convert /tmp/m.png -resize 900x -quality 60 /tmp/m.jpg; echo "SHOT a${API}_guard_mid $(base64 -w0 /tmp/m.jpg)"; shot guard_left 0.3; shot guard_left2 2; adb shell input keyevent BACK; sleep 1

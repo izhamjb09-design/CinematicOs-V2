@@ -196,7 +196,7 @@ fun WeatherBackground(scene: String) {
     val perf = LocalPerf.current
     val moving = perf.moving
     var time by remember { mutableFloatStateOf(0f) }
-    if (moving) WhileVisible(scene to perf.frameMillis) { while (true) { delay(perf.frameMillis); time += perf.frameMillis / 1000f } }
+    if (moving) WhileVisible(scene to perf.frameMillis) { while (true) { delay(perf.frameMillis); if (!scrolling) time += perf.frameMillis / 1000f } }
     val night = scene == "night" || currentWeather?.day == false
     Crossfade(scene, animationSpec = tween(900), label = "weather") { s ->
         Canvas(Modifier.fillMaxSize().clipToBounds()) {
@@ -263,9 +263,11 @@ fun Color.toArgbLong(): Long = toArgb().toLong() and 0xFFFFFFFF
 @Composable
 fun HomeLights(color: Color) {
     val moving = LocalHomeAnim.current == 2 && LocalPerf.current.moving
-    val drift = if (moving) rememberInfiniteTransition(label = "lights").animateFloat(0f, 1f, infiniteRepeatable(tween(24_000), RepeatMode.Reverse), label = "drift") else null
+    // Slow light needs few pictures; it rests while a page scrolls
+    var phase by remember { mutableFloatStateOf(.94f) }
+    if (moving) WhileVisible(Unit) { while (true) { delay(50); if (!scrolling) phase += 50f / 24_000f * Math.PI.toFloat() } }
     Canvas(Modifier.fillMaxSize()) {
-        val t = drift?.value ?: .3f
+        val t = (1f - kotlin.math.cos(phase)) / 2f
         val r = size.maxDimension * .55f
         fun light(at: Offset, alpha: Float) = drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha), Color.Transparent), at, r), r, at)
         light(Offset(size.width * (.05f + .4f * t), size.height * (-.05f + .25f * t)), .26f)

@@ -69,7 +69,7 @@ fun WeatherSky() {
     }
     var time by remember { mutableFloatStateOf(0f) }
     val perf = LocalPerf.current
-    if (weather.rain && perf.moving) WhileVisible(perf.frameMillis) { while (true) { delay(perf.frameMillis); time += perf.frameMillis / 1000f } }
+    if (weather.rain && perf.moving) WhileVisible(perf.frameMillis) { while (true) { delay(perf.frameMillis); if (!scrolling) time += perf.frameMillis / 1000f } }
     Canvas(Modifier.fillMaxSize().background(shade)) {
         if (weather.rain) repeat((90 * perf.particleShare).toInt()) {
             val x = (it * 137 % 1000) / 1000f * size.width

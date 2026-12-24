@@ -56,8 +56,10 @@ val LocalHomeAnim = compositionLocalOf { 0 }
 val LocalOpenPanel = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** Fades and lifts an item into place once, a little later for each following item. */
-fun Modifier.appear(index: Int): Modifier = composed {
-    val on = LocalHomeAnim.current > 0
+fun Modifier.appear(index: Int, since: Long): Modifier = composed {
+    // Only for what is there when a page opens; items met while scrolling have the scroll reveal
+    val on = LocalHomeAnim.current > 0 && remember { android.os.SystemClock.uptimeMillis() - since < 700 }
+    if (!on) return@composed this
     val shown = remember { Animatable(if (on) 0f else 1f) }
     LaunchedEffect(Unit) { if (shown.value < 1f) { delay(index.coerceAtMost(10) * 45L); shown.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) } }
     graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 40f }

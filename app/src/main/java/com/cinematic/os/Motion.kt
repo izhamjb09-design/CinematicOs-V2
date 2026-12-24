@@ -41,7 +41,21 @@ private class Glide : FlingBehavior {
 @Composable
 fun rememberGlide(): FlingBehavior = remember { Glide() }
 
-fun Modifier.smoothScroll(): Modifier = composed { verticalScroll(rememberScrollState(), flingBehavior = rememberGlide()) }
+/** True while a page scrolls. Moving scenery behind it waits, so every frame goes to the list. */
+var scrolling by mutableStateOf(false)
+    private set
+
+@Composable
+fun QuietWhile(moving: () -> Boolean) {
+    LaunchedEffect(Unit) { snapshotFlow { moving() }.collect { scrolling = it } }
+    DisposableEffect(Unit) { onDispose { scrolling = false } }
+}
+
+fun Modifier.smoothScroll(): Modifier = composed {
+    val state = rememberScrollState()
+    QuietWhile { state.isScrollInProgress }
+    verticalScroll(state, flingBehavior = rememberGlide())
+}
 
 /**
  * Scroll reveal: an item rises, grows and fades in while it comes up from the bottom of the screen, following the finger.

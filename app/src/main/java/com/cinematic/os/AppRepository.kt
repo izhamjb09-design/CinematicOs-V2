@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -104,7 +105,8 @@ class AppRepository(private val context: Context) {
                             art?.color ?: 0xFFECEFF4.toInt(),
                             art?.let { a -> Bitmap.createBitmap(a.logo, a.width, a.height, Bitmap.Config.ARGB_8888).asImageBitmap() }, art?.tile == true)
                     }
-                        .also { app -> loaded++; cache[info.packageName] = stamp to app }
+                        // Pictures go to the graphics chip now, not in the middle of a scroll
+                        .also { app -> listOfNotNull(app.icon, app.banner, app.logo).forEach { p -> p.asAndroidBitmap().prepareToDraw() }; loaded++; cache[info.packageName] = stamp to app }
             }
             .sortedBy { it.name.lowercase() }
         cache.keys.retainAll(list.map { it.pkg }.toSet())
