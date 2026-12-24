@@ -30,6 +30,14 @@ adb shell am force-stop $P; adb shell run-as $P rm -rf cache/feeds; adb shell am
 if [ "$FOCUS" = sites ]; then
 tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 6; adb shell input tap 1500 700; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 -iE 'ResumedActivity')"; adb logcat -d | grep -E "START u0" | tail -4 | cut -c1-260
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+if [ "$FOCUS" = tabs ]; then
+for d in 1 2 3 4; do adb shell input swipe 1900 1650 900 1650 700; shot next$d 2; done
+adb shell input swipe 900 1650 1900 1650 700; shot prev 2
+adb shell input swipe 2200 60 2200 900 400; sleep 3; adb shell input swipe 2285 864 1763 864 1500; sleep 1; adb shell input tap 2460 1040; sleep 1; shot rec_row 0
+adb shell input tap 2295 864; shot rec_ask 3; tap "START NOW"; tap "Start now"; sleep 6; adb shell dumpsys activity services $P | grep -E "ScreenRecorder|isForeground" | head -4; adb shell input keyevent HOME; adb shell am start -n $P/.MainActivity; sleep 2
+adb shell cmd statusbar expand-notifications; shot rec_note 3; tap "Sedang merakam skrin"; sleep 4; adb shell cmd statusbar collapse; adb shell ls -la /sdcard/Movies/CinematicOS | sed 's/^/REC /'
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 6; tap Tetapan; sleep 2; tap "Paparan dan tema"; sleep 2; for k in 1 2; do adb shell input swipe 2200 1500 2200 700 900; sleep 1; done; shot dock_row 0; tap "Papar dok"; shot dock_set 1; tap Tutup; shot dock_off 2
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = cc ]; then
 p(){ adb shell input tap $1 $2; }; cc(){ adb shell input swipe 2200 ${1:-60} 2200 900 250; sleep 3; }; back(){ adb shell input keyevent BACK; sleep 1; }
 cc; shot cc 0; p 1923 676; shot cc_net 2; back; p 2111 1172; shot cc_edit 2; back
