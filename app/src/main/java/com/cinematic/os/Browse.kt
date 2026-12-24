@@ -313,7 +313,7 @@ fun MusicBrowser(selected: String, apps: List<App>) {
         album?.let { Feeds.tracks(context, it.id) } ?: Feeds.songs(context, term).ifEmpty { if (query.isBlank()) Feeds.songs(context, "") else emptyList() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        AppMusic(now, selected, apps)
+        AppMusic(now, app, apps)
         SearchField(query, { query = it; album = null }, say("Search songs, albums or artists", "Cari lagu, album atau artis"))
         Text(if (query.isBlank() && artist.isNotEmpty()) say("Albums from ", "Album daripada ") + artist else if (query.isBlank()) say("Popular albums", "Album popular") else say("Albums", "Album"), style = MaterialTheme.typography.titleLarge)
         FeedStatus(albums)

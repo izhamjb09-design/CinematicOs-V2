@@ -180,7 +180,7 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
                         if (app != null) Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .25f)).clickable { openApp(app) }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                             Image(app.icon, null, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))); Text(app.name, style = MaterialTheme.typography.labelLarge); LineIcon("right", size = 14.dp)
                         }
-                        Text(title ?: say("Choose a song below", "Pilih lagu di bawah"), style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(title ?: say("Choose a song", "Pilih satu lagu"), style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = .82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         WaveBar(drag ?: if (length > 0) position / length.toFloat() else 0f, playing, length > 0) { p, done -> if (done) { player?.transportControls?.seekTo((p * length).toLong()); drag = null } else drag = p }
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(time(drag?.let { (it * length).toLong() } ?: position)); Text(time(maxOf(length, 0L))) }

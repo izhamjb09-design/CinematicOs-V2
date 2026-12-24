@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
     private var edgeTouch = false
     private var edgeStart = 0f
     private var edgeAt = 0L
+    private var edgeX = 0f
+    private var edgeOpen = false
     private val hideAgain = Runnable { hideBars() }
     private val endReveal = Runnable {
         WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
@@ -103,12 +105,20 @@ class MainActivity : ComponentActivity() {
     private fun endRevealIn(ms: Long) { window.decorView.postDelayed(endReveal, ms) }
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         when (event.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> { edgeTouch = event.rawY < 40 * resources.displayMetrics.density; edgeStart = event.rawY }
-            android.view.MotionEvent.ACTION_MOVE -> if (edgeTouch && event.rawY - edgeStart > 16 * resources.displayMetrics.density) {
+            android.view.MotionEvent.ACTION_DOWN -> { edgeTouch = event.rawY < 40 * resources.displayMetrics.density; edgeStart = event.rawY; edgeX = event.rawX; edgeOpen = edgeTouch }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                // Opened here, while the finger moves: Android may cancel the gesture once its own bar is involved
+                val down = event.rawY - edgeStart
+                if (edgeOpen && down > 44 * resources.displayMetrics.density) {
+                    edgeOpen = false
+                    if (down > kotlin.math.abs(event.rawX - edgeX)) edgeSwipe?.invoke(edgeX < window.decorView.width / 2)
+                }
+                if (edgeTouch && event.rawY - edgeStart > 16 * resources.displayMetrics.density) {
                 edgeTouch = false
                 edgeAt = android.os.SystemClock.uptimeMillis()
                 EdgeGuard.cover()
                 listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn)
+                }
             }
         }
         return super.dispatchTouchEvent(event)

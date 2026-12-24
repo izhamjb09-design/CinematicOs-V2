@@ -31,13 +31,12 @@ if [ "$FOCUS" = sites ]; then
 tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 6; adb shell input tap 1500 700; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 -iE 'ResumedActivity')"; adb logcat -d | grep -E "START u0" | tail -4 | cut -c1-260
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = cc ]; then
-adb shell input swipe 2200 60 2200 900 250; shot cc 2.5
-tap "Lagi sambungan"; shot cc_net 2; adb shell input keyevent BACK; sleep 1
-tap "Ubah suai"; shot cc_edit 2; adb shell input keyevent BACK; sleep 1
-adb shell input swipe 700 1180 1500 1180 500; shot cc_bright 1; echo "BRIGHT $(adb shell settings get system screen_brightness)"
-tap Pemasa; shot cc_timer 2; adb shell input keyevent BACK; sleep 1
-adb shell input swipe 2200 60 2200 900 250; sleep 2; adb shell input swipe 700 1020 1800 1020 300; sleep 1; tap "Rakam skrin"; shot cc_rec 2; tap "START NOW"; tap "Start now"; sleep 6; adb shell dumpsys activity services $P | grep -E "ScreenRecorder|isForeground" | head -4
-adb shell am startservice -n $P/.ScreenRecorder -a stop >/dev/null 2>&1; adb shell input swipe 2200 60 2200 900 250; sleep 2; adb shell input swipe 700 1020 1800 1020 300; sleep 1; tap "Rakam skrin"; sleep 3; adb shell ls -la /sdcard/Movies/CinematicOS | sed 's/^/REC /'; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
+p(){ adb shell input tap $1 $2; }; cc(){ adb shell input swipe 2200 ${1:-60} 2200 900 250; sleep 3; }; back(){ adb shell input keyevent BACK; sleep 1; }
+cc; shot cc 0; p 739 675; shot cc_net 2; back; p 1280 1418; shot cc_edit 2; back
+adb shell input swipe 700 1213 1500 1213 500; shot cc_bright 1; echo "BRIGHT $(adb shell settings get system screen_brightness)"
+back; cc 3; shot cc_top3 0; p 1150 640; shot cc_media 2; back; p 1660 640; shot cc_device 2; back; p 1800 955; shot cc_timer 2; back
+cc; adb shell input swipe 1800 955 500 955 250; shot cc_scroll 1; p 760 955; shot cc_rec 2; tap "START NOW"; sleep 6; adb shell dumpsys activity services $P | grep -E "ScreenRecorder|isForeground" | head -4
+cc; adb shell input swipe 1800 955 500 955 250; sleep 1; shot cc_rec_on 0; p 760 955; sleep 4; adb shell ls -la /sdcard/Movies/CinematicOS | sed 's/^/REC /'; back; back
 adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 4
 adb shell dumpsys accessibility | grep -iE "EdgeGuard" | head -2 | cut -c1-200
 (sleep 0.35; adb exec-out screencap -p > /tmp/m.png) & adb shell input swipe 300 3 300 900 1500; wait; convert /tmp/m.png -resize 900x -quality 60 /tmp/m.jpg; echo "SHOT a${API}_guard_mid $(base64 -w0 /tmp/m.jpg)"; shot guard_left 0.3; shot guard_left2 2; adb shell input keyevent BACK; sleep 1
