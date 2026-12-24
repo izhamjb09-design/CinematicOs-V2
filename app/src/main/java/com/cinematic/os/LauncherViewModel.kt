@@ -1,0 +1,73 @@
+package com.cinematic.os
+
+import android.app.Application
+import android.content.pm.ApplicationInfo
+import androidx.datastore.preferences.core.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class Prefs(
+    val pinned: Set<String> = emptySet(), val added: Set<String> = emptySet(),
+    val removed: Set<String> = emptySet(), val recent: List<String> = emptyList(),
+    val fav: Set<String> = emptySet(), val hidden: Set<String> = emptySet(),
+    val theme: Int = 0, val side: Int = 0, val wall: String = "", val watch: Set<String> = emptySet(), val saverMin: Int = 2, val saverStyle: Int = 0, val player: String = "", val gamePosters: Set<String> = emptySet(), val chargeClock: Int = 1, val icons: Int = 0, val english: Int = 0, val city: String = "", val touch: String = "", val vp: String = "", val notes: String = "", val clips: String = "", val pins: String = "", val perf: String = "", val cc: String = ""
+) {
+    fun isGame(a: App) = a.pkg !in removed && (a.pkg in added || a.category == ApplicationInfo.CATEGORY_GAME)
+}
+
+class LauncherViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = AppRepository(app)
+    val apps = MutableStateFlow<List<App>>(emptyList())
+    val prefs = app.store.data.map {
+        Prefs(it[PINNED].orEmpty(), it[GAMES].orEmpty(), it[NOT_GAMES].orEmpty(),
+            it[RECENT].orEmpty().split(",").filter(String::isNotEmpty),
+            it[FAV].orEmpty(), it[HIDDEN].orEmpty(), it[THEME] ?: 0, it[SIDE] ?: 0, it[WALL].orEmpty(), it[WATCH].orEmpty(), it[SAVER_MIN] ?: 2, it[SAVER_STYLE] ?: 0, it[PLAYER].orEmpty(), it[GPOSTERS].orEmpty(), it[CHARGE_CLOCK] ?: 1, it[ICONS] ?: 0, it[ENGLISH] ?: 0, it[WX_CITY].orEmpty(), it[TOUCH].orEmpty(), it[VP].orEmpty(), it[NOTES].orEmpty(), it[CLIPS].orEmpty(), it[PIN_PANEL].orEmpty(), it[PERF].orEmpty(), it[CC].orEmpty())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs())
+
+    private var banners = false
+    private var loading: Job? = null
+
+    /** Reloads the app list. Unchanged apps reuse their pictures; an older reload is cancelled. */
+    fun refresh() {
+        loading?.cancel()
+        loading = viewModelScope.launch {
+            val start = System.nanoTime()
+            val list = withContext(Dispatchers.IO) { repo.installed(banners) }
+            PerfStats.appListMs = (System.nanoTime() - start) / 1_000_000
+            apps.value = list
+        }
+    }
+    fun setBanners(wanted: Boolean) { if (wanted != banners) { banners = wanted; refresh() } }
+    fun trim() = repo.trim()
+
+    private fun edit(block: (MutablePreferences) -> Unit) =
+        viewModelScope.launch { getApplication<Application>().store.edit { block(it) } }
+
+    fun opened(pkg: String) = edit {
+        val old = it[RECENT].orEmpty().split(",").filter { p -> p.isNotEmpty() && p != pkg }
+        it[RECENT] = (listOf(pkg) + old).take(8).joinToString(",")
+    }
+    fun togglePin(pkg: String) = edit {
+        val s = it[PINNED].orEmpty()
+        it[PINNED] = if (pkg in s) s - pkg else s + pkg
+    }
+    fun toggle(key: Preferences.Key<Set<String>>, pkg: String) = edit {
+        val s = it[key].orEmpty()
+        it[key] = if (pkg in s) s - pkg else s + pkg
+    }
+    fun set(key: Preferences.Key<Int>, value: Int) = edit { it[key] = value }
+    fun setWall(uri: String) = edit { it[WALL] = uri }
+    fun setPlayer(pkg: String) = edit { it[PLAYER] = pkg }
+    fun setCity(city: String) = edit { it[WX_CITY] = city }
+    fun setTouch(value: String) = edit { it[TOUCH] = value }
+    fun update(key: Preferences.Key<String>, change: (String) -> String) = edit { it[key] = change(it[key].orEmpty()) }
+    fun setGame(pkg: String, game: Boolean) = edit {
+        it[GAMES] = if (game) it[GAMES].orEmpty() + pkg else it[GAMES].orEmpty() - pkg
+        it[NOT_GAMES] = if (game) it[NOT_GAMES].orEmpty() - pkg else it[NOT_GAMES].orEmpty() + pkg
+    }
+}

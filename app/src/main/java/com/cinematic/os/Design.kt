@@ -1,0 +1,87 @@
+package com.cinematic.os
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** One set of corner sizes, type weights and neutral surfaces for the whole launcher. */
+object Radius {
+    val small = 12.dp
+    val medium = 18.dp
+    val large = 26.dp
+}
+
+val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(Radius.small), medium = RoundedCornerShape(Radius.medium),
+    large = RoundedCornerShape(Radius.medium), extraLarge = RoundedCornerShape(Radius.large))
+
+val AppType = Typography().run {
+    copy(
+        headlineLarge = headlineLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp),
+        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp),
+        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp),
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+        bodyLarge = bodyLarge.copy(letterSpacing = 0.sp), bodyMedium = bodyMedium.copy(letterSpacing = 0.sp),
+        labelLarge = labelLarge.copy(letterSpacing = 0.sp))
+}
+
+/** Neutral surfaces with a light trace of the theme colour, and the theme accent as the only accent. */
+fun ColorScheme.calm(top: Color): ColorScheme {
+    fun tone(lift: Float) = lerp(lerp(background, top, .22f), onBackground, lift)
+    return copy(
+        surface = tone(.02f), surfaceVariant = tone(.10f), surfaceContainerLowest = tone(0f),
+        surfaceContainerLow = tone(.04f), surfaceContainer = tone(.06f), surfaceContainerHigh = tone(.08f),
+        surfaceContainerHighest = tone(.11f), secondaryContainer = tone(.14f), onSecondaryContainer = onBackground,
+        outline = onBackground.copy(alpha = .22f), outlineVariant = onBackground.copy(alpha = .09f), surfaceTint = Color.Transparent)
+}
+
+/** Line icons on a 24 x 24 grid with one stroke weight. The browser preview uses the same paths. */
+private val LINE_ICONS = mapOf(
+    "wifi" to "M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 19.5h.01",
+    "bluetooth" to "M7 7l10 10-5 4V3l5 4L7 17",
+    "plane" to "M12 3v7l9 5v2l-9-3v4l3 2v1l-3-1-3 1v-1l3-2v-4l-9 3v-2l9-5V3z",
+    "auto" to "M7 17l5-11 5 11M9 13h6",
+    "dark" to "M12 4a8 8 0 1 0 .01 0M12 4v16M12 8h7M12 12h8M12 16h7",
+    "rotate" to "M20 12a8 8 0 1 1-2.5-5.8M20 3v4h-4",
+    "out" to "M4 8h14M15 5l3 3-3 3M20 16H6M9 13l-3 3 3 3",
+    "eq" to "M6 4v16M12 4v16M18 4v16M4 14h4M10 8h4M16 16h4",
+    "music" to "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    "focus" to "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
+    "record" to "M12 4a8 8 0 1 0 .01 0M12 9a3 3 0 1 0 .01 0",
+    "screenshot" to "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4",
+    "cast" to "M3 8V5h18v14h-7M3 12a7 7 0 0 1 7 7M3 16a3 3 0 0 1 3 3",
+    "torch" to "M7 3h10v4l-2 3v11H9V10L7 7zM12 13v2",
+    "battery" to "M3 8h15v8H3zM21 11v2M7 11v2M10 11v2",
+    "prev" to "M6 6v12M18 6l-9 6 9 6z", "next" to "M18 6v12M6 6l9 6-9 6z",
+    "play" to "M8 5l11 7-11 7z", "pause" to "M8 5v14M16 5v14",
+    "qr" to "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6v-2",
+    "nearby" to "M12 12h.01M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14",
+    "files" to "M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4",
+    "clipboard" to "M8 8h12v13H8zM16 8V3H4v13h4",
+    "more" to "M5 12h.01M12 12h.01M19 12h.01")
+
+@Composable
+fun LineIcon(name: String, tint: Color = LocalContentColor.current, size: Dp = 22.dp) {
+    val path = remember(name) { PathParser().parsePathString(LINE_ICONS.getValue(name)).toPath() }
+    Canvas(Modifier.size(size)) {
+        scale(this.size.width / 24f, androidx.compose.ui.geometry.Offset.Zero) {
+            drawPath(path, tint, style = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
