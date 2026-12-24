@@ -29,12 +29,13 @@ val iconPacks = listOf("Original", "Glass", "Cinema Gold", "Soft Neon", "Minimal
 fun isCardPack(pack: Int) = pack in 8..11
 val LocalIconPack = compositionLocalOf { 8 }
 
-/** Shape: 0 square, 1 rounded, 2 round. Size: 0 small, 1 medium, 2 large. */
-data class IconLook(val shape: Int = 1, val size: Int = 1) {
+/** [round] 0 is square and 100 fully round. [size] 0 small to 2 large. [form] is the card's proportion, [name] where the app's name goes: 0 below, 1 on the card, 2 nowhere. */
+data class IconLook(val round: Int = 30, val size: Int = 1, val form: Int = 0, val name: Int = 0) {
     val scale get() = when (size) { 0 -> .8f; 2 -> 1.35f; else -> 1f }
-    fun corner(height: Dp, icon: Boolean = false) = RoundedCornerShape(when (shape) {
-        0 -> 0.dp; 2 -> height / 2; else -> if (icon) height / 4 else height * .1f
-    })
+    val ratio get() = when (form) { 1 -> 1.34f; 2 -> 1f; else -> 1.78f }
+    /** Smallest grid column that fits a card. */
+    val column get() = when (form) { 1 -> 116.dp; 2 -> 100.dp; else -> 144.dp }
+    fun corner(height: Dp) = RoundedCornerShape(height / 2 * (round.coerceIn(0, 100) / 100f))
 }
 val LocalIconLook = compositionLocalOf { IconLook() }
 
@@ -44,6 +45,46 @@ private fun tint(c: Color): ColorFilter {
     return ColorFilter.colorMatrix(ColorMatrix(row(c.red) + row(c.green) + row(c.blue) + floatArrayOf(0f, 0f, 0f, 1f, 0f)))
 }
 
+/** The app's own colour, held in a range where all cards belong together. */
+private fun calmCard(color: Int): Color {
+    val hsl = FloatArray(3)
+    androidx.core.graphics.ColorUtils.colorToHSL(color, hsl)
+    when {
+        hsl[2] > .8f || (hsl[1] < .1f && hsl[2] > .55f) -> { hsl[1] = hsl[1].coerceAtMost(.3f); hsl[2] = .945f }
+        hsl[2] < .17f || hsl[1] < .1f -> { hsl[1] = hsl[1].coerceAtMost(.22f); hsl[2] = .155f }
+        else -> { hsl[1] = hsl[1].coerceAtMost(.74f); hsl[2] = hsl[2].coerceIn(.34f, .54f) }
+    }
+    return Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
+}
+
+/** Shape settings with a live example; the choice is saved when the finger rests. */
+@Composable
+fun IconShapeSettings(samples: List<App>, look: IconLook, cards: Boolean, round: (Int) -> Unit, form: (Int) -> Unit, name: (Int) -> Unit) {
+    var now by remember { mutableIntStateOf(look.round) }
+    LaunchedEffect(now) { if (now != look.round) { kotlinx.coroutines.delay(250); round(now) } }
+    val live = look.copy(round = now)
+    CompositionLocalProvider(LocalIconLook provides live) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(14.dp), Arrangement.spacedBy(14.dp)) {
+            samples.forEach { app ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppIcon(app, app.name, 66.dp * live.scale)
+                    if (!cards || live.name == 0) Text(app.name, Modifier.widthIn(max = 100.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Text(say("Roundness: $now%", "Kebulatan ikon: $now%"), style = MaterialTheme.typography.titleMedium)
+        FatSlider("touch", if (now == 0) say("Square", "Petak") else if (now == 100) say("Round", "Bulat penuh") else "$now%", now / 100f) { now = (it * 100).toInt().let { v -> if (v < 3) 0 else if (v > 97) 100 else v } }
+    }
+    val steps = listOf(0, 15, 30, 55, 100)
+    PanelChoice(say("Quick shapes", "Bentuk pantas"), listOf(say("Square", "Petak"), say("Slight", "Sikit"), say("Soft", "Lembut"), say("Very soft", "Sangat lembut"), say("Round", "Bulat")), steps.indexOf(now)) { now = steps[it] }
+    if (cards) {
+        PanelChoice(say("Card form", "Bentuk kad"), listOf(say("Wide 16:9", "Lebar 16:9"), say("Medium 4:3", "Sederhana 4:3"), say("Equal sides 1:1", "Sama sisi 1:1")), look.form, form)
+        PanelChoice(say("App name", "Nama app"), listOf(say("Below the card", "Bawah kad"), say("On the card", "Dalam kad"), say("Hidden", "Sorok")), look.name, name)
+    }
+}
+
 @Composable
 fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
     val pack = LocalIconPack.current
@@ -51,34 +92,45 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
     val look = LocalIconLook.current
     // Tiny icons in lists stay plain: a card with a name would be unreadable there
     if (isCardPack(pack) && size >= 50.dp) {
-        // Android TV card: the app's own TV banner if it has one, otherwise its logo and name on its own colour
-        // Pure black would disappear on the dark home screen
-        val own = Color(app.color).let { if (it.luminance() < .012f) Color(0xFF1B1E25) else it }
-        val card = when (pack) { 9 -> Color(0xFF1B1D23); 10 -> Color(0xFFF4F5F7); 11 -> Color.White.copy(alpha = .14f); else -> own }
+        // Android TV card: one calm surface, the logo always at the same visual weight
+        val own = remember(app.color) { calmCard(app.color) }
+        val card = when (pack) { 9 -> Color(0xFF1D2027); 10 -> Color(0xFFF3F4F6); 11 -> Color.White.copy(alpha = .15f); else -> own }
         val ink = if (pack != 11 && card.luminance() > .45f) Color(0xFF22252B) else Color.White
-        Box(modifier.size(size * 1.78f, size).clip(look.corner(size)).background(card)
-            .border(1.dp, Color.White.copy(alpha = .08f), look.corner(size)), Alignment.Center) {
+        val width = size * look.ratio
+        val shape = look.corner(size)
+        val fill = remember(card) { if (pack == 11) SolidColor(card) else Brush.verticalGradient(listOf(lerp(card, Color.White, .1f), card, lerp(card, Color.Black, .1f))) }
+        Box(modifier.size(width, size).clip(shape).background(fill).border(1.dp, Color.White.copy(alpha = .12f), shape)
+            .semantics(mergeDescendants = true) { label?.let { contentDescription = it } }, Alignment.Center) {
             val banner = app.banner
-            val side = size * (if (look.shape == 2) .2f else .11f)
-            // The longest word has to fit on one line
-            val word = app.name.split(' ').maxOf { it.length }.coerceAtLeast(1)
-            val letter = minOf(size.value / 5.4f, (size * 1.78f - side * 2 - size * .65f).value / (word * .6f)).coerceAtLeast(size.value / 9)
-            if (banner != null && pack == 8) Image(banner, label ?: app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Row(Modifier.fillMaxWidth().padding(horizontal = side).semantics(mergeDescendants = true) { label?.let { contentDescription = it } },
-                Arrangement.spacedBy(size * .09f), Alignment.CenterVertically) {
-                // On the plain cards the logo keeps a small tile in the app's own colour
-                if (pack != 8) Box(Modifier.size(size * .54f).clip(RoundedCornerShape(size * .14f)).background(own), Alignment.Center) {
-                    Image(app.logo ?: icon, null, Modifier.size(size * if (app.logo == null || app.tile) .54f else .38f))
-                } else Image(app.logo ?: icon, null, Modifier.size(size * .56f).then(if (app.logo == null || app.tile) Modifier.clip(RoundedCornerShape(size * .13f)) else Modifier))
-                Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    fontSize = letter.sp, lineHeight = (letter * 1.2f).sp, fontWeight = FontWeight.Medium)
+            val art = app.logo ?: icon
+            val tile = app.logo == null || app.tile
+            // Equal area instead of equal height: a wide logo and a square one look the same size
+            @Composable fun logo(weight: Float, widest: Dp) {
+                val aspect = art.width / art.height.coerceAtLeast(1).toFloat()
+                val side = size * if (tile) weight * 1.08f else weight
+                val root = kotlin.math.sqrt(aspect)
+                val fit = minOf(1f, widest / (side * root), size * .64f / (side / root))
+                val w = side * root * fit
+                val h = side / root * fit
+                Image(art, null, Modifier.size(w, h).then(if (tile) Modifier.clip(RoundedCornerShape(h * .24f)) else Modifier), filterQuality = FilterQuality.Medium)
             }
+            if (banner != null && pack == 8 && look.form == 0) Image(banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else if (look.name == 1 && look.form < 2) {
+                val side = size * (.12f + look.round * .0012f)
+                val word = app.name.split(' ').maxOf { it.length }.coerceAtLeast(1)
+                val letter = minOf(size.value / 5.4f, (width - side * 2 - size * .6f).value / (word * .6f)).coerceAtLeast(size.value / 9)
+                Row(Modifier.fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(size * .1f), Alignment.CenterVertically) {
+                    Box(Modifier.width(size * .5f), Alignment.Center) { logo(.42f, size * .5f) }
+                    Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        fontSize = letter.sp, lineHeight = (letter * 1.2f).sp, fontWeight = FontWeight.Medium)
+                }
+            } else logo(if (look.form == 2) .5f else .52f, width * .66f)
         }
         return
     }
     val accent = MaterialTheme.colorScheme.primary
     val gold = Color(0xFFF4C95D)
-    val shape = look.corner(size, true)
+    val shape = look.corner(size)
     val wide = pack == 7
     val fill: Brush? = when (pack) {
         1 -> Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x1AFFFFFF)))

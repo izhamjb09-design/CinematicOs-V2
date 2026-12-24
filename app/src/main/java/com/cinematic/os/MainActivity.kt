@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { malay = prefs.english == 0 }
             val theme = themes.getOrElse(prefs.theme) { themes[0] }
             MaterialTheme(adapt(theme.scheme().calm(theme.top), Vp(prefs.vp)), AppShapes, AppType) {
-                CompositionLocalProvider(LocalIconPack provides prefs.icons, LocalIconLook provides IconLook(prefs.iconShape, prefs.iconSize),
+                CompositionLocalProvider(LocalIconPack provides prefs.icons, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
                     LocalThemeTop provides if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.top) {
                 Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { Launcher() }
                 }
@@ -304,7 +304,7 @@ class MainActivity : ComponentActivity() {
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
             // The chosen service fills the whole tab
             if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f).then(sliding))
-            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f), state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp),
+            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f), state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(tr(text), Modifier.reveal(), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
@@ -455,10 +455,8 @@ class MainActivity : ComponentActivity() {
                         PanelChoice(tr("Theme"), themes.map { it.name }, prefs.theme) { vm.set(THEME, it) }
                         val order = (8..11) + (0..7)
                         PanelChoice(say("Icon pack", "Pek ikon"), order.map { iconPacks[it] }, order.indexOf(prefs.icons)) { vm.set(ICONS, order[it]) }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                            shown.sortedByDescending { it.pkg in movies || it.pkg in music }.take(3).forEach { AppIcon(it, it.name, 66.dp * LocalIconLook.current.scale) }
-                        }
-                        PanelChoice(say("Icon shape", "Bentuk ikon"), listOf(say("Square", "Petak"), say("Rounded", "Bulat sikit"), say("Round", "Bulat")), prefs.iconShape) { vm.set(ICON_SHAPE, it) }
+                        IconShapeSettings(shown.sortedByDescending { it.pkg in movies || it.pkg in music }.take(4), LocalIconLook.current, isCardPack(prefs.icons),
+                            { vm.set(ICON_ROUND, it) }, { vm.set(CARD_FORM, it) }) { vm.set(CARD_NAME, it) }
                         PanelChoice(say("Icon size", "Saiz ikon"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), prefs.iconSize) { vm.set(ICON_SIZE, it) }
                         PanelRow(tr("Wallpaper"), say("Choose a picture", "Pilih gambar"), "wallpaper", Color(0xFF2F8FD8)) { leave { pickWall.launch(arrayOf("image/*")) } }
                         if (prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", Color(0xFF7A7F8A)) { vm.setWall("") }
@@ -574,7 +572,7 @@ class MainActivity : ComponentActivity() {
                 }, onLongClick = { menu = true })
                 .padding(if (isCardPack(prefs.icons)) 6.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.ambient()) { AppIcon(app, if (isCardPack(prefs.icons)) app.name else null, 72.dp * LocalIconLook.current.scale) }
-                if (!isCardPack(LocalIconPack.current)) Text(app.name, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!isCardPack(prefs.icons) || prefs.cardName == 0 || (prefs.cardName == 1 && prefs.cardForm == 2)) Text(app.name, Modifier.padding(top = 7.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .92f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(menu, { menu = false }) {
                 fun act(f: () -> Unit) = { menu = false; f() }

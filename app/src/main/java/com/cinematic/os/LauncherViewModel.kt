@@ -16,7 +16,7 @@ data class Prefs(
     val removed: Set<String> = emptySet(), val recent: List<String> = emptyList(),
     val fav: Set<String> = emptySet(), val hidden: Set<String> = emptySet(),
     val theme: Int = 0, val side: Int = 0, val wall: String = "", val watch: Set<String> = emptySet(), val saverMin: Int = 2, val saverStyle: Int = 0, val player: String = "", val gamePosters: Set<String> = emptySet(), val chargeClock: Int = 1, val icons: Int = 8, val english: Int = 0, val city: String = "", val touch: String = "", val vp: String = "", val notes: String = "", val clips: String = "", val pins: String = "", val perf: String = "", val cc: String = "",
-    val hero: Set<String> = emptySet(), val videoAdd: Set<String> = emptySet(), val videoRemove: Set<String> = emptySet(), val movie: String = "", val iconShape: Int = 1, val iconSize: Int = 1, val widgets: String = "", val eq: String = "", val homeAnim: Int = 2, val dockOn: Int = 1
+    val hero: Set<String> = emptySet(), val videoAdd: Set<String> = emptySet(), val videoRemove: Set<String> = emptySet(), val movie: String = "", val iconShape: Int = 1, val iconSize: Int = 1, val widgets: String = "", val eq: String = "", val homeAnim: Int = 2, val dockOn: Int = 1, val iconRound: Int = 30, val cardForm: Int = 0, val cardName: Int = 0
 ) {
     fun isGame(a: App) = a.pkg !in removed && (a.pkg in added || a.category == ApplicationInfo.CATEGORY_GAME)
 }
@@ -27,7 +27,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val prefs = app.store.data.map {
         Prefs(it[PINNED].orEmpty(), it[GAMES].orEmpty(), it[NOT_GAMES].orEmpty(),
             it[RECENT].orEmpty().split(",").filter(String::isNotEmpty),
-            it[FAV].orEmpty(), it[HIDDEN].orEmpty(), it[THEME] ?: 0, it[SIDE] ?: 0, it[WALL].orEmpty(), it[WATCH].orEmpty(), it[SAVER_MIN] ?: 2, it[SAVER_STYLE] ?: 0, it[PLAYER].orEmpty(), it[GPOSTERS].orEmpty(), it[CHARGE_CLOCK] ?: 1, it[ICONS] ?: 8, it[ENGLISH] ?: 0, it[WX_CITY].orEmpty(), it[TOUCH].orEmpty(), it[VP].orEmpty(), it[NOTES].orEmpty(), it[CLIPS].orEmpty(), it[PIN_PANEL].orEmpty(), it[PERF].orEmpty(), it[CC].orEmpty(), it[HERO].orEmpty(), it[VIDEO_ADD].orEmpty(), it[VIDEO_REMOVE].orEmpty(), it[MOVIE].orEmpty(), it[ICON_SHAPE] ?: 1, it[ICON_SIZE] ?: 1, it[WIDGETS].orEmpty(), it[EQ].orEmpty(), it[HOME_ANIM] ?: 2, it[DOCK_ON] ?: 1)
+            it[FAV].orEmpty(), it[HIDDEN].orEmpty(), it[THEME] ?: 0, it[SIDE] ?: 0, it[WALL].orEmpty(), it[WATCH].orEmpty(), it[SAVER_MIN] ?: 2, it[SAVER_STYLE] ?: 0, it[PLAYER].orEmpty(), it[GPOSTERS].orEmpty(), it[CHARGE_CLOCK] ?: 1, it[ICONS] ?: 8, it[ENGLISH] ?: 0, it[WX_CITY].orEmpty(), it[TOUCH].orEmpty(), it[VP].orEmpty(), it[NOTES].orEmpty(), it[CLIPS].orEmpty(), it[PIN_PANEL].orEmpty(), it[PERF].orEmpty(), it[CC].orEmpty(), it[HERO].orEmpty(), it[VIDEO_ADD].orEmpty(), it[VIDEO_REMOVE].orEmpty(), it[MOVIE].orEmpty(), it[ICON_SHAPE] ?: 1, it[ICON_SIZE] ?: 1, it[WIDGETS].orEmpty(), it[EQ].orEmpty(), it[HOME_ANIM] ?: 2, it[DOCK_ON] ?: 1,
+            // Older versions saved one of three shapes
+            it[ICON_ROUND] ?: when (it[ICON_SHAPE]) { 0 -> 0; 2 -> 100; else -> 30 }, it[CARD_FORM] ?: 0, it[CARD_NAME] ?: 0)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs())
 
     /** Survives rotation but not a crash, so a website that crashed is never reopened by itself. */
