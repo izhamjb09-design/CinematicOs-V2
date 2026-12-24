@@ -262,11 +262,12 @@ class MainActivity : ComponentActivity() {
             else if (songs != null) {
                 val player: @Composable () -> Unit = { MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open) }
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    val half = maxHeight * .5f
                     if (maxWidth > 820.dp) Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         Column(Modifier.weight(.4f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) { player() }
                         SiteView(musicPkg, songs, Modifier.weight(.6f).fillMaxHeight())
                     } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.heightIn(max = maxHeight * .5f).verticalScroll(rememberScrollState())) { player() }
+                        Box(Modifier.heightIn(max = half).verticalScroll(rememberScrollState())) { player() }
                         SiteView(musicPkg, songs, Modifier.fillMaxWidth().weight(1f))
                     }
                 }
