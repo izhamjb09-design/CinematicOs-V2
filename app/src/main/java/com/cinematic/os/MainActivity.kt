@@ -242,14 +242,35 @@ class MainActivity : ComponentActivity() {
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         EdgeGlow()
+        var musicCharts by rememberSaveable { mutableStateOf(false) }
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
         Column(Modifier.fillMaxSize()
             .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp)) {
             TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { controls = true }) { menu = "main" }
             val video = shown.filter(prefs::isVideo)
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
+            // Music: the player beside the live website of the music app that is chosen or playing
+            val now = if (tab == "Music") rememberNowPlaying(prefs.player) else null
+            val musicPkg = if (tab != "Music") "" else prefs.player.ifEmpty { now?.pkg ?: remember(apps) { musicApps(this@MainActivity, apps) }.firstOrNull { musicSite(it.pkg) != null }?.pkg.orEmpty() }
+            val songs = if (musicCharts) null else musicSite(musicPkg)
+            if (tab == "Music" && musicSite(musicPkg) != null) Row(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+                FilterChip(!musicCharts, { musicCharts = false }, { Text(say("Live from ", "Live dari ") + (apps.find { it.pkg == musicPkg }?.name ?: "app")) })
+                FilterChip(musicCharts, { musicCharts = true }, { Text(say("Charts and search", "Carta dan carian")) })
+            }
             // The chosen service fills the whole tab
             if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f))
+            else if (songs != null) {
+                val player: @Composable () -> Unit = { MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open) }
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    if (maxWidth > 820.dp) Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Column(Modifier.weight(.4f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) { player() }
+                        SiteView(musicPkg, songs, Modifier.weight(.6f).fillMaxHeight())
+                    } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.heightIn(max = maxHeight * .5f).verticalScroll(rememberScrollState())) { player() }
+                        SiteView(musicPkg, songs, Modifier.fillMaxWidth().weight(1f))
+                    }
+                }
+            }
             else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else 120.dp)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {

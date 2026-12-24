@@ -27,6 +27,9 @@ if [ "$QUICK" = true ]; then
 for a in .github/test/stub/build/outputs/apk/*/debug/*.apk; do adb install -r "$a" >/dev/null; done
 adb shell appops set $P WRITE_SETTINGS allow; adb shell svc wifi enable; adb shell svc data enable; sleep 12
 adb shell am force-stop $P; adb shell run-as $P rm -rf cache/feeds; adb shell am start -W -n $P/.MainActivity; shot home 14
+if [ "$FOCUS" = sites ]; then
+tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 6; adb shell input tap 1500 700; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 -iE 'ResumedActivity')"; adb logcat -d | grep -E "START u0" | tail -4 | cut -c1-260
+adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ -n "$FOCUS" ]; then
 bar(){ adb shell dumpsys window | grep -E "mCurrentFocus|mTopIsFullscreen|mStatusBar=|isStatusBarVisible|mTransient" | head -5 | tr -d '\r' | sed "s/^/BAR $1 /"; adb shell dumpsys window windows | grep -A25 "Window #.* StatusBar" | grep -oE "isVisible=[a-z]*|mHasSurface=[a-z]*|isOnScreen=[a-z]*" | tr '\n' ' ' | sed "s/^/BAR $1 sb /"; echo; }
 bar before

@@ -37,6 +37,17 @@ val sites = mapOf(
     "com.disney.disneyplus" to site("https://www.disneyplus.com/", "disneyplus.com", "/(play|video)/"),
     "com.amazon.avod.thirdpartyclient" to site("https://www.primevideo.com/", "primevideo.com", "/detail/"))
 
+/** Official websites of music services, matched by name so changed versions of an app work too. A song opens in the app itself. */
+fun musicSite(pkg: String): Site? = when {
+    "youtube.music" in pkg -> site("https://music.youtube.com/", "youtube.com", "^/watch")
+    "spotify" in pkg -> site("https://open.spotify.com/", "spotify.com", "/(track|episode)/")
+    "joox" in pkg -> site("https://www.joox.com/my", "joox.com", "/single/")
+    "soundcloud" in pkg -> site("https://m.soundcloud.com/discover", "soundcloud.com", "^/(?!discover|search|you|charts|pages|legal|signin)[^/]+/(?!sets|tracks|albums|likes|followers)[^/]+$")
+    else -> null
+}
+
+private const val QUIET = "document.querySelectorAll('video,audio').forEach(function(m){m.pause()})"
+
 fun Site.owns(uri: Uri) = uri.scheme == "https" && uri.host.orEmpty().let { it == domain || it.endsWith(".$domain") }
 
 /** Opens the title in its own app; if the app does not take the address, the app simply opens. */
@@ -69,6 +80,14 @@ fun SiteView(pkg: String, site: Site, modifier: Modifier = Modifier) {
     var attempt by remember(pkg) { mutableIntStateOf(0) }
     var web by remember { mutableStateOf<WebView?>(null) }
     BackHandler(canBack) { web?.goBack() }
+    val lifecycle = (context as androidx.activity.ComponentActivity).lifecycle
+    DisposableEffect(lifecycle) {
+        val watcher = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) web?.onPause() else if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) web?.onResume()
+        }
+        lifecycle.addObserver(watcher)
+        onDispose { lifecycle.removeObserver(watcher) }
+    }
     Box(modifier.clip(RoundedCornerShape(topStart = Radius.large, topEnd = Radius.large))) {
         key(pkg, attempt) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
@@ -96,6 +115,8 @@ fun SiteView(pkg: String, site: Site, modifier: Modifier = Modifier) {
                             if (!isReload && isTitle(uri)) {
                                 openTitle(context, pkg, uri)
                                 view.post { if (view.canGoBack()) view.goBack() else view.loadUrl(site.home) }
+                                // The app plays it, so the page itself stays silent
+                                listOf(0L, 400L, 1200L, 2500L).forEach { ms -> view.postDelayed({ view.evaluateJavascript(QUIET, null) }, ms) }
                             }
                         }
                         override fun onPageFinished(view: WebView, url: String?) { loading = false }
