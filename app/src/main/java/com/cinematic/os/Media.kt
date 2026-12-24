@@ -166,7 +166,7 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
             Button({ runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text(tr("Allow access")) }
         }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(one, two))).padding(28.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(one, two))).padding(24.dp)) {
                 val wide = maxWidth > 560.dp
                 val scale by animateFloatAsState(if (playing) 1f else .93f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "cover")
                 val cover: @Composable (Modifier) -> Unit = { m ->
@@ -207,7 +207,7 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
                         }
                     }
                 }
-                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) { cover(Modifier.weight(.4f).widthIn(max = 340.dp)); body(Modifier.weight(.6f)) }
+                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) { cover(Modifier.weight(.4f).widthIn(max = 290.dp)); body(Modifier.weight(.6f)) }
                 else Column(verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) { cover(Modifier.width(260.dp)); body(Modifier.fillMaxWidth()) }
             }
         }

@@ -42,9 +42,6 @@
         <category android:name="android.intent.category.DEFAULT"/>
       </intent-filter>
     </activity>
-    <activity-alias android:name=".AddPlaylist" android:targetActivity=".MainActivity" android:exported="true" android:label="Tambah ke CinematicOS">
-      <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
-    </activity-alias>
     <service android:name=".MediaListener" android:exported="false"
         android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
       <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>

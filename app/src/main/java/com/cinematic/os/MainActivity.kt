@@ -43,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -157,19 +156,7 @@ class MainActivity : ComponentActivity() {
 
     // Re-scan on every return, so installs and removals show up
     override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.refresh(); PerfStats.watch(window)
-        EdgeGuard.attach { left -> edgeAt = android.os.SystemClock.uptimeMillis(); listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn); edgeSwipe?.invoke(left) }
-        shared(intent) }
-    override fun onNewIntent(next: Intent) { super.onNewIntent(next); setIntent(next) }
-    /** A playlist sent with the Share button of a music app. */
-    private fun shared(from: Intent?) {
-        if (from?.action != Intent.ACTION_SEND) return
-        val text = from.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        val name = from.getStringExtra(Intent.EXTRA_TITLE) ?: from.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
-        setIntent(Intent(this, MainActivity::class.java))
-        val ok = Playlists.add(applicationContext, lifecycleScope, text, name)
-        if (ok) vm.tab.value = "Music"
-        Toast.makeText(this, if (ok) say("Playlist added to the Music tab", "Playlist ditambah ke tab Muzik") else say("No playlist link found", "Tiada pautan playlist dijumpai"), Toast.LENGTH_SHORT).show()
-    }
+        EdgeGuard.attach { left -> edgeAt = android.os.SystemClock.uptimeMillis(); listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn); edgeSwipe?.invoke(left) } }
     override fun onPause() { EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) vm.trim() }
 
@@ -291,11 +278,6 @@ class MainActivity : ComponentActivity() {
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
             // The chosen service fills the whole tab
             if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f))
-            // Music on a wide screen: the player stays in view beside the lists of the music app
-            else if (tab == "Music" && LocalConfiguration.current.screenWidthDp >= 900) Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(24.dp)) {
-                Column(Modifier.weight(.42f).fillMaxHeight().smoothScroll().padding(bottom = foot)) { MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, vm::setPlayer, ::open) }
-                Column(Modifier.weight(.58f).fillMaxHeight().smoothScroll().padding(bottom = foot)) { MusicBrowser(prefs.player, apps) }
-            }
             else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> 144.dp; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {

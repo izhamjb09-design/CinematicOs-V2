@@ -10,9 +10,12 @@ import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,6 +39,9 @@ fun musicSessions(context: Context): List<MediaController>? = runCatching {
 /** What the current music app shares about itself. */
 class NowPlaying(val pkg: String, val artist: String, val queue: List<MediaSession.QueueItem>, val activeId: Long, val controller: MediaController)
 
+/** The part of a long queue around the song that is playing. */
+private fun near(queue: List<MediaSession.QueueItem>, active: Long) = queue.drop((queue.indexOfFirst { it.queueId == active } - 10).coerceAtLeast(0)).take(80)
+
 @Composable
 fun rememberNowPlaying(selected: String): NowPlaying? {
     val context = LocalContext.current
@@ -45,7 +51,7 @@ fun rememberNowPlaying(selected: String): NowPlaying? {
             val c = musicSessions(context)?.firstOrNull { selected.isEmpty() || it.packageName == selected }
             val next = c?.let {
                 NowPlaying(it.packageName, it.metadata?.run { getString(MediaMetadata.METADATA_KEY_ARTIST) ?: getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }.orEmpty(),
-                    runCatching { it.queue }.getOrNull().orEmpty().take(60), it.playbackState?.activeQueueItemId ?: -1L, it)
+                    near(runCatching { it.queue }.getOrNull().orEmpty(), it.playbackState?.activeQueueItemId ?: -1L), it.playbackState?.activeQueueItemId ?: -1L, it)
             }
             // Only a real change redraws the lists
             if (next?.pkg != now?.pkg || next?.artist != now?.artist || next?.activeId != now?.activeId ||
@@ -134,6 +140,21 @@ private fun MediaCard(title: String, subtitle: String, art: Any?, on: Boolean, f
     }
 }
 
+/** A large cover for the queue; the song that plays now has a coloured edge. */
+@Composable
+private fun BigCard(title: String, subtitle: String, art: Any?, on: Boolean, click: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.width(176.dp).clip(RoundedCornerShape(Radius.medium)).clickable(onClick = click), Arrangement.spacedBy(3.dp)) {
+        Box(Modifier.size(176.dp).clip(RoundedCornerShape(Radius.medium)).background(colors.surfaceVariant)
+            .border(if (on) 3.dp else 0.dp, if (on) colors.primary else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(Radius.medium)), Alignment.Center) {
+            LineIcon("music", size = 44.dp)
+            if (art != null) AsyncImage(art, null, Modifier.fillMaxSize().padding(if (on) 3.dp else 0.dp).clip(RoundedCornerShape(Radius.medium)), contentScale = ContentScale.Crop)
+        }
+        Text(title, Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), color = if (on) colors.primary else colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+        Text(subtitle, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), color = colors.onBackground.copy(alpha = .7f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 /** Queue and library of the app that is playing now, or of the chosen app. */
 @Composable
 fun AppMusic(now: NowPlaying?, selected: String, apps: List<App>) {
@@ -147,10 +168,12 @@ fun AppMusic(now: NowPlaying?, selected: String, apps: List<App>) {
         val queue = now?.queue.orEmpty()
         if (now != null && queue.isNotEmpty()) {
             Text(say("Up next in $name", "Giliran di $name"), style = MaterialTheme.typography.titleLarge)
-            LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(queue) { _, item ->
+            val row = rememberLazyListState()
+            LaunchedEffect(now.activeId, queue.size) { queue.indexOfFirst { it.queueId == now.activeId }.let { if (it >= 0) row.animateScrollToItem(it) } }
+            LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                itemsIndexed(queue, key = { _, it -> it.queueId }) { _, item ->
                     val d = item.description
-                    MediaCard(d.title?.toString().orEmpty(), d.subtitle?.toString().orEmpty(), d.iconBitmap ?: d.iconUri, item.queueId == now.activeId, false) {
+                    BigCard(d.title?.toString().orEmpty(), d.subtitle?.toString().orEmpty(), d.iconBitmap ?: d.iconUri, item.queueId == now.activeId) {
                         runCatching { now.controller.transportControls.skipToQueueItem(item.queueId) }
                     }
                 }
@@ -174,11 +197,9 @@ fun AppMusic(now: NowPlaying?, selected: String, apps: List<App>) {
             }
         }
         if (queue.isEmpty() && library.items.isEmpty() && library.path.isEmpty())
-            Text(if (library.refused) say("$name keeps its own library closed to other apps, so send your playlists here with its Share button.",
-                "$name menutup koleksinya daripada app lain, jadi hantar playlist anda ke sini melalui butang Kongsi dalam app itu.")
+            Text(if (library.refused) say("Play a song in $name and its queue appears here.", "Mainkan satu lagu dalam $name dan gilirannya akan keluar di sini.")
                 else say("$name shares no songs yet. Open it once and play a song.", "$name belum berkongsi lagu. Buka app itu sekali dan mainkan satu lagu."),
                 style = MaterialTheme.typography.bodySmall)
-        SharedPlaylists(pkg, name)
         PlayedSongs(pkg, name)
     }
 }

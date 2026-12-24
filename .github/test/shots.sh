@@ -44,7 +44,7 @@ adb shell dumpsys accessibility | grep -iE "EdgeGuard" | head -2 | cut -c1-200
 (sleep 0.35; adb exec-out screencap -p > /tmp/m.png) & adb shell input swipe 300 3 300 900 1500; wait; convert /tmp/m.png -resize 900x -quality 60 /tmp/m.jpg; echo "SHOT a${API}_guard_mid $(base64 -w0 /tmp/m.jpg)"; shot guard_left 0.3; shot guard_left2 2; adb shell input keyevent BACK; sleep 1
 adb shell input swipe 2200 3 2200 900 250; shot guard_right 0.3; shot guard_right2 2; adb shell input keyevent BACK; sleep 1
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell input swipe 1200 3 1200 900 250; shot guard_other 1; adb shell cmd statusbar collapse; adb shell am start -W -n $P/.MainActivity; sleep 3
-adb shell "am start -W -n $P/.AddPlaylist -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://music.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI&si=x'"; shot music 9
+tap Muzik; sleep 6; shot music 3
 adb shell input swipe 1900 1300 1900 500 400; shot music2 2; adb shell input swipe 1900 1300 1900 500 400; shot music3 2
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ -n "$FOCUS" ]; then

@@ -315,7 +315,9 @@ fun MusicBrowser(selected: String, apps: List<App>) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AppMusic(now, app, apps)
         SearchField(query, { query = it; album = null }, say("Search songs, albums or artists", "Cari lagu, album atau artis"))
-        Text(if (query.isBlank() && artist.isNotEmpty()) say("Albums from ", "Album daripada ") + artist else if (query.isBlank()) say("Popular albums", "Album popular") else say("Albums", "Album"), style = MaterialTheme.typography.titleLarge)
+        // Albums are only listed for a search
+        if (query.isNotBlank()) {
+        Text(say("Albums", "Album"), style = MaterialTheme.typography.titleLarge)
         FeedStatus(albums)
         LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(albums.data.orEmpty(), key = { it.id }) { a ->
@@ -327,6 +329,7 @@ fun MusicBrowser(selected: String, apps: List<App>) {
                     Text(a.artist, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                 }
             }
+        }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(album?.title ?: if (query.isBlank() && artist.isNotEmpty()) say("More from ", "Lagi daripada ") + artist else if (query.isBlank()) say("Popular songs", "Lagu popular") else say("Songs", "Lagu"),
