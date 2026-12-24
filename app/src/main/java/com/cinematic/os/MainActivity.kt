@@ -133,7 +133,6 @@ class MainActivity : ComponentActivity() {
         val apps by vm.apps.collectAsState()
         val prefs by vm.prefs.collectAsState()
         var tab by vm.tab
-        var query by rememberSaveable { mutableStateOf("") }
         BackHandler { tab = "Home" }
         var controls by remember { mutableStateOf(false) }
         var alerts by remember { mutableStateOf(false) }
@@ -144,9 +143,6 @@ class MainActivity : ComponentActivity() {
         var picker by rememberSaveable { mutableStateOf("") }
         // "" closed, otherwise the page of the settings grid
         var menu by rememberSaveable { mutableStateOf("") }
-        var filter by rememberSaveable { mutableStateOf("All") }
-        var recentFirst by rememberSaveable { mutableStateOf(false) }
-        var showHidden by rememberSaveable { mutableStateOf(false) }
         val shown = remember(apps, prefs.hidden) { apps.filter { it.pkg !in prefs.hidden } }
         LaunchedEffect(spoken) {
             if (spoken.isEmpty()) return@LaunchedEffect
@@ -204,7 +200,7 @@ class MainActivity : ComponentActivity() {
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
         Column(Modifier.fillMaxSize()
             .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp)) {
-            TopBar(tabs, tab, { tab = it }, { tab = "Apps" }, { alerts = true }, { controls = true }) { menu = "main" }
+            TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { controls = true }) { menu = "main" }
             val video = shown.filter(prefs::isVideo)
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
             // The chosen service fills the whole tab
@@ -267,27 +263,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     else -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            SearchField(query, { query = it }, tr("Search apps"))
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("All", "Games", "Video", "Music", "Other").forEach { FilterChip(filter == it, { filter = it }, { Text(tr(it)) }) }
-                                FilterChip(recentFirst, { recentFirst = !recentFirst }, { Text(tr("Recent first")) })
-                                FilterChip(showHidden, { showHidden = !showHidden }, { Text(tr("Show hidden")) })
-                            }
-                        }
-                        val list = (if (showHidden) apps else shown).filter {
-                            it.name.contains(query, true) && (filter == "All" || filter == when {
-                                prefs.isGame(it) -> "Games"
-                                it.category == ApplicationInfo.CATEGORY_VIDEO -> "Video"
-                                it.category == ApplicationInfo.CATEGORY_AUDIO -> "Music"
-                                else -> "Other"
-                            })
-                        }
-                        section("Apps", if (recentFirst) list.sortedBy {
-                            prefs.recent.indexOf(it.pkg).let { i -> if (i < 0) Int.MAX_VALUE else i }
-                        } else list, "No apps found")
+                        section("Apps", shown, "No apps found")
                     }
                 }
             }
@@ -296,6 +272,8 @@ class MainActivity : ComponentActivity() {
             when (picker) {
                 "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { vm.setVideo(it.pkg, !prefs.isVideo(it)) }) { picker = "" }
                 "game" -> AppPicker(tr("Games"), shown, prefs::isGame, { vm.setGame(it.pkg, !prefs.isGame(it)) }) { picker = "" }
+                "search" -> AppPicker(tr("Search apps"), shown, { false }, { picker = ""; open(it) }) { picker = "" }
+                "hidden" -> AppPicker(say("Hidden apps (tap to hide or show)", "Aplikasi tersembunyi (ketik untuk sorok atau tunjuk)"), apps, { it.pkg in prefs.hidden }, { vm.toggle(HIDDEN, it.pkg) }) { picker = "" }
                 "dock" -> AppPicker(tr("Dock") + say(" (up to $DOCK_LIMIT apps)", " (maksimum $DOCK_LIMIT aplikasi)"), shown, { it.pkg in prefs.pinned }, { pin(it) }) { picker = "" }
                 else -> AppPicker(say("Home preview", "Preview di Utama"), shown, { it.pkg in prefs.hero }, { vm.toggle(HERO, it.pkg) }) { picker = "" }
             }
@@ -309,6 +287,7 @@ class MainActivity : ComponentActivity() {
                     MenuItem("theme", tr("Theme"), themes.getOrElse(prefs.theme) { themes[0] }.name, true) { menu = "theme" },
                     MenuItem("icons", tr("Icons"), say("Shape, size", "Bentuk, saiz"), true) { menu = "icons" },
                     MenuItem("show", tr("Dock"), "${shown.count { it.pkg in prefs.pinned }.coerceAtMost(DOCK_LIMIT)}/$DOCK_LIMIT") { picker = "dock" },
+                    MenuItem("hide", say("Hidden apps", "App tersembunyi"), prefs.hidden.size.toString()) { picker = "hidden" },
                     MenuItem("wallpaper", tr("Wallpaper")) { pickWall.launch(arrayOf("image/*")) },
                     if (prefs.wall.isEmpty()) null else MenuItem("restore", tr("Reset wallpaper")) { vm.setWall("") },
                     MenuItem("visual", say("Visual", "Visual"), say("Productivity", "Produktiviti")) { center = true },

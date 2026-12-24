@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +23,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -47,6 +50,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
@@ -122,25 +126,47 @@ private fun <T> FeedStatus(feed: Feed<T>) {
 class Slide(val key: String, val title: String, val subtitle: String, val image: Any?, val poster: Boolean = false,
             val icon: ImageBitmap? = null, val credit: String = "", val actions: List<Pair<String, () -> Unit>> = emptyList())
 
-/** Wide banner that moves by itself. Tall posters are shown whole on the right over a dimmed copy. */
+/** Wide banner: swipe it by hand, or let it move by itself. Tall posters are shown whole on the right over a dimmed copy. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: String) {
-    var index by remember { mutableIntStateOf(0) }
-    var paused by remember { mutableStateOf(false) }
     val count = slides.size
+    val pager = rememberPagerState { slides.size.coerceAtLeast(1) }
+    val scope = rememberCoroutineScope()
+    var paused by remember { mutableStateOf(false) }
     val perf = LocalPerf.current
-    if (perf.level != AnimLevel.LOW && !perf.reducedMotion) WhileVisible(listOf(count, paused, index)) {
-        if (count > 1 && !paused) { delay(7000); index = (index + 1) % count }
+    val page = pager.settledPage
+    val calm = perf.level == AnimLevel.LOW || perf.reducedMotion
+    fun go(to: Int) { scope.launch { if (calm) pager.scrollToPage(to.mod(count)) else pager.animateScrollToPage(to.mod(count)) } }
+    if (!calm) WhileVisible(listOf(count, paused, page, pager.isScrollInProgress)) {
+        if (count > 1 && !paused && !pager.isScrollInProgress) { delay(7000); go(page + 1) }
     }
-    val i = if (count == 0) 0 else index.mod(count)
-    val slide = slides.getOrNull(i)
     Box(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(Radius.large))
         .background(Brush.linearGradient(listOf(Color(0xFF14202E), Color(0xFF0A0E15))))) {
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { slides.getOrNull(it)?.key ?: "empty$it" }) { index -> SlideView(slides.getOrNull(index), tools, empty) }
+        if (count > 1) CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Row(Modifier.align(Alignment.TopEnd).padding(14.dp), Arrangement.spacedBy(8.dp)) {
+                @Composable fun round(icon: String, label: String, click: () -> Unit) = Surface(click, Modifier.size(42.dp).semantics { contentDescription = label },
+                    shape = CircleShape, color = Color(0x80080B10), contentColor = Color.White) { Box(contentAlignment = Alignment.Center) { LineIcon(icon, size = 18.dp) } }
+                round("left", tr("Previous")) { go(page - 1) }
+                round(if (paused) "play" else "pause", if (paused) tr("Play") else tr("Pause")) { paused = !paused }
+                round("right", tr("Next")) { go(page + 1) }
+            }
+            Row(Modifier.align(Alignment.BottomEnd).padding(20.dp), Arrangement.spacedBy(5.dp)) {
+                repeat(count) { val on = it == pager.currentPage; Box(Modifier.size(if (on) 18.dp else 6.dp, 6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 1f else .4f))) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SlideView(slide: Slide?, tools: List<Pair<String, () -> Unit>>, empty: String) {
+    Box(Modifier.fillMaxSize()) {
         if (slide?.image != null) {
             AsyncImage(slide.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (slide.poster) .35f else 1f)
             if (slide.poster) AsyncImage(slide.image, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp, top = 24.dp, bottom = 24.dp)
                 .fillMaxHeight().clip(RoundedCornerShape(Radius.medium)), contentScale = ContentScale.Fit)
-        } else if (slide?.icon != null) Image(slide.icon, null, Modifier.align(Alignment.CenterEnd).padding(end = 72.dp).size(170.dp)
+        } else if (slide?.icon != null) Image(slide.icon, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp).size(170.dp)
             .clip(RoundedCornerShape(36.dp)))
         // Keeps the text readable on any picture
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xD9080B10), Color(0x66080B10), Color.Transparent))))
@@ -157,18 +183,6 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
             }
             if (!slide?.credit.isNullOrEmpty()) Text(slide!!.credit, Modifier.align(Alignment.TopStart).padding(horizontal = 28.dp, vertical = 16.dp),
                 color = Color.White.copy(alpha = .6f), style = MaterialTheme.typography.labelSmall)
-            if (count > 1) {
-                Row(Modifier.align(Alignment.TopEnd).padding(14.dp), Arrangement.spacedBy(8.dp)) {
-                    @Composable fun round(icon: String, label: String, click: () -> Unit) = Surface(click, Modifier.size(42.dp).semantics { contentDescription = label },
-                        shape = CircleShape, color = Color(0x80080B10), contentColor = Color.White) { Box(contentAlignment = Alignment.Center) { LineIcon(icon, size = 18.dp) } }
-                    round("left", tr("Previous")) { index = (i - 1).mod(count) }
-                    round(if (paused) "play" else "pause", if (paused) tr("Play") else tr("Pause")) { paused = !paused }
-                    round("right", tr("Next")) { index = (i + 1) % count }
-                }
-                Row(Modifier.align(Alignment.BottomEnd).padding(20.dp), Arrangement.spacedBy(5.dp)) {
-                    repeat(count) { Box(Modifier.size(if (it == i) 18.dp else 6.dp, 6.dp).clip(CircleShape).background(Color.White.copy(alpha = if (it == i) 1f else .4f))) }
-                }
-            }
         }
     }
 }
