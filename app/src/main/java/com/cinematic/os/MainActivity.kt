@@ -129,6 +129,7 @@ class MainActivity : ComponentActivity() {
         var query by rememberSaveable { mutableStateOf("") }
         BackHandler { tab = "Home" }
         var controls by remember { mutableStateOf(false) }
+        var alerts by remember { mutableStateOf(false) }
         var system by rememberSaveable { mutableStateOf(false) }
         var connect by rememberSaveable { mutableStateOf(false) }
         var connectPage by remember { mutableStateOf<String?>(null) }
@@ -159,7 +160,7 @@ class MainActivity : ComponentActivity() {
         var performance by rememberSaveable { mutableStateOf(false) }
         val perfConfig = remember(prefs.perf) { PerfConfig.decode(prefs.perf) }
         // A full-screen panel hides the scenery, so it stops moving underneath
-        val perf = rememberPerf(perfConfig, !motionAllowed(), connect || system || center || performance || controls)
+        val perf = rememberPerf(perfConfig, !motionAllowed(), connect || system || center || performance || controls || alerts)
         val effects = fxConfig.on && perf.touchEffects && !typing
         val savePerf: (PerfConfig) -> Unit = { c -> vm.update(PERF) { c.encode() } }
         var switcher by rememberSaveable { mutableStateOf(false) }
@@ -195,7 +196,7 @@ class MainActivity : ComponentActivity() {
         EdgeGlow()
         Column(Modifier.fillMaxSize()
             .systemBarsPadding().padding(horizontal = 32.dp)) {
-            TopBar(tabs, tab, { tab = it }, { tab = "Apps" }, { controls = true }) { menu = "main" }
+            TopBar(tabs, tab, { tab = it }, { tab = "Apps" }, { alerts = true }, { controls = true }) { menu = "main" }
             LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; 8 -> 160.dp; else -> 120.dp }), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 120.dp)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
@@ -375,10 +376,12 @@ class MainActivity : ComponentActivity() {
                 { pickWall.launch(arrayOf("image/*")) }, ::show) { center = false } }
         }
         if (effects) TouchFxLayer(fx, if (perf.particles) fxConfig else fxConfig.copy(particles = false), Modifier.fillMaxSize())
-        // Swipe down from the top edge opens the Control Center
+        // Swipe down from the top edge: notifications on the left half, Control Center on the right half
         var pull by remember { mutableFloatStateOf(0f) }
-        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(20.dp).pointerInput(Unit) {
-            detectVerticalDragGestures(onDragStart = { pull = 0f }, onDragEnd = { if (pull > 60f) controls = true }) { _, dy -> pull += dy }
+        var pullLeft by remember { mutableStateOf(false) }
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).pointerInput(Unit) {
+            detectVerticalDragGestures(onDragStart = { pull = 0f; pullLeft = it.x < size.width / 2 },
+                onDragEnd = { if (pull > 60f) { if (pullLeft) alerts = true else controls = true } }) { _, dy -> pull += dy }
         })
         val cc = remember(prefs.cc) { CcLayout.decode(prefs.cc) }
         val calm = cc.quality == GlassQuality.LITE || perf.level == AnimLevel.LOW
@@ -387,6 +390,11 @@ class MainActivity : ComponentActivity() {
             exit = if (calm) fadeOut(tween(80)) else fadeOut(tween(180)) + slideOutVertically(tween(220)) { -it / 8 }) {
             PanelTheme { ControlCenter(cc, { c -> vm.update(CC) { c.encode() } }, prefs.wall,
                 { connectPage = "THEATER"; connect = true }) { controls = false } }
+        }
+        AnimatedVisibility(alerts,
+            enter = if (calm) fadeIn(tween(100)) else fadeIn(tween(200)) + slideInVertically(tween(240)) { -it / 6 },
+            exit = if (calm) fadeOut(tween(80)) else fadeOut(tween(180)) + slideOutVertically(tween(220)) { -it / 8 }) {
+            PanelTheme { NotificationPanel { alerts = false } }
         }
         AnimatedVisibility(performance, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { PerformanceScreen(perfConfig, savePerf) { performance = false } }

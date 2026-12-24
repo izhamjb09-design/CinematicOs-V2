@@ -6,7 +6,6 @@ import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,9 +26,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-
-// Android requires an enabled notification listener before it shares media sessions
-class MediaListener : NotificationListenerService()
 
 @Composable
 fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, open: (App) -> Unit) {

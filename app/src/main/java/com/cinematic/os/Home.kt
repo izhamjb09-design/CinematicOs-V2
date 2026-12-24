@@ -22,6 +22,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -44,12 +46,13 @@ fun HomeCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 
 /** Tabs in one quiet bar on the left, three round buttons on the right. */
 @Composable
-fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: () -> Unit, controls: () -> Unit, settings: () -> Unit) {
+fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: () -> Unit, notifications: () -> Unit, controls: () -> Unit, settings: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var pull by remember { mutableFloatStateOf(0f) }
-    // Swiping down on the bar opens the Control Center; the very edge belongs to Android
+    var left by remember { mutableStateOf(false) }
+    // Swiping down on the left half opens notifications, on the right half the Control Center
     Row(Modifier.fillMaxWidth().pointerInput(Unit) {
-        detectVerticalDragGestures(onDragStart = { pull = 0f }, onDragEnd = { if (pull > 60f) controls() }) { _, dy -> pull += dy }
+        detectVerticalDragGestures(onDragStart = { pull = 0f; left = it.x < size.width / 2 }, onDragEnd = { if (pull > 60f) { if (left) notifications() else controls() } }) { _, dy -> pull += dy }
     }.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Surface(shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
@@ -66,8 +69,9 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
             }
         }
         StatusText()
-        listOf("search" to search, "sliders" to controls, "settings" to settings).forEach { (icon, click) ->
-            Surface(click, Modifier.size(46.dp), shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
+        val names = mapOf("search" to tr("Search apps"), "bell" to tr("Notifications"), "sliders" to tr("Control Center"), "settings" to tr("Settings"))
+        listOf("search" to search, "bell" to notifications, "sliders" to controls, "settings" to settings).forEach { (icon, click) ->
+            Surface(click, Modifier.size(46.dp).semantics { contentDescription = names.getValue(icon) }, shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
                 contentColor = colors.onBackground, border = BorderStroke(1.dp, colors.outlineVariant)) {
                 Box(contentAlignment = Alignment.Center) { LineIcon(icon) }
             }

@@ -15,11 +15,15 @@ adb shell svc wifi disable; adb shell svc data disable
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
+adb shell cmd notification allow_listener $P/$P.MediaListener
+adb shell "cmd notification post -S bigtext -t 'Mesej ujian' t1 'Ini notifikasi ujian'"
 adb shell am start -W -n $P/.MainActivity; sleep 6; adb shell am force-stop $P
 adb shell run-as $P mkdir -p cache/feeds
 for f in .github/test/feeds/*; do adb push "$f" /data/local/tmp/f >/dev/null; adb shell "run-as $P cp /data/local/tmp/f cache/feeds/$(basename $f)"; done
 adb shell am start -W -n $P/.MainActivity
 shot home 8
+adb shell wm size; adb shell input swipe 300 5 300 900 300; shot notif; adb shell input keyevent BACK; sleep 1
+adb shell input swipe 2200 5 2200 900 300; shot control; adb shell input keyevent BACK; sleep 1
 tap "Pilih aplikasi"; shot picker; adb shell input keyevent BACK
 tap Filem; shot movies; tap Muzik; shot music
 adb shell input swipe 600 1300 600 500 300; shot music2

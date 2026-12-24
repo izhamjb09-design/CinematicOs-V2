@@ -75,6 +75,7 @@ private val LINE_ICONS = mapOf(
     "files" to "M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4",
     "clipboard" to "M8 8h12v13H8zM16 8V3H4v13h4",
     "more" to "M5 12h.01M12 12h.01M19 12h.01",
+    "bell" to "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4",
     "search" to "M11 4a7 7 0 1 0 .01 0M16 16l4 4",
     "sliders" to "M4 8h10M18 8h2M16 6v4M4 16h2M10 16h10M8 14v4",
     "settings" to "M12 9a3 3 0 1 0 .01 0M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
