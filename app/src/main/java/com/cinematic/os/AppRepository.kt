@@ -3,7 +3,12 @@ package com.cinematic.os
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
+import android.util.DisplayMetrics
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -12,7 +17,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-data class App(val pkg: String, val name: String, val icon: ImageBitmap, val category: Int, val banner: ImageBitmap? = null, val color: Int = 0xFF2A2F3A.toInt())
+data class App(val pkg: String, val name: String, val icon: ImageBitmap, val category: Int, val banner: ImageBitmap? = null, val color: Int = 0xFFECEFF4.toInt(),
+    val logo: ImageBitmap? = null, val tile: Boolean = false)
 
 val Context.store by preferencesDataStore("settings")
 val PINNED = stringSetPreferencesKey("pinned")
@@ -45,17 +51,26 @@ val SIDE = intPreferencesKey("dock_side")
 val PERF = stringPreferencesKey("performance")
 val CC = stringPreferencesKey("control_center")
 
-/** The colour that covers most of an icon, normally its background. */
-private fun mainColor(icon: Bitmap): Int {
-    val pixels = IntArray(icon.width * icon.height)
-    val soft = if (icon.config == Bitmap.Config.HARDWARE) icon.copy(Bitmap.Config.ARGB_8888, false) else icon
-    soft.getPixels(pixels, 0, soft.width, 0, 0, soft.width, soft.height)
-    val best = pixels.filterIndexed { i, c -> i % 3 == 0 && c ushr 24 > 240 }
-        .groupBy { (it shr 20 and 15 shl 8) or (it shr 12 and 15 shl 4) or (it shr 4 and 15) }.maxByOrNull { it.value.size }?.value
-        ?: return 0xFF2A2F3A.toInt()
-    fun mean(shift: Int) = best.sumOf { it shr shift and 255 } / best.size
-    return (0xFF shl 24) or (mean(16) shl 16) or (mean(8) shl 8) or mean(0)
+private const val ART = 144
+
+private fun Drawable.pixels(grow: Int = 0): IntArray {
+    val bitmap = Bitmap.createBitmap(ART, ART, Bitmap.Config.ARGB_8888)
+    setBounds(-grow, -grow, ART + grow, ART + grow)
+    draw(Canvas(bitmap))
+    return IntArray(ART * ART).also { bitmap.getPixels(it, 0, ART, 0, 0, ART, ART) }
 }
+
+/** Reads the icon from the app itself first, because the tablet's theme puts its own frame around the shared one. */
+private fun cardArt(pm: PackageManager, info: ApplicationInfo, shared: Drawable): CardArt? = runCatching {
+    val own = runCatching { pm.getResourcesForApplication(info).getDrawableForDensity(info.icon, DisplayMetrics.DENSITY_XXHIGH, null) }.getOrNull()
+    val layered = own as? AdaptiveIconDrawable ?: shared as? AdaptiveIconDrawable
+    val back = layered?.background
+    val front = layered?.foreground
+    // Only the middle two thirds of a layer is ever visible
+    (if (back != null && front != null) layeredArt(back.mutate().pixels(ART / 4), front.mutate().pixels(ART / 4), ART, ART) else null)
+        ?: flatArt((own ?: shared).pixels(), ART, ART)
+        ?: flatArt(shared.pixels(), ART, ART)
+}.getOrNull()
 
 class AppRepository(private val context: Context) {
     /** Pictures of apps already loaded, keyed by package and reused until that app is updated. */
@@ -77,8 +92,14 @@ class AppRepository(private val context: Context) {
                 val updated = File(info.sourceDir).lastModified()
                 val stamp = "$updated|$name|${info.enabled}|$banners|${context.resources.configuration.uiMode}"
                 cache[info.packageName]?.takeIf { old -> old.first == stamp }?.second?.also { reused++ }
-                    ?: it.loadIcon(pm).toBitmap(128, 128).let { icon -> App(info.packageName, name, icon.asImageBitmap(), info.category,
-                        if (banners) it.activityInfo.loadBanner(pm)?.toBitmap(320, 180)?.asImageBitmap() else null, mainColor(icon)) }
+                    ?: it.loadIcon(pm).let { icon ->
+                        val plain = icon.toBitmap(128, 128).asImageBitmap()
+                        val art = cardArt(pm, info, icon)
+                        App(info.packageName, name, plain, info.category,
+                            if (banners) it.activityInfo.loadBanner(pm)?.toBitmap(320, 180)?.asImageBitmap() else null,
+                            art?.color ?: 0xFFECEFF4.toInt(),
+                            art?.let { a -> Bitmap.createBitmap(a.logo, a.width, a.height, Bitmap.Config.ARGB_8888).asImageBitmap() }, art?.tile == true)
+                    }
                         .also { app -> loaded++; cache[info.packageName] = stamp to app }
             }
             .sortedBy { it.name.lowercase() }

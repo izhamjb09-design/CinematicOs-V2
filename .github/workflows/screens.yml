@@ -1,11 +1,11 @@
 name: Tablet screens
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: { inputs: { quick: { type: boolean, default: true } } } }
 jobs:
   screens:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy: { fail-fast: false, matrix: { api: [29] } }
-    env: { API: "${{ matrix.api }}" }
+    env: { API: "${{ matrix.api }}", QUICK: "${{ inputs.quick }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

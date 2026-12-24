@@ -50,7 +50,8 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
     // Tiny icons in lists stay plain: a card with a name would be unreadable there
     if (pack == 8 && size >= 50.dp) {
         // Android TV card: the app's own TV banner if it has one, otherwise its logo and name on its own colour
-        val card = Color(app.color)
+        // Pure black would disappear on the dark home screen
+        val card = Color(app.color).let { if (it.luminance() < .012f) Color(0xFF1B1E25) else it }
         val ink = if (card.luminance() > .45f) Color(0xFF22252B) else Color.White
         Box(modifier.size(size * 1.78f, size).clip(look.corner(size)).background(card)
             .border(1.dp, Color.White.copy(alpha = .08f), look.corner(size)), Alignment.Center) {
@@ -62,7 +63,7 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
             if (banner != null) Image(banner, label ?: app.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Row(Modifier.fillMaxWidth().padding(horizontal = side).semantics(mergeDescendants = true) { label?.let { contentDescription = it } },
                 Arrangement.spacedBy(size * .09f), Alignment.CenterVertically) {
-                Image(icon, null, Modifier.size(size * .56f).clip(RoundedCornerShape(size * .13f)))
+                Image(app.logo ?: icon, null, Modifier.size(size * .56f).then(if (app.logo == null || app.tile) Modifier.clip(RoundedCornerShape(size * .13f)) else Modifier))
                 Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     fontSize = letter.sp, lineHeight = (letter * 1.2f).sp, fontWeight = FontWeight.Medium)
             }
