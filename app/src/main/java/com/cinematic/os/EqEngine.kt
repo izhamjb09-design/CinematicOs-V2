@@ -59,7 +59,7 @@ object EqEngine {
         runCatching { bass?.setStrength(config.bass.toShort()); bass?.enabled = config.on && config.bass > 0 }
     }
     /** Called when the saved settings change. Nothing is touched until the person switches it on. */
-    fun apply(context: Context, next: EqConfig) {
+    @Synchronized fun apply(context: Context, next: EqConfig) {
         config = next
         if (!listening) {
             listening = true
@@ -76,5 +76,5 @@ object EqEngine {
         if (next.on) probe()
         effects.keys.toList().forEach(::push)
     }
-    fun probe() { available = attach(0) || effects.isNotEmpty() }
+    @Synchronized fun probe() { available = attach(0) || effects.isNotEmpty() }
 }

@@ -27,6 +27,7 @@ if [ "$QUICK" = true ]; then
 for a in .github/test/stub/build/outputs/apk/*/debug/*.apk; do adb install -r "$a" >/dev/null; done
 adb shell appops set $P WRITE_SETTINGS allow; adb shell svc wifi enable; adb shell svc data enable; sleep 12
 adb shell am force-stop $P; adb shell run-as $P rm -rf cache/feeds; adb shell am start -W -n $P/.MainActivity; shot home 14
+if [ -n "$FOCUS" ]; then tap Tetapan; sleep 2; tap Bunyi; sleep 2; adb shell input tap 2300 240; shot vol 2; tap Equalizer; sleep 3; tap Rock; shot eqrock 4; tap Bass; shot eqbass 4; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2; adb shell input swipe 2200 3 2200 900 250; shot bar1 1; shot bar2 1; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 adb shell input swipe 1280 1500 1280 700 400; shot widgets 2
 hold 250 1110; shot widgetedit 2; tap Besar; sleep 1; tap Nothing; shot widgetbig 2; tap Selesai; sleep 1
 tap "Tambah widget"; shot gallery 2; tap Pixel; shot gallery2 1; tap Kembali; sleep 1

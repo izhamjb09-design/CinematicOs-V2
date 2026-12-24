@@ -197,9 +197,9 @@ fun FatSlider(icon: String, label: String, value: Float, enabled: Boolean = true
         .pointerInput(enabled) { if (enabled) detectHorizontalDragGestures { c, _ -> c.consume(); latest((c.position.x / size.width).coerceIn(0f, 1f)) } }, Alignment.CenterStart) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(value.coerceIn(.0f, 1f)).background(if (enabled) fill else fill.copy(alpha = .3f)))
         Row(Modifier.padding(horizontal = 18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            val ink = if (value > .12f && fill.luminance() > .3f) Color(0xFF111318) else LocalContentColor.current
-            LineIcon(icon, ink)
-            Text(label, color = if (value > .5f) ink else LocalContentColor.current, style = MaterialTheme.typography.labelLarge)
+            val ink = if (fill.luminance() > .3f && enabled) Color(0xFF111318) else LocalContentColor.current
+            LineIcon(icon, if (value > .1f) ink else LocalContentColor.current)
+            Text(label, color = if (value > .28f) ink else LocalContentColor.current, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -239,7 +239,7 @@ fun ColumnScope.SoundPage() {
 
 @Composable
 fun ColumnScope.EqualizerPage(config: EqConfig, save: (EqConfig) -> Unit) {
-    LaunchedEffect(Unit) { EqEngine.probe() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { EqEngine.probe() } }
     val ready = EqEngine.available
     val bands = EqEngine.bands
     val range = EqEngine.range

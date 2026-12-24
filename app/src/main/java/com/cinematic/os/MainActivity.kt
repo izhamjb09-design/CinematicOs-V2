@@ -172,7 +172,7 @@ class MainActivity : ComponentActivity() {
         // Look of the widget gallery, "" when it is closed
         var gallery by remember { mutableStateOf("") }
         val eq = remember(prefs.eq) { EqConfig.decode(prefs.eq) }
-        LaunchedEffect(eq) { EqEngine.apply(this@MainActivity, eq) }
+        LaunchedEffect(eq) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { EqEngine.apply(this@MainActivity, eq) } }
         LaunchedEffect(tab) { widget = -1 }
         val openPanel = remember { { page: String -> controls = false; menu = page } }
         val shown = remember(apps, prefs.hidden) { apps.filter { it.pkg !in prefs.hidden } }
