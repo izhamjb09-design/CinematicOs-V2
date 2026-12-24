@@ -1,106 +1,218 @@
 package com.cinematic.os
 
+import android.app.SearchManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
-import android.media.MediaMetadata
-import android.media.session.PlaybackState
-import android.provider.Settings
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-@Composable
-fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, open: (App) -> Unit) {
-    val context = LocalContext.current
-    var tick by remember { mutableIntStateOf(0) }
-    var seek by remember { mutableStateOf<Float?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    val factor = LocalPerf.current.updateFactor
-    WhileVisible(factor) { while (true) { delay(1000L * factor); tick++ } }
-    val chosen = apps.find { it.pkg == selected }
-    val sessions = remember(tick) {
-        musicSessions(context)
+val MUSIC_APPS = setOf("com.spotify.music", "com.google.android.apps.youtube.music", "com.huawei.music",
+    "com.android.mediacenter", "com.tencent.ibg.joox", "com.apple.android.music", "com.soundcloud.android")
+
+/** Installed apps that say they can play music, so changed or renamed versions are found too. */
+fun musicApps(context: Context, apps: List<App>): List<App> {
+    val pm = context.packageManager
+    val able = (runCatching { pm.queryIntentActivities(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH), 0).map { it.activityInfo.packageName } }.getOrDefault(emptyList()) +
+        runCatching { pm.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0).map { it.serviceInfo.packageName } }.getOrDefault(emptyList())).toSet()
+    return apps.filter { it.pkg in MUSIC_APPS || it.pkg in able || it.category == ApplicationInfo.CATEGORY_AUDIO }.sortedByDescending { it.pkg in MUSIC_APPS }
+}
+
+private fun open(context: Context, intent: Intent) = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
+/**
+ * Plays a song in the music app. The running player is asked first; if the song does not start within a few
+ * seconds the app itself is opened on that song, because some players accept the request and then ignore it.
+ */
+suspend fun sendSong(context: Context, app: String, title: String, artist: String) {
+    val query = "$title $artist".trim()
+    fun tell(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    val wanted = plain(title.substringBefore("(").substringBefore(" - ")).ifEmpty { plain(title) }
+    val player = musicSessions(context)?.firstOrNull { it.packageName == app }
+    if (player != null && ((player.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH) != 0L) {
+        val before = player.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        runCatching { player.transportControls.playFromSearch(query, Bundle()) }
+        repeat(8) {
+            delay(450)
+            val now = player.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+            if (plain(now).contains(wanted) || (now != before && now.isNotEmpty())) return
+        }
     }
+    val play = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
+        .putExtra(MediaStore.EXTRA_MEDIA_TITLE, title).putExtra(MediaStore.EXTRA_MEDIA_ARTIST, artist).putExtra(SearchManager.QUERY, query)
+    val web = Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query))
+    if (app.isEmpty()) {
+        if (!open(context, play) && !open(context, Intent(Intent.ACTION_VIEW, web))) tell(say("No music app found", "Tiada app muzik dijumpai"))
+        return
+    }
+    val tries = listOfNotNull(play.setPackage(app),
+        if ("spotify" in app) Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(query))).setPackage(app) else null,
+        if ("youtube" in app) Intent(Intent.ACTION_VIEW, web).setPackage(app) else null,
+        Intent(Intent.ACTION_SEARCH).setPackage(app).putExtra(SearchManager.QUERY, query),
+        Intent(MediaStore.INTENT_ACTION_MEDIA_SEARCH).setPackage(app).putExtra(SearchManager.QUERY, query))
+    if (tries.any { open(context, it) }) return
+    // The last way: open the app with the song name ready to paste
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("song", query))
+    val launch = context.packageManager.getLaunchIntentForPackage(app)
+    if (launch != null && open(context, launch)) tell(say("This app has no song link. The song name is copied; paste it in its search.", "App ini tiada pautan lagu. Nama lagu sudah disalin, tampal di carian app."))
+    else tell(say("The music app could not be opened", "App muzik tidak dapat dibuka"))
+}
+
+/** Two calm colours from the album picture. */
+private fun coverColours(art: Bitmap?): Pair<Color, Color>? = runCatching {
+    val tiny = Bitmap.createScaledBitmap(art!!.copy(Bitmap.Config.ARGB_8888, false), 12, 12, true)
+    val pixels = IntArray(144).also { tiny.getPixels(it, 0, 12, 0, 0, 12, 12) }
+    val hsl = FloatArray(3)
+    val best = pixels.maxBy { ColorUtils.colorToHSL(it, hsl); hsl[1] * (1 - Math.abs(hsl[2] - .45f)) }
+    ColorUtils.colorToHSL(best, hsl)
+    val s = hsl[1].coerceAtMost(.6f)
+    Color(ColorUtils.HSLToColor(floatArrayOf(hsl[0], s, .3f))) to Color(ColorUtils.HSLToColor(floatArrayOf((hsl[0] + 25) % 360, s, .13f)))
+}.getOrNull()
+
+@Composable
+private fun WaveBar(part: Float, playing: Boolean, enabled: Boolean, seek: (Float, Boolean) -> Unit) {
+    val moving = playing && LocalPerf.current.moving
+    val phase = if (moving) rememberInfiniteTransition(label = "wave").animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "phase") else null
+    val height by animateFloatAsState(if (playing) 1f else 0f, tween(350), label = "height")
+    val latest by rememberUpdatedState(seek)
+    var last by remember { mutableFloatStateOf(0f) }
+    Canvas(Modifier.fillMaxWidth().height(48.dp)
+        .pointerInput(enabled) { if (enabled) detectTapGestures { latest((it.x / size.width).coerceIn(0f, 1f), true) } }
+        .pointerInput(enabled) { if (enabled) detectHorizontalDragGestures(onDragEnd = { latest(last, true) }) { c, _ -> c.consume(); last = (c.position.x / size.width).coerceIn(0f, 1f); latest(last, false) } }) {
+        val line = 5.dp.toPx()
+        val y = center.y
+        val x = part.coerceIn(0f, 1f) * size.width
+        drawLine(Color.White.copy(alpha = .28f), Offset(x, y), Offset(size.width, y), line, StrokeCap.Round)
+        val wave = Path().apply { moveTo(0f, y); var i = 0f; while (i < x) { lineTo(i, y + sin(i / 11.dp.toPx() - (phase?.value ?: 0f)) * 6.dp.toPx() * height); i += 4f } }
+        drawPath(wave, Color.White, style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawRoundRect(Color.White, Offset(x - 3.dp.toPx(), y - 15.dp.toPx()), Size(6.dp.toPx(), 30.dp.toPx()), CornerRadius(3.dp.toPx()))
+    }
+}
+
+@Composable
+fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, openApp: (App) -> Unit) {
+    val context = LocalContext.current
+    val openPanel = LocalOpenPanel.current
+    var tick by remember { mutableIntStateOf(0) }
+    var sessions by remember { mutableStateOf<List<MediaController>?>(emptyList()) }
+    WhileVisible(Unit) { while (true) { sessions = musicSessions(context); tick++; delay(700) } }
+    val sources = remember(apps) { musicApps(context, apps) }
+    tick
     val player = sessions?.firstOrNull { selected.isEmpty() || it.packageName == selected }
     val state = player?.playbackState
     val playing = state?.state == PlaybackState.STATE_PLAYING
     val data = player?.metadata
     val length = data?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-    val art: Bitmap? = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-        ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-    // Shuffle and repeat work only if the music app offers them
-    fun custom(word: String) = state?.customActions?.firstOrNull { it.name.toString().contains(word, true) }
-    val elapsed = if (state == null) 0L else
-        state.position + if (playing) ((android.os.SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0L
-    val position = elapsed.coerceIn(0L, maxOf(length, 0L))
-    fun time(ms: Long) = "%02d:%02d".format(ms / 60000, ms / 1000 % 60)
+    val art = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+    val title = data?.getString(MediaMetadata.METADATA_KEY_TITLE)
+    val theme = MaterialTheme.colorScheme.primary
+    val colours = remember(title, art != null, theme) { coverColours(art) ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)) }
+    val one by animateColorAsState2(colours.first)
+    val two by animateColorAsState2(colours.second)
+    fun custom(word: String) = state?.customActions?.firstOrNull { it.name.toString().contains(word, true) || it.action.contains(word, true) }
+    val position = (if (state == null) 0L else state.position + if (playing) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0L).coerceIn(0L, maxOf(length, 0L))
+    var drag by remember { mutableStateOf<Float?>(null) }
+    fun time(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(say("Music Player", "Pemain Muzik"), style = MaterialTheme.typography.headlineSmall)
-        Box {
-            OutlinedButton({ menu = true }) { Text(say("Music app: ", "Aplikasi muzik: ") + (chosen?.name ?: apps.find { it.pkg == player?.packageName }?.let { say("Auto", "Auto") + " (${it.name})" } ?: say("Auto", "Auto"))) }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text(say("Auto: the app that is playing", "Auto: app yang sedang main")) }, { select(""); menu = false })
-                apps.forEach { a -> DropdownMenuItem({ Text(a.name) }, { select(a.pkg); menu = false }) }
-            }
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            val auto = apps.find { it.pkg == player?.packageName }?.name
+            FilterChip(selected.isEmpty(), { select("") }, { Text("Auto" + if (selected.isEmpty() && auto != null) " · $auto" else "") })
+            sources.forEach { a -> FilterChip(selected == a.pkg, { select(a.pkg) }, { Text(a.name) }, leadingIcon = { Image(a.icon, null, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))) }) }
         }
-        if (chosen != null) Button({ open(chosen) }) { Text(say("Open ", "Buka ") + chosen.name) }
-        if (sessions == null) {
-            Text(say("To control playback, allow Notification access for Cinematic OS.", "Untuk kawal lagu, benarkan Akses notifikasi bagi Cinematic OS."))
+        if (sessions == null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(say("Allow notification access once so the launcher can see and control the song.", "Benarkan akses notifikasi sekali supaya launcher boleh kesan dan kawal lagu."), Modifier.weight(1f))
             Button({ runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text(tr("Allow access")) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(140.dp).clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF3B2A8C), Color(0xFFB64FD8))))) {
-                if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(tr("Now playing"), style = MaterialTheme.typography.titleLarge)
-                Text(data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: say("Nothing playing. Choose a song below.", "Tiada lagu dimainkan. Pilih lagu di bawah."))
-                Text(data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty())
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(time(position))
-                    Slider(
-                        value = seek ?: position.toFloat(),
-                        onValueChange = { seek = it },
-                        onValueChangeFinished = { seek?.let { player?.transportControls?.seekTo(it.toLong()) }; seek = null },
-                        valueRange = 0f..maxOf(length, 1L).toFloat(), enabled = length > 0, modifier = Modifier.weight(1f))
-                    Text(time(maxOf(length, 0L)))
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(one, two))).padding(28.dp)) {
+                val wide = maxWidth > 560.dp
+                val scale by animateFloatAsState(if (playing) 1f else .93f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "cover")
+                val cover: @Composable (Modifier) -> Unit = { m ->
+                    Box(m.graphicsLayer { scaleX = scale; scaleY = scale }.aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = .12f)), Alignment.Center) {
+                        if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else LineIcon("music", size = 64.dp)
+                    }
                 }
+                val body: @Composable (Modifier) -> Unit = { m ->
+                    Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val app = apps.find { it.pkg == (player?.packageName ?: selected) }
+                        if (app != null) Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .25f)).clickable { openApp(app) }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            Image(app.icon, null, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))); Text(app.name, style = MaterialTheme.typography.labelLarge); LineIcon("right", size = 14.dp)
+                        }
+                        Text(title ?: say("Choose a song below", "Pilih lagu di bawah"), style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = .82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        WaveBar(drag ?: if (length > 0) position / length.toFloat() else 0f, playing, length > 0) { p, done -> if (done) { player?.transportControls?.seekTo((p * length).toLong()); drag = null } else drag = p }
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(time(drag?.let { (it * length).toLong() } ?: position)); Text(time(maxOf(length, 0L))) }
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                            val controls = player?.transportControls
+                            @Composable fun key(icon: String, label: String, on: Boolean, click: () -> Unit) = IconButton(click, Modifier.size(54.dp).semantics { contentDescription = label }, enabled = on) { LineIcon(icon, if (on) Color.White else Color.White.copy(alpha = .35f), 26.dp) }
+                            val shuffle = custom("shuffle"); val repeat = custom("repeat")
+                            key("shuffle", tr("Shuffle"), shuffle != null) { shuffle?.let { controls?.sendCustomAction(it, null) } }
+                            key("prev", tr("Previous"), controls != null) { controls?.skipToPrevious() }
+                            val corner by animateDpAsState(if (playing) 24.dp else 38.dp, label = "corner")
+                            Surface({ if (playing) controls?.pause() else if (controls != null) controls.play() else app?.let(openApp) }, Modifier.size(104.dp, 76.dp).semantics { contentDescription = if (playing) tr("Pause") else tr("Play") },
+                                shape = RoundedCornerShape(corner), color = Color.White, contentColor = Color(0xFF15171C)) { Box(contentAlignment = Alignment.Center) { LineIcon(if (playing) "pause" else "play", size = 32.dp) } }
+                            key("next", tr("Next"), controls != null) { controls?.skipToNext() }
+                            key("repeat", tr("Repeat"), repeat != null) { repeat?.let { controls?.sendCustomAction(it, null) } }
+                        }
+                        val audio = remember { context.getSystemService(AudioManager::class.java) }
+                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        var volume by remember(tick) { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            LineIcon("volume")
+                            Slider(volume, { volume = it; runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.roundToInt(), 0) } }, Modifier.weight(1f), valueRange = 0f..max.toFloat(), enabled = !audio.isVolumeFixed,
+                                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = .25f)))
+                            IconButton({ openPanel("eq") }, Modifier.semantics { contentDescription = "Equalizer" }) { LineIcon("eq") }
+                        }
+                    }
+                }
+                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) { cover(Modifier.weight(.4f).widthIn(max = 340.dp)); body(Modifier.weight(.6f)) }
+                else Column(verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) { cover(Modifier.width(260.dp)); body(Modifier.fillMaxWidth()) }
             }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            @Composable
-            fun control(symbol: String, label: String, enabled: Boolean, big: Boolean = false, click: () -> Unit) {
-                val modifier = Modifier.size(if (big) 80.dp else 56.dp).semantics { contentDescription = label }
-                if (big) FilledTonalButton(click, modifier, enabled, CircleShape, contentPadding = PaddingValues(0.dp)) { LineIcon(symbol, size = 30.dp) }
-                else TextButton(click, modifier, enabled, CircleShape, contentPadding = PaddingValues(0.dp)) { LineIcon(symbol, size = 24.dp) }
-            }
-            val shuffle = custom("shuffle")
-            val repeat = custom("repeat")
-            control("shuffle", tr("Shuffle"), shuffle != null) { shuffle?.let { player?.transportControls?.sendCustomAction(it, null) } }
-            control("prev", tr("Previous"), player != null) { player?.transportControls?.skipToPrevious() }
-            control(if (playing) "pause" else "play", if (playing) tr("Pause") else tr("Play"), player != null, true) {
-                if (playing) player?.transportControls?.pause() else player?.transportControls?.play()
-            }
-            control("next", tr("Next"), player != null) { player?.transportControls?.skipToNext() }
-            control("repeat", tr("Repeat"), repeat != null) { repeat?.let { player?.transportControls?.sendCustomAction(it, null) } }
         }
     }
 }
+
+@Composable
+private fun animateColorAsState2(c: Color) = androidx.compose.animation.animateColorAsState(c, tween(600), label = "cover colour")

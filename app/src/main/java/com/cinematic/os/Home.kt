@@ -33,17 +33,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-/** One entry of the settings grid. */
-class MenuItem(val icon: String, val label: String, val state: String = "", val keepOpen: Boolean = false, val click: () -> Unit)
-
-@Composable
-fun HomeCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(Radius.medium), color = MaterialTheme.colorScheme.surface.copy(alpha = .68f),
-        contentColor = MaterialTheme.colorScheme.onBackground, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
-    }
-}
-
 /** Tabs in one quiet bar on the left, three round buttons on the right. */
 @Composable
 fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: () -> Unit, notifications: () -> Unit, controls: () -> Unit, settings: () -> Unit) {
@@ -86,31 +75,6 @@ private fun rememberNow(): LocalDateTime {
     return now
 }
 
-@Composable
-fun ClockCard(modifier: Modifier) {
-    val now = rememberNow()
-    val locale = if (malay) Locale("ms", "MY") else Locale.ENGLISH
-    HomeCard(modifier) {
-        Text(tr("Clock"), style = MaterialTheme.typography.labelMedium)
-        Text(now.format(DateTimeFormatter.ofPattern("HH:mm")), style = MaterialTheme.typography.displaySmall)
-        Text(now.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale)))
-    }
-}
-
-/** Weather and clock side by side on a wide screen, stacked on a narrow one. */
-@Composable
-fun HomeWidgets(city: String, saveCity: (String) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 600.dp) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HomeCard(Modifier.weight(1.5f).fillMaxHeight()) { WeatherCard(city, saveCity) }
-            ClockCard(Modifier.weight(1f).fillMaxHeight())
-        } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HomeCard(Modifier.fillMaxWidth()) { WeatherCard(city, saveCity) }
-            ClockCard(Modifier.fillMaxWidth())
-        }
-    }
-}
-
 /** Time and battery, because the system bar is hidden. */
 @Composable
 private fun StatusText() {
@@ -132,39 +96,6 @@ fun KeepFullScreen() {
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run {
             systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-        }
-    }
-}
-
-/** Everything that used to be a long row of toolbar buttons, as one grid. */
-@Composable
-fun SettingsMenu(title: String, items: List<MenuItem>, close: () -> Unit) {
-    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        KeepFullScreen()
-        Surface(Modifier.padding(24.dp).widthIn(max = 720.dp).fillMaxWidth(), shape = RoundedCornerShape(Radius.large),
-            color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
-                    TextButton(close) { Text(tr("Close")) }
-                }
-                LazyVerticalGrid(GridCells.Adaptive(136.dp), Modifier.heightIn(max = 520.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(items) { item ->
-                        Surface({ if (!item.keepOpen) close(); item.click() }, shape = RoundedCornerShape(Radius.medium),
-                            color = MaterialTheme.colorScheme.surfaceVariant) {
-                            Column(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(10.dp),
-                                Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                                LineIcon(item.icon)
-                                Text(item.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (item.state.isNotEmpty()) Text(item.state, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

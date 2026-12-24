@@ -258,3 +258,17 @@ suspend fun coloursFrom(context: android.content.Context, uri: String): Pair<Lon
 }
 
 fun Color.toArgbLong(): Long = toArgb().toLong() and 0xFFFFFFFF
+
+/** Two soft lights in the theme colour that drift slowly behind Home. Position is read while drawing, so nothing recomposes. */
+@Composable
+fun HomeLights(color: Color) {
+    val moving = LocalHomeAnim.current == 2 && LocalPerf.current.moving
+    val drift = if (moving) rememberInfiniteTransition(label = "lights").animateFloat(0f, 1f, infiniteRepeatable(tween(24_000), RepeatMode.Reverse), label = "drift") else null
+    Canvas(Modifier.fillMaxSize()) {
+        val t = drift?.value ?: .3f
+        val r = size.maxDimension * .55f
+        fun light(at: Offset, alpha: Float) = drawCircle(Brush.radialGradient(listOf(color.copy(alpha = alpha), Color.Transparent), at, r), r, at)
+        light(Offset(size.width * (.05f + .4f * t), size.height * (-.05f + .25f * t)), .26f)
+        light(Offset(size.width * (1.05f - .45f * t), size.height * (.25f + .3f * t)), .14f)
+    }
+}

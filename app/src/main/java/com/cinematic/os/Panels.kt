@@ -1,9 +1,7 @@
 package com.cinematic.os
 
-import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.BatteryManager
-import android.provider.Settings
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,11 +30,9 @@ fun GamePanel() {
     Column {
         Text(status)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Do Not Disturb" to "android.settings.ZEN_MODE_SETTINGS",
-                "Brightness" to Settings.ACTION_DISPLAY_SETTINGS, "Volume" to Settings.ACTION_SOUND_SETTINGS)
-                .forEach { (name, action) ->
-                    OutlinedButton({ runCatching { context.startActivity(Intent(action)) } }) { Text(tr(name)) }
-                }
+            val openPanel = LocalOpenPanel.current
+            listOf<Pair<String, () -> Unit>>("Do Not Disturb" to { toggleFocus(context) }, "Brightness" to { openPanel("display") }, "Volume" to { openPanel("sound") }, "Equalizer" to { openPanel("eq") })
+                .forEach { (name, click) -> OutlinedButton(click) { Text(tr(name)) } }
         }
     }
 }

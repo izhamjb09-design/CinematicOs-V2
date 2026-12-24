@@ -191,7 +191,7 @@ fun PinPanel(raw: String, apps: List<App>, update: ((String) -> String) -> Unit,
 @Composable
 fun TaskSwitcher(recent: List<App>, depth: Int, open: (App) -> Unit, remove: (String) -> Unit, clear: () -> Unit, close: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = .76f), contentColor = MaterialTheme.colorScheme.onBackground) {
-        Column(Modifier.systemBarsPadding().padding(24.dp)) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(say("3D Task Switcher", "Penukar Tugas 3D"), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                 TextButton(clear) { Text(say("Clear all", "Padam semua")) }

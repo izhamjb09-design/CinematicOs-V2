@@ -102,34 +102,3 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
         Image(icon, label, Modifier.size(size - inset * 2).clip(if (fill != null) RoundedCornerShape(size / 5) else shape), colorFilter = filter)
     }
 }
-
-/** Style, shape and size of every app icon, with a live sample made from the person's own apps. */
-@Composable
-fun IconSettings(samples: List<App>, pack: Int, look: IconLook, setPack: (Int) -> Unit, setShape: (Int) -> Unit, setSize: (Int) -> Unit, close: () -> Unit) {
-    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        KeepFullScreen()
-        Surface(Modifier.padding(24.dp).widthIn(max = 720.dp).fillMaxWidth(), shape = RoundedCornerShape(Radius.large),
-            color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    Text(tr("Icons"), style = MaterialTheme.typography.titleLarge)
-                    TextButton(close) { Text(tr("Close")) }
-                }
-                Row(Modifier.fillMaxWidth().height(112.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    samples.take(3).forEach { AppIcon(it, it.name, 72.dp * look.scale) }
-                }
-                @Composable fun choice(title: String, names: List<String>, chosen: Int, pick: (Int) -> Unit) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                        names.forEachIndexed { i, name -> FilterChip(i == chosen, { pick(i) }, { Text(name) }) }
-                    }
-                }
-                choice(say("Shape", "Bentuk"), listOf(say("Square", "Petak"), say("Rounded", "Bulat sikit"), say("Round", "Bulat")), look.shape, setShape)
-                choice(say("Size", "Saiz"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), look.size, setSize)
-                val order = (8..11) + (0..7)
-                choice(say("Icon pack", "Pek ikon"), order.map { iconPacks[it] }, order.indexOf(pack)) { setPack(order[it]) }
-            }
-        }
-    }
-}

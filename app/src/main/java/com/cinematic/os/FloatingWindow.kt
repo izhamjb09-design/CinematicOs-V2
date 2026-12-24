@@ -23,7 +23,7 @@ fun FloatingWindow(title: String, start: Int, close: () -> Unit, content: @Compo
     var minimised by rememberSaveable { mutableStateOf(false) }
     var maximised by rememberSaveable { mutableStateOf(false) }
     val density = LocalDensity.current.density
-    BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).imePadding()) {
         val maxW = maxWidth.value
         val maxH = maxHeight.value
         val w = if (maximised) maxW - 16 else width.coerceAtMost(maxW)

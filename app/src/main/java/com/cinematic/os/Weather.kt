@@ -59,36 +59,6 @@ fun loadWeather(city: String, api: String = DEFAULT_WEATHER_API): Weather {
 }
 
 @Composable
-fun WeatherCard(city: String, save: (String) -> Unit) {
-    var typed by remember(city) { mutableStateOf(city) }
-    var failed by remember { mutableStateOf(false) }
-    val factor = LocalPerf.current.updateFactor
-    WhileVisible(city to factor) {
-        if (city.isBlank()) { currentWeather = null; return@WhileVisible }
-        while (true) {
-            val result = withContext(Dispatchers.IO) { runCatching { loadWeather(city) } }
-            failed = result.isFailure
-            result.onSuccess { currentWeather = it }
-            delay(30 * 60_000L * factor)
-        }
-    }
-    var editing by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(tr("Weather"), style = MaterialTheme.typography.labelMedium)
-        currentWeather?.let {
-            Text("${it.temperature}°C", style = MaterialTheme.typography.displaySmall)
-            Text("${it.place} · ${tr(it.label)}")
-        }
-        if (failed) Text(if (malay) "Cuaca tidak dapat dimuatkan. Semak nama bandar dan internet." else "Weather could not load. Check the city name and your connection.")
-        if (editing || city.isBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(typed, { typed = it }, Modifier.weight(1f), label = { Text(tr("Your city")) }, singleLine = true)
-            Button({ save(typed.trim()); editing = false }) { Text("OK") }
-        } else TextButton({ editing = true }, contentPadding = PaddingValues(0.dp)) { Text(say("Change city", "Tukar bandar")) }
-        Text("Open-Meteo.com", style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-@Composable
 fun WeatherSky() {
     val weather = currentWeather ?: return
     val shade = when (weather.label) {

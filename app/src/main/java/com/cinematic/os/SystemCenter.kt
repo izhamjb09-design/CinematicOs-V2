@@ -44,7 +44,7 @@ fun SystemCenter(apps: List<App>, close: () -> Unit) {
         say("Storage", "Storan"), say("Network", "Rangkaian"), say("Device", "Peranti"))
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = .76f),
         contentColor = MaterialTheme.colorScheme.onBackground) {
-        Column(Modifier.systemBarsPadding().padding(horizontal = 24.dp)) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(say("System Center", "Pusat Sistem"), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
                 TextButton({ refresh++ }) { Text(say("Refresh all", "Muat semula")) }

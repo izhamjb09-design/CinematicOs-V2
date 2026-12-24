@@ -46,7 +46,7 @@ fun ConnectivityHub(start: String? = null, close: () -> Unit) {
     val leave = { Hub.stop(); close() }
     BackHandler { if (page != null) page = null else leave() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = .96f)) {
-        Column(Modifier.systemBarsPadding().padding(20.dp)) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(20.dp)) {
             val module = Module.entries.find { it.name == page }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Text(module?.let { say(it.en, it.ms) } ?: say("Connectivity Hub", "Hab Sambungan"), style = MaterialTheme.typography.headlineSmall)

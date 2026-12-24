@@ -6,14 +6,12 @@ import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.media.MediaMetadata
-import android.media.audiofx.AudioEffect
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.ConnectivityManager
@@ -56,7 +54,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -96,13 +93,12 @@ private fun GlassTile(symbol: String, name: String, state: String, on: Boolean, 
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed && g.quality != GlassQuality.LITE) .97f else 1f,
         spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium), label = "press")
-    Column(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.glass(g, 18, on)
-        .clickable(source, androidx.compose.material3.ripple(), onClick = click).padding(14.dp).heightIn(min = 68.dp)) {
-        val ink = if (on) Color(0xFF0C111D) else Color.White
-        LineIcon(symbol, ink)
-        Spacer(Modifier.height(8.dp))
-        Text(name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-        Text(state, color = ink.copy(alpha = .7f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+    Column(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(18.dp))
+        .clickable(source, null, onClick = click).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(60.dp).glass(g, 30, on), Alignment.Center) { LineIcon(symbol, if (on) Color(0xFF0C111D) else Color.White, 24.dp) }
+        Spacer(Modifier.height(6.dp))
+        Text(name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+        Text(state, color = Color.White.copy(alpha = .65f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -115,7 +111,7 @@ private fun Pane(title: String, key: String, expanded: String, expand: (String) 
     Column(modifier.fillMaxWidth().glass(g).then(animate).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().clickable { expand(key) }, Arrangement.SpaceBetween) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(if (open) "▴" else "▾")
+            LineIcon(if (open) "show" else "hide", Color.White.copy(alpha = .7f), 18.dp)
         }
         content(open)
     }
@@ -162,6 +158,7 @@ private fun captureLauncher(activity: ComponentActivity) {
 @Composable
 fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, openTheater: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
+    val openPanel = LocalOpenPanel.current
     val activity = context as ComponentActivity
     val audio = remember { context.getSystemService(AudioManager::class.java) }
     val notifications = remember { context.getSystemService(NotificationManager::class.java) }
@@ -207,7 +204,6 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
             if (net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) say(" · internet available", " · internet tersedia") else say(" · no internet confirmed", " · internet tidak disahkan")
     }
     val autoLight = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-    val dark = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val rotate = Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
     val dnd = notifications.currentInterruptionFilter.let { it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
     val saverOn = context.getSystemService(PowerManager::class.java).isPowerSaveMode
@@ -256,12 +252,12 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
         Pane(say("Connectivity", "Sambungan"), "net", expanded, ::expand) { open ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassTile("wifi", "Wi-Fi", onOff(wifi), wifi == true, Modifier.weight(1f)) { go(Settings.Panel.ACTION_WIFI) }
-                GlassTile("bluetooth", "Bluetooth", onOff(bluetooth), bluetooth == true, Modifier.weight(1f)) { go(Settings.ACTION_BLUETOOTH_SETTINGS) }
+                GlassTile("bluetooth", "Bluetooth", onOff(bluetooth), bluetooth == true, Modifier.weight(1f)) { toggleBluetooth(context, openPanel); tick++ }
                 GlassTile("plane", say("Airplane", "Pesawat"), onOff(airplane), airplane, Modifier.weight(1f)) { go(Settings.ACTION_AIRPLANE_MODE_SETTINGS) }
             }
             Text(network)
             if (open) {
-                Text(say("Android only lets you switch these in its own settings.", "Android hanya membenarkan suis ini diubah dalam tetapannya."), style = MaterialTheme.typography.bodySmall)
+                Text(say("Android keeps Wi-Fi and airplane mode switches to itself, so those two open a system panel.", "Android menyimpan suis Wi-Fi dan mod pesawat untuk sistem, jadi dua itu membuka panel sistem."), style = MaterialTheme.typography.bodySmall)
                 TextButton({ go(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }) { Text(say("Internet panel", "Panel internet")) }
             }
         }
@@ -297,22 +293,21 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
     }
     val display: @Composable () -> Unit = {
         Pane(say("Display", "Paparan"), "display", expanded, ::expand) { open ->
-            Text(say("Brightness", "Kecerahan"))
-            Slider(brightness, {
-                brightness = it
+            FatSlider("settings", say("Brightness", "Kecerahan"), brightness) {
+                brightness = it.coerceAtLeast(.04f)
                 if (canWrite) {
                     Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, (it * 255).toInt())
-                } else activity.window.attributes = activity.window.attributes.apply { screenBrightness = it }
-            }, valueRange = 0.05f..1f)
+                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, (brightness * 255).toInt())
+                } else activity.window.attributes = activity.window.attributes.apply { screenBrightness = brightness }
+            }
             if (!canWrite) TextButton({ go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }) { Text(say("Allow system brightness and rotation", "Benarkan kecerahan dan pusingan sistem")) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 fun write(key: String, value: Int) { if (canWrite) { Settings.System.putInt(resolver, key, value); tick++ } else go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }
                 GlassTile("auto", say("Auto light", "Auto cerah"), onOff(autoLight), autoLight, Modifier.weight(1f)) { write(Settings.System.SCREEN_BRIGHTNESS_MODE, if (autoLight) 0 else 1) }
-                GlassTile("dark", say("Dark mode", "Mod gelap"), onOff(dark), dark, Modifier.weight(1f)) { go(Settings.ACTION_DISPLAY_SETTINGS) }
+                GlassTile("focus", say("Sleep", "Skrin tidur"), say("Choose", "Pilih"), false, Modifier.weight(1f)) { openPanel("display") }
                 GlassTile("rotate", say("Rotation", "Pusingan"), onOff(rotate), rotate, Modifier.weight(1f)) { write(Settings.System.ACCELEROMETER_ROTATION, if (rotate) 0 else 1) }
             }
-            if (open) TextButton({ go(Settings.ACTION_DISPLAY_SETTINGS) }) { Text(say("Display settings", "Tetapan paparan")) }
+            if (open) TextButton({ openPanel("display") }) { Text(say("More display options", "Lagi pilihan paparan")) }
         }
     }
     val sound: @Composable () -> Unit = {
@@ -323,11 +318,11 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
                     Text(if (muted) say("Unmute", "Bunyikan") else say("Mute", "Senyap"))
                 }
             }
-            Slider(volume, { volume = it; runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.roundToInt(), 0) } }, valueRange = 0f..max, enabled = !audio.isVolumeFixed)
+            FatSlider("volume", say("Media", "Media"), volume / max, !audio.isVolumeFixed) { volume = it * max; runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume.roundToInt(), 0) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassTile("out", say("Output", "Output"), say("Choose", "Pilih"), false, Modifier.weight(1f)) { go("android.settings.panel.action.VOLUME") }
-                GlassTile("eq", "Equalizer", say("System", "Sistem"), false, Modifier.weight(1f)) {
-                    go(Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName).putExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0))
+                GlassTile("out", say("Output", "Output"), say("Choose", "Pilih"), false, Modifier.weight(1f)) { openPanel("sound") }
+                GlassTile("eq", "Equalizer", say("Launcher", "Launcher"), false, Modifier.weight(1f)) {
+                    openPanel("eq")
                 }
                 GlassTile("music", "Home Theater", say("Audio center", "Pusat audio"), false, Modifier.weight(1f)) { close(); openTheater() }
             }
@@ -335,7 +330,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
         }
     }
     val quick: @Composable () -> Unit = {
-        val columns = 3
+        val columns = 4
         var cellW by remember { mutableIntStateOf(0) }
         var cellH by remember { mutableIntStateOf(0) }
         var dragId by remember { mutableStateOf<String?>(null) }
@@ -392,21 +387,20 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
                 listOf("Default launcher" to Settings.ACTION_HOME_SETTINGS, "Wi-Fi" to Settings.ACTION_WIFI_SETTINGS, "Bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
                     "Display" to Settings.ACTION_DISPLAY_SETTINGS, "Sound" to Settings.ACTION_SOUND_SETTINGS, "Battery saver" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
                     "Apps" to Settings.ACTION_APPLICATION_SETTINGS, "Storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
-                    "Date and time" to Settings.ACTION_DATE_SETTINGS, "All settings" to Settings.ACTION_SETTINGS).forEach { (label, action) -> link(label, action) }
+                    "Date and time" to Settings.ACTION_DATE_SETTINGS, "All settings" to Settings.ACTION_SETTINGS).forEach { (label, action) -> link(tr(label), action) }
                 link("Cinematic OS app details", Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own = true)
             }
         }
     }
 
     CompositionLocalProvider(LocalGlass provides glass, LocalContentColor provides Color.White) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(lerp(tint, Color.Black, .35f), Color(0xFF05070D))))
-            .clickable(remember { MutableInteractionSource() }, null, onClick = close)) {
-            if (backdrop != null) Image(backdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .75f, filterQuality = FilterQuality.Low)
-            BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)
-                // Taps between panes must not close the panel
+        // Home stays visible on the left; a tap there closes the panel
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .45f)).clickable(remember { MutableInteractionSource() }, null, onClick = close)) {
+            Box(Modifier.align(Alignment.TopEnd).padding(14.dp).widthIn(max = 500.dp).fillMaxWidth().fillMaxHeight().clip(RoundedCornerShape(34.dp))
+                .background(Brush.linearGradient(listOf(lerp(tint, Color.Black, .4f), Color(0xFF0A0C12)))).border(1.dp, Color.White.copy(alpha = .1f), RoundedCornerShape(34.dp))
                 .clickable(remember { MutableInteractionSource() }, null) {}) {
-                val wide = maxWidth > 700.dp
-                Column(Modifier.widthIn(max = 980.dp).align(Alignment.TopCenter).fillMaxSize()) {
+                if (backdrop != null) Image(backdrop, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .45f, filterQuality = FilterQuality.Low)
+                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
                     // Swipe up on the header to close
                     var pulled by remember { mutableFloatStateOf(0f) }
                     Row(Modifier.fillMaxWidth().pointerInput(Unit) {
@@ -415,12 +409,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, wall: String, open
                         Text(say("Control Center", "Pusat Kawalan"), style = MaterialTheme.typography.headlineSmall)
                         TextButton(close) { Text(tr("Close"), color = Color.White) }
                     }
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-                        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp)) { connectivity(); display(); quick() }
-                            Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp)) { media(); sound(); more() }
-                        } else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { connectivity(); media(); display(); sound(); quick(); more() }
-                    }
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) { connectivity(); media(); display(); sound(); quick(); more() }
                 }
             }
         }

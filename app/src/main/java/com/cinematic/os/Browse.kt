@@ -1,17 +1,14 @@
 package com.cinematic.os
 
-import android.app.SearchManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.media.session.MediaSessionManager
-import android.media.session.PlaybackState
 import android.net.Uri
-import android.os.Bundle
-import android.provider.MediaStore
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -39,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -143,7 +141,7 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
     }
     Box(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(Radius.large))
         .background(Brush.linearGradient(listOf(Color(0xFF14202E), Color(0xFF0A0E15))))) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = { slides.getOrNull(it)?.key ?: "empty$it" }) { index -> SlideView(slides.getOrNull(index), tools, empty) }
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { slides.getOrNull(it)?.key ?: "empty$it" }) { index -> SlideView(slides.getOrNull(index), tools, empty, index == page) }
         if (count > 1) CompositionLocalProvider(LocalContentColor provides Color.White) {
             Row(Modifier.align(Alignment.TopEnd).padding(14.dp), Arrangement.spacedBy(8.dp)) {
                 @Composable fun round(icon: String, label: String, click: () -> Unit) = Surface(click, Modifier.size(42.dp).semantics { contentDescription = label },
@@ -160,10 +158,13 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
 }
 
 @Composable
-private fun SlideView(slide: Slide?, tools: List<Pair<String, () -> Unit>>, empty: String) {
+private fun SlideView(slide: Slide?, tools: List<Pair<String, () -> Unit>>, empty: String, current: Boolean) {
     Box(Modifier.fillMaxSize()) {
         if (slide?.image != null) {
-            AsyncImage(slide.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (slide.poster) .35f else 1f)
+            val zoom = remember { Animatable(1f) }
+            val cinematic = LocalHomeAnim.current == 2
+            LaunchedEffect(current, cinematic) { if (current && cinematic) { zoom.snapTo(1f); zoom.animateTo(1.1f, tween(9000, easing = LinearEasing)) } }
+            AsyncImage(slide.image, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }, contentScale = ContentScale.Crop, alpha = if (slide.poster) .35f else 1f)
             if (slide.poster) AsyncImage(slide.image, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp, top = 24.dp, bottom = 24.dp)
                 .fillMaxHeight().clip(RoundedCornerShape(Radius.medium)), contentScale = ContentScale.Fit)
         } else if (slide?.icon != null) Image(slide.icon, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp).size(170.dp)
@@ -271,29 +272,6 @@ fun ShowBrowser(watch: Set<String>, toggle: (String) -> Unit) {
 
 // ---- Music ----
 
-/** Asks the chosen music app to play a search. Falls back to YouTube Music on the web. */
-fun playSong(context: Context, app: String, title: String, artist: String) {
-    val query = "$title $artist"
-    val sessions = runCatching {
-        context.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(context, MediaListener::class.java))
-    }.getOrNull().orEmpty()
-    val live = sessions.firstOrNull {
-        (app.isEmpty() || it.packageName == app) && ((it.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH) != 0L
-    }
-    if (live != null) {
-        live.transportControls.playFromSearch(query, Bundle())
-        return toast(context, say("Sent to your music app", "Dihantar ke aplikasi muzik"))
-    }
-    val play = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
-        .putExtra(MediaStore.EXTRA_MEDIA_TITLE, title).putExtra(MediaStore.EXTRA_MEDIA_ARTIST, artist).putExtra(SearchManager.QUERY, query)
-    val search = Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, query)
-    if (app.isNotEmpty()) { play.setPackage(app); search.setPackage(app) }
-    val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(query)))
-    val tries = if (app.isNotEmpty()) listOf(play, search, web) else listOf(play, web)
-    if (tries.none { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess })
-        toast(context, say("No app can play this", "Tiada aplikasi boleh mainkan lagu ini"))
-}
-
 private class Sampler {
     var playing by mutableStateOf("")
     private var player: MediaPlayer? = null
@@ -324,7 +302,9 @@ fun MusicBrowser(selected: String, apps: List<App>) {
     val wait = if (query.isBlank()) 0L else 500L
     val now = rememberNowPlaying(selected)
     // Songs picked here go to the app that is playing, unless another one was chosen
-    val app = selected.ifEmpty { now?.pkg.orEmpty() }
+    val app = selected.ifEmpty { now?.pkg ?: remember(apps) { musicApps(context, apps) }.firstOrNull()?.pkg.orEmpty() }
+    val scope = rememberCoroutineScope()
+    var sending by remember { mutableStateOf("") }
     // Without a search, the lists follow the artist that is playing
     val artist = now?.artist.orEmpty().trim()
     val term = query.trim().ifEmpty { artist }
@@ -361,13 +341,13 @@ fun MusicBrowser(selected: String, apps: List<App>) {
                 songs.data.orEmpty().chunked(columns).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { song ->
-                            Surface({ sampler.stop(); playSong(context, app, song.title, song.artist) }, Modifier.weight(1f), shape = RoundedCornerShape(Radius.small),
+                            Surface({ sampler.stop(); if (sending.isEmpty()) scope.launch { sending = song.id; try { sendSong(context, app, song.title, song.artist) } finally { sending = "" } } }, Modifier.weight(1f), shape = RoundedCornerShape(Radius.small),
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = .6f), contentColor = MaterialTheme.colorScheme.onBackground) {
                                 Row(Modifier.padding(8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                                     AsyncImage(song.art, null, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
                                     Column(Modifier.weight(1f)) {
                                         Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                                        Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                        Text(if (sending == song.id) say("Starting…", "Memulakan…") else song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                                     }
                                     val on = sampler.playing == song.id
                                     if (song.preview.startsWith("https://")) TextButton({
