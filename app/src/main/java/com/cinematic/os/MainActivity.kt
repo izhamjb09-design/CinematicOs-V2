@@ -88,28 +88,39 @@ class MainActivity : ComponentActivity() {
         hide(WindowInsetsCompat.Type.systemBars())
     }
     /**
-     * Android always lets a swipe from the top edge reveal its bar. Asking for the bar and hiding it again right
-     * after such a swipe ends that reveal at once instead of after several seconds.
+     * Android always lets a swipe from the top edge reveal its bar, and no ordinary app may forbid it. Asking for
+     * the bar and hiding it again ends that reveal at once, so this runs while the finger is still moving and once more after it.
      */
     private var edgeTouch = false
+    private var edgeStart = 0f
+    private var edgeAt = 0L
+    private val hideAgain = Runnable { hideBars() }
     private val endReveal = Runnable {
-        val bars = WindowInsetsCompat.Type.systemBars()
-        val control = WindowCompat.getInsetsController(window, window.decorView)
-        control.show(bars)
-        window.decorView.postDelayed({ control.hide(bars) }, 40)
+        WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        window.decorView.postDelayed(hideAgain, 32)
     }
+    private fun endRevealIn(ms: Long) { window.decorView.postDelayed(endReveal, ms) }
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         when (event.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> edgeTouch = event.rawY < 32 * resources.displayMetrics.density
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> if (edgeTouch) {
+            android.view.MotionEvent.ACTION_DOWN -> { edgeTouch = event.rawY < 40 * resources.displayMetrics.density; edgeStart = event.rawY }
+            android.view.MotionEvent.ACTION_MOVE -> if (edgeTouch && event.rawY - edgeStart > 16 * resources.displayMetrics.density) {
                 edgeTouch = false
-                window.decorView.removeCallbacks(endReveal)
-                window.decorView.postDelayed(endReveal, 60)
+                edgeAt = android.os.SystemClock.uptimeMillis()
+                listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn)
             }
         }
         return super.dispatchTouchEvent(event)
     }
-    override fun onWindowFocusChanged(focused: Boolean) { super.onWindowFocusChanged(focused); if (focused) hideBars() }
+    /** Closes the tablet's own notification panel if it opened from the launcher's top edge. Android 12 and later refuse this. */
+    @Suppress("DEPRECATION")
+    private fun closeSystemPanel() {
+        if (android.os.Build.VERSION.SDK_INT <= 30) runCatching { sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)) }
+    }
+    override fun onWindowFocusChanged(focused: Boolean) {
+        super.onWindowFocusChanged(focused)
+        if (focused) hideBars()
+        else if (android.os.SystemClock.uptimeMillis() - edgeAt < 2500) closeSystemPanel()
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
