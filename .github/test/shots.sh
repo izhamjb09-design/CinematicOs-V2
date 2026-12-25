@@ -1,7 +1,7 @@
 #!/bin/bash
 # Opens the main screens on an emulator with test data and prints small screenshots into the log.
 P=com.cinematic.os
-shot(){ sleep "${2:-3}"; adb shell input keyevent 59; adb exec-out screencap -p > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_$1 $(base64 -w0 /tmp/s.jpg)"; }
+shot(){ sleep "${2:-3}"; adb shell input keyevent 59; [ -n "$FOCUS" ] && echo "WAKE $1 $(adb shell dumpsys power | grep -m1 mWakefulness=)"; adb exec-out screencap -p > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_$1 $(base64 -w0 /tmp/s.jpg)"; }
 tap(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml > /tmp/u.xml
   xy=$(python3 - "$1" "${2:-0}" <<'PY'
 import re,sys
@@ -18,7 +18,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell svc wifi disable; adb shell svc data disable
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed
-adb shell settings put global hide_error_dialogs 1
+adb shell settings put global hide_error_dialogs 1; adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000
 adb logcat -c
 adb shell cmd notification allow_listener $P/$P.MediaListener
 adb shell "cmd notification post -S bigtext -t 'Mesej ujian' t1 'Ini notifikasi ujian'"
@@ -51,7 +51,7 @@ if [ "$FOCUS" = tube ]; then
 try Filem; sleep 8; try "Tonton sekarang"; shot t_pick 3; try TubeUji; sleep 4; echo "TUBE1 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try YouTube 1; shot t_yt 10; try "Tonton sekarang"; sleep 4; echo "TUBE2 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try "Trailer seterusnya"; shot t_next 5; try "Trailer sebelumnya"; shot t_prev 5; try "Tetapan preview"; shot t_set 2; adb shell input keyevent BACK; sleep 1; try "Butiran lanjut"; shot t_info 3; try Tutup; sleep 1
-adb shell input swipe 1200 1500 1200 700 900; shot t_low1 8; try "Drama Korea"; shot t_kor 8; adb shell settings put system user_rotation 1; shot t_port 8; adb logcat -d | grep -E "START u0.*(youtube|tube)" | cut -c1-260 | sed 's/^/TUBE /'
+adb shell input swipe 1200 1500 1200 700 900; shot t_low1 8; try "Drama Korea"; shot t_kor 25; adb shell settings put system user_rotation 1; shot t_port 8; adb logcat -d | grep -E "START u0.*(youtube|tube)" | cut -c1-260 | sed 's/^/TUBE /'
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = lyrics ]; then
 try Muzik; shot l_in1 7; shot l_in2 4; try Lirik; shot l_full1 3; shot l_full2 4; try Awalkan; shot l_shift 1; adb shell settings put system user_rotation 1; shot l_port 6; adb shell settings put system user_rotation 0; sleep 4

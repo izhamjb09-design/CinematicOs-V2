@@ -229,7 +229,7 @@ val categories get() = listOf(say("Trending movies", "Filem sohor kini"), say("P
 
 /** One category, read only when it is opened. Movies: iTunes charts. Shows: this week's TVmaze schedule. */
 suspend fun loadCategory(c: Context, index: Int, watch: Set<String>): List<Content> {
-    val trailers = sources.flatMap { s -> try { loadTrailers(c, s).map { s to it } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() } }
+    val trailers = coroutineScope { sources.map { s -> async { try { loadTrailers(c, s).map { s to it } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() } } }.awaitAll().flatten() }
     if (index == 8) return trailers.filter { it.second.trailer }.sortedByDescending { it.second.time }.take(24).map { (s, t) -> t.content(s.name) }
     val only = trailers.map { it.second }
     suspend fun movies(genre: Int?) = Feeds.movies(c, genre).map { it.content(only) }

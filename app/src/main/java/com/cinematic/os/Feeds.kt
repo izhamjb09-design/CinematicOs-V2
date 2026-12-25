@@ -9,6 +9,9 @@ import java.net.URL
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -138,11 +141,14 @@ object Feeds {
     suspend fun today(c: Context) = parseSchedule(fetch(c, "tv-today", "https://api.tvmaze.com/schedule/web?date=${LocalDate.now()}", 6 * HOUR))
 
     /** Today and the six days before it. A missing older day is skipped. */
-    suspend fun week(c: Context): List<Show> = (today(c) + (1L..6L).flatMap { back ->
-        val day = LocalDate.now().minusDays(back)
-        try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", 72 * HOUR)) }
-        catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
-    }).distinctBy { it.id }.sortedByDescending { it.weight }
+    suspend fun week(c: Context): List<Show> = coroutineScope {
+        val older = (1L..6L).map { back -> async(Dispatchers.Default) {
+            val day = LocalDate.now().minusDays(back)
+            try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", 72 * HOUR)) }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        } }
+        (today(c) + older.awaitAll().flatten()).distinctBy { it.id }.sortedByDescending { it.weight }
+    }
     /** Public feed of a YouTube channel. [long] reads the list of its ordinary videos, so short upright clips do not push the trailers out. A busy server gets one second try. */
     suspend fun channel(c: Context, id: String, long: Boolean): String {
         suspend fun read() = if (long) fetch(c, "yt-long-$id", "https://www.youtube.com/feeds/videos.xml?playlist_id=UULF${id.drop(2)}", 3 * HOUR, false)

@@ -135,12 +135,16 @@ class MainActivity : ComponentActivity() {
         else if (android.os.SystemClock.uptimeMillis() - edgeAt < 2500) closeSystemPanel()
     }
 
+    /** The screen turns without being built again, so videos, lyrics and open pages go on. */
+    override fun onConfigurationChanged(config: android.content.res.Configuration) {
+        super.onConfigurationChanged(config)
+        hideBars(); listOf(300L, 1000L).forEach(::endRevealIn)
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
-        // After a turn of the tablet the new window can miss the first request, so it is asked again once it is drawn
-        if (state != null) listOf(350L, 1200L).forEach(::endRevealIn)
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
