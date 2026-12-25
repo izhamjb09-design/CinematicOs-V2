@@ -1,7 +1,7 @@
 #!/bin/bash
 # Opens the main screens on an emulator with test data and prints small screenshots into the log.
 P=com.cinematic.os
-shot(){ sleep "${2:-3}"; adb exec-out screencap -p > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_$1 $(base64 -w0 /tmp/s.jpg)"; }
+shot(){ sleep "${2:-3}"; adb shell input keyevent 59; adb exec-out screencap -p > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_$1 $(base64 -w0 /tmp/s.jpg)"; }
 tap(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml > /tmp/u.xml
   xy=$(python3 - "$1" "${2:-0}" <<'PY'
 import re,sys
@@ -34,7 +34,8 @@ adb shell am force-stop $P; adb shell run-as $P rm -rf cache/feeds; adb shell am
 if [ "$FOCUS" = sites ]; then
 tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 6; adb shell input tap 1500 700; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 -iE 'ResumedActivity')"; adb logcat -d | grep -E "START u0" | tail -4 | cut -c1-260
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
-try(){ for t in 1 2 3 4 5; do r=$(tap "$1" "${2:-0}"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
+# A silent key press counts as a touch, so the screensaver stays away
+try(){ for t in 1 2 3 4 5; do adb shell input keyevent 59; r=$(tap "$1" "${2:-0}"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
 if [ "$FOCUS" = stream ]; then
 shot s_home 3; try Filem; shot s_viu 16; shot s_viu2 14; try iQIYI 1; shot s_iq 14; try "Buka iQIYI"; sleep 3; echo "TUBE0 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try YouTube 1; shot s_yt 16; try "Buka suara"; shot s_sound 3; try "Trailer seterusnya"; shot s_next 14; try "Trailer sebelumnya"; shot s_prev 6
 try "Butiran lanjut"; shot s_info 3; adb shell input keyevent BACK; sleep 1; try "Tonton sekarang"; shot s_pick 3; try TubeUji; sleep 4
@@ -45,6 +46,12 @@ adb shell cmd uimode night yes >/dev/null; try Tetapan; sleep 2; try "Trailer fi
 adb shell settings put system user_rotation 1; shot s_port 10; adb shell settings put system user_rotation 0; sleep 4
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+if [ "$FOCUS" = tube ]; then
+try Filem; sleep 8; try "Tonton sekarang"; shot t_pick 3; try TubeUji; sleep 4; echo "TUBE1 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try YouTube 1; shot t_yt 10; try "Tonton sekarang"; sleep 4; echo "TUBE2 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try "Trailer seterusnya"; shot t_next 5; try "Trailer sebelumnya"; shot t_prev 5; try "Tetapan preview"; shot t_set 2; adb shell input keyevent BACK; sleep 1; try "Butiran lanjut"; shot t_info 3; try Tutup; sleep 1
+adb shell input swipe 1200 1500 1200 700 900; shot t_low1 8; try "Drama Korea"; shot t_kor 8; adb shell settings put system user_rotation 1; shot t_port 8; adb logcat -d | grep -E "START u0.*(youtube|tube)" | cut -c1-260 | sed 's/^/TUBE /'
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = lyrics ]; then
 try Muzik; shot l_in1 7; shot l_in2 4; try Lirik; shot l_full1 3; shot l_full2 4; try Awalkan; shot l_shift 1; adb shell settings put system user_rotation 1; shot l_port 6; adb shell settings put system user_rotation 0; sleep 4
