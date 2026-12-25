@@ -84,13 +84,12 @@ private fun KidsWeb(id: String, remote: Remote, clear: Boolean, modifier: Modifi
     val open by rememberUpdatedState(clear)
     LaunchedEffect(clear) { if (!clear) remote.run("pause") }
     LaunchedEffect(Unit) { delay(25_000); if (!ready) send("error", -2) }
-    // Shown at once, without a fade: older web engines paint the rest of the screen black while they are see-through
-    AndroidView(modifier = modifier, update = { it.visibility = if (ready) android.view.View.VISIBLE else android.view.View.INVISIBLE }, factory = { c ->
+    // Never faded or hidden: older web engines paint the screen black while see-through, and a hidden page may not start
+    AndroidView(modifier = modifier, factory = { c ->
         PlayerGuard.begin(c)
         WebView(c).apply {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(android.graphics.Color.BLACK)
-            visibility = android.view.View.INVISIBLE
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -156,6 +155,7 @@ private fun Watch(s: KidsState, clip: KidClip, quality: Int, clear: Boolean, wid
     val stop = remember(clip.id, attempt) { val safe = PlayerGuard.safe(context); if (WebView.getCurrentWebViewPackage() == null) -5 else if (!safe) -3 else 0 }
     var phase by remember(clip.id, attempt) { mutableIntStateOf(if (stop == 0) LOADING else FAILED) }
     var code by remember(clip.id, attempt) { mutableIntStateOf(stop) }
+    var up by remember(clip.id, attempt) { mutableStateOf(false) }
     val remote = remember { Remote() }
     BackHandler { if (KidsNow.full) KidsNow.full = false else s.watching = null }
     LaunchedEffect(phase) { KidsNow.playing = phase == PLAYING }
@@ -174,18 +174,19 @@ private fun Watch(s: KidsState, clip: KidClip, quality: Int, clear: Boolean, wid
     Box(Modifier.fillMaxSize().background(if (full) Color.Black else Color.Transparent)) {
         // One place for the player in every layout, so a change of size never starts the video again
         Box(Modifier.offset(px, py).size(pw, ph).clipToBounds().background(Color.Black)) {
-            if (phase != PLAYING && phase != PAUSED) ContentPicture(remember(clip.id) { clip.content() }, if (quality == 1) 0 else quality, Modifier.fillMaxSize())
-            if (phase == LOADING) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = KIDS_SUN) }
             if (phase != ENDED && phase != FAILED) key(clip.id, attempt) {
                 KidsWeb(clip.id, remote, clear && s.leave == null && s.hide == null, Modifier.fillMaxSize(), { s.leave = it }) { kind, value ->
                     when (kind) {
+                        "ready" -> up = true
                         "state" -> when (value) { 1 -> phase = PLAYING; 2 -> phase = PAUSED; 0 -> phase = ENDED }
                         "blocked" -> phase = PAUSED
                         "error" -> { code = value; phase = FAILED }
                     }
                 }
             }
-            // The player is gone by now, so this covers only the picture
+            // Until the player reports that it is there, and after it is gone, the video's own picture takes its place
+            if (!up || phase == ENDED || phase == FAILED) ContentPicture(remember(clip.id) { clip.content() }, if (quality == 1) 0 else quality, Modifier.fillMaxSize())
+            if (!up && phase == LOADING) LinearProgressIndicator(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), color = KIDS_SUN)
             if (phase == ENDED || phase == FAILED) Column(Modifier.fillMaxSize().background(Color(0xCC0C1236)).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Text(if (phase == ENDED) say("The end!", "Tamat!") else trouble(code), color = Color.White, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
