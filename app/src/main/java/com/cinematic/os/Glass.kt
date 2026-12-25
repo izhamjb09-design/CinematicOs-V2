@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.concurrent.thread
 
 /** One pass of a box blur along rows; the result is turned on its side, so two passes blur both ways. */
-private fun blurPass(src: IntArray, out: IntArray, w: Int, h: Int, r: Int) {
+internal fun blurPass(src: IntArray, out: IntArray, w: Int, h: Int, r: Int) {
     val n = r * 2 + 1
     for (y in 0 until h) {
         val row = y * w

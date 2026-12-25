@@ -8,7 +8,7 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "com.cinematic.os"
-        minSdk = 29; targetSdk = 34; versionCode = 40; versionName = "6.0-v40"
+        minSdk = 29; targetSdk = 34; versionCode = 41; versionName = "6.0-v41"
     }
     // One fixed test key, so a new build installs over the old one
     signingConfigs.getByName("debug") {

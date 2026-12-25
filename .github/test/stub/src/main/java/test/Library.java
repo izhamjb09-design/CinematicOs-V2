@@ -11,9 +11,20 @@ public class Library extends MediaBrowserService {
         List<MediaSession.QueueItem> q = new ArrayList<>();
         for (int i = 1; i < 30; i++) q.add(new MediaSession.QueueItem(new MediaDescription.Builder().setTitle("Giliran ujian " + i).setSubtitle("Artis " + i).build(), i));
         s.setQueue(q);
-        s.setMetadata(new android.media.MediaMetadata.Builder().putString("android.media.metadata.TITLE", "Giliran ujian 4").putString("android.media.metadata.ARTIST", "Artis 4").putLong("android.media.metadata.DURATION", 200000).build());
+        show(s, 4);
+        s.setCallback(new MediaSession.Callback() { int n = 4; @Override public void onSkipToNext() { show(s, ++n); } });
+        if (false) s.setMetadata(new android.media.MediaMetadata.Builder().putString("android.media.metadata.TITLE", "Giliran ujian 4").putString("android.media.metadata.ARTIST", "Artis 4").putLong("android.media.metadata.DURATION", 200000).build());
         s.setPlaybackState(new android.media.session.PlaybackState.Builder().setState(3, 60000, 1f).setActiveQueueItemId(4).setActions(823).build());
         s.setActive(true); }
+    /** A made-up cover: three coloured fields. */
+    static void show(MediaSession s, int n) {
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b); android.graphics.Paint p = new android.graphics.Paint();
+        c.drawColor(android.graphics.Color.HSVToColor(new float[]{n * 85 % 360, .8f, .85f}));
+        p.setColor(android.graphics.Color.HSVToColor(new float[]{(n * 85 + 60) % 360, .8f, .95f})); c.drawCircle(80, 90, 90, p);
+        p.setColor(android.graphics.Color.HSVToColor(new float[]{(n * 85 + 180) % 360, .7f, .6f})); c.drawRect(170, 150, 300, 300, p);
+        s.setMetadata(new android.media.MediaMetadata.Builder().putString("android.media.metadata.TITLE", "Giliran ujian " + n).putString("android.media.metadata.ARTIST", "Artis " + n).putLong("android.media.metadata.DURATION", 200000).putBitmap("android.media.metadata.ALBUM_ART", b).build());
+    }
     @Override public BrowserRoot onGetRoot(String p, int uid, Bundle hints) { return new BrowserRoot("root", null); }
     private MediaItem item(String id, String t, String s, int flag) { return new MediaItem(new MediaDescription.Builder().setMediaId(id).setTitle(t).setSubtitle(s).build(), flag); }
     @Override public void onLoadChildren(String id, Result<List<MediaItem>> r) {

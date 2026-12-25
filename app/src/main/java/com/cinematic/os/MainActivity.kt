@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { malay = prefs.english == 0 }
             val theme = themes.getOrElse(prefs.theme) { themes[0] }
             MaterialTheme(adapt(theme.scheme().calm(theme.top), Vp(prefs.vp)), AppShapes, AppType) {
-                CompositionLocalProvider(LocalIconPack provides prefs.icons, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
+                CompositionLocalProvider(LocalIconPack provides prefs.icons, LocalSongWall provides prefs.songWall, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
                     LocalThemeTop provides if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.top) {
                 Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { Launcher() }
                 }
@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
         if (prefs.wall.isEmpty()) HomeLights(MaterialTheme.colorScheme.primary)
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
+        AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { MusicTabWallpaper() }
         EdgeGlow()
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
         // Sideways swipes that no row, slider or website has used move to the next tab
@@ -460,6 +461,8 @@ class MainActivity : ComponentActivity() {
                         PanelChoice(say("Icon size", "Saiz ikon"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), prefs.iconSize) { vm.set(ICON_SIZE, it) }
                         PanelRow(tr("Wallpaper"), say("Choose a picture", "Pilih gambar"), "wallpaper", Color(0xFF2F8FD8)) { leave { pickWall.launch(arrayOf("image/*")) } }
                         if (prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", Color(0xFF7A7F8A)) { vm.setWall("") }
+                        PanelChoice(say("Music control background", "Latar kawalan muzik"), listOf(say("Off", "Mati"), say("Flowing colours", "Warna mengalir"), say("Moving cover", "Kulit album bergerak")), prefs.songWall) { vm.set(SONG_WALL, it) }
+                        if (prefs.songWall > 0) PanelSwitch(say("Fill the whole Music tab", "Penuhi seluruh tab Muzik"), say("The song's colours behind the queue and search too", "Warna lagu di belakang giliran dan carian juga"), prefs.songWide == 1) { vm.set(SONG_WIDE, if (it) 1 else 0) }
                         PanelSwitch(say("Show the dock", "Papar dok"), say("App row at the bottom of the screen", "Barisan app di bawah skrin"), prefs.dockOn == 1) { vm.set(DOCK_ON, if (it) 1 else 0) }
                         if (prefs.dockOn == 1) PanelRow(tr("Dock"), "${shown.count { it.pkg in prefs.pinned }.coerceAtMost(DOCK_LIMIT)}/$DOCK_LIMIT app", "show", Color(0xFF1FA39A)) { leave { picker = "dock" } }
                         PanelRow(say("Home banner", "Banner Utama"), say("Apps shown in the banner", "App yang dipaparkan"), "visual", Color(0xFFD8475C)) { leave { picker = "hero" } }

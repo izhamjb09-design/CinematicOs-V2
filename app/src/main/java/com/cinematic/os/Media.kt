@@ -150,6 +150,8 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
     val colours = remember(title, art != null, theme) { coverColours(art) ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)) }
     val one by animateColorAsState2(colours.first)
     val two by animateColorAsState2(colours.second)
+    val songId = remember(title, art) { songKey(title, art) }
+    LaunchedEffect(songId, playing) { SongNow.key = songId; SongNow.art = art; SongNow.playing = playing }
     fun custom(word: String) = state?.customActions?.firstOrNull { it.name.toString().contains(word, true) || it.action.contains(word, true) }
     val position = (if (state == null) 0L else state.position + if (playing) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0L).coerceIn(0L, maxOf(length, 0L))
     var drag by remember { mutableStateOf<Float?>(null) }
@@ -166,7 +168,9 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
             Button({ runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text(tr("Allow access")) }
         }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(one, two))).padding(24.dp)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(one, two)))) {
+            if (LocalSongWall.current > 0) SongWallpaper(songId, art, playing, Modifier.matchParentSize())
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(24.dp)) {
                 val wide = maxWidth > 560.dp
                 val scale by animateFloatAsState(if (playing) 1f else .93f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "cover")
                 val cover: @Composable (Modifier) -> Unit = { m ->
@@ -209,6 +213,7 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
                 }
                 if (wide) Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) { cover(Modifier.weight(.4f).widthIn(max = 290.dp)); body(Modifier.weight(.6f)) }
                 else Column(verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) { cover(Modifier.width(260.dp)); body(Modifier.fillMaxWidth()) }
+            }
             }
         }
     }

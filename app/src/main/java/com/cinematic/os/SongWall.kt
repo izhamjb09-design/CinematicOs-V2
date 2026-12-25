@@ -1,0 +1,143 @@
+package com.cinematic.os
+
+import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.core.graphics.ColorUtils
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** 0 off, 1 flowing colours, 2 the moving album cover. */
+val LocalSongWall = compositionLocalOf { 2 }
+
+/** The song the player shows now, for the wallpaper behind the whole Music tab. */
+object SongNow {
+    var key by mutableStateOf("")
+    var art by mutableStateOf<Bitmap?>(null)
+    var playing by mutableStateOf(false)
+}
+
+/** Every reading of the player gives a new copy of the picture, so a few points tell whether it is really another one. */
+fun songKey(title: String?, art: Bitmap?): String = if (title == null) "" else title + "|" + runCatching {
+    var h = art!!.width
+    for (y in 1..4) for (x in 1..4) h = h * 31 + art.getPixel(art.width * x / 5, art.height * y / 5)
+    h
+}.getOrDefault(0)
+
+/** The prepared pictures of one song: a soft cover, the same with a fading edge, and its four main colours. */
+private class SongLook(val key: String, val full: ImageBitmap?, val blob: ImageBitmap?, val colours: List<Color>)
+
+private const val SIDE_PX = 64
+
+/** White spot with a soft edge, coloured while drawing. */
+private val spot: ImageBitmap by lazy {
+    val p = IntArray(SIDE_PX * SIDE_PX) { i -> (fade(i) * 255).toInt() shl 24 or 0xFFFFFF }
+    Bitmap.createBitmap(p, SIDE_PX, SIDE_PX, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+private fun fade(i: Int): Float {
+    val c = (SIDE_PX - 1) / 2f
+    val d = (1f - hypot(i % SIDE_PX - c, i / SIDE_PX - c) / c).coerceIn(0f, 1f)
+    return d * d * (3 - 2 * d)
+}
+
+private fun prepare(key: String, art: Bitmap?, theme: Color): SongLook {
+    val base = FloatArray(3).also { ColorUtils.colorToHSL(theme.toArgb(), it) }
+    fun shade(h: Float, s: Float, l: Float) = Color(ColorUtils.HSLToColor(floatArrayOf((h + 360) % 360, s.coerceIn(0f, .8f), l)))
+    val plain = listOf(shade(base[0], base[1], .34f), shade(base[0] + 35, base[1], .28f), shade(base[0] - 35, base[1], .3f), shade(base[0] + 70, base[1], .24f))
+    if (art == null) return SongLook(key, null, null, plain)
+    return runCatching {
+        val small = Bitmap.createScaledBitmap(art.copy(Bitmap.Config.ARGB_8888, false), SIDE_PX, SIDE_PX, true)
+        val a = IntArray(SIDE_PX * SIDE_PX).also { small.getPixels(it, 0, SIDE_PX, 0, 0, SIDE_PX, SIDE_PX) }
+        val hsl = FloatArray(3)
+        // Main colours: the strongest pixels whose hues lie apart from each other
+        val picked = mutableListOf<FloatArray>()
+        a.filterIndexed { i, _ -> i % 7 == 0 }.map { FloatArray(3).also { h -> ColorUtils.colorToHSL(it, h) } }.sortedByDescending { it[1] * (1 - kotlin.math.abs(it[2] - .5f) * 1.6f) }
+            .forEach { h -> if (picked.size < 4 && picked.none { o -> kotlin.math.abs(o[0] - h[0]).let { minOf(it, 360 - it) } < 28 && kotlin.math.abs(o[2] - h[2]) < .18f }) picked += h }
+        val colours = List(4) { i -> picked[i % picked.size].let { h -> shade(h[0] + (i / picked.size) * 24, h[1], h[2].coerceIn(.2f, .46f)) } }
+        // Richer and never too bright, so white text stays readable on it
+        for (i in a.indices) { ColorUtils.colorToHSL(a[i], hsl); hsl[1] = (hsl[1] * 1.35f).coerceAtMost(.85f); hsl[2] = .1f + hsl[2] * .46f; a[i] = ColorUtils.HSLToColor(hsl) }
+        var b = IntArray(a.size)
+        repeat(3) { blurPass(a, b, SIDE_PX, SIDE_PX, 4); blurPass(b, a, SIDE_PX, SIDE_PX, 4) }
+        b = IntArray(a.size) { (fade(it) * 255).toInt() shl 24 or (a[it] and 0xFFFFFF) }
+        fun picture(p: IntArray) = Bitmap.createBitmap(p, SIDE_PX, SIDE_PX, Bitmap.Config.ARGB_8888).asImageBitmap()
+        SongLook(key, picture(a), picture(b), colours)
+    }.getOrDefault(SongLook(key, null, null, plain))
+}
+
+private fun DrawScope.patch(image: ImageBitmap, x: Float, y: Float, side: Float, angle: Float, alpha: Float, filter: ColorFilter?) = rotate(angle, Offset(x, y)) {
+    drawImage(image, dstOffset = IntOffset((x - side / 2).toInt(), (y - side / 2).toInt()), dstSize = IntSize(side.toInt(), side.toInt()), alpha = alpha, colorFilter = filter, filterQuality = FilterQuality.Low)
+}
+
+/**
+ * A living picture made from the album cover. It drifts while the song plays, rests when the song is paused,
+ * the page scrolls or effects are reduced, and melts into the next cover when the song changes.
+ */
+@Composable
+fun SongWallpaper(key: String, art: Bitmap?, playing: Boolean, modifier: Modifier = Modifier, onTop: Boolean = false) {
+    val style = LocalSongWall.current
+    val perf = LocalPerf.current
+    val theme = MaterialTheme.colorScheme.primary
+    val latestArt by rememberUpdatedState(art)
+    val look by produceState<SongLook?>(null, key, theme) { value = withContext(Dispatchers.Default) { prepare(key, latestArt, theme) } }
+    val time = remember { mutableFloatStateOf(0f) }
+    val alive = playing && perf.level != AnimLevel.LOW && !perf.reducedMotion && (onTop || !perf.covered)
+    if (alive) WhileVisible(perf.frameMillis) { while (true) { delay(perf.frameMillis); if (onTop || !scrolling) time.floatValue += perf.frameMillis / 1000f } }
+    Crossfade(look, modifier, tween(1100), label = "song wallpaper") { l ->
+        if (l == null) Box(Modifier.fillMaxSize())
+        else {
+            val tints = remember(l) { l.colours.map { ColorFilter.tint(it) } }
+            val ground = remember(l) { lerp(l.colours[0], Color.Black, .45f) }
+            Canvas(Modifier.fillMaxSize()) {
+                val t = time.floatValue
+                val w = size.width; val h = size.height
+                val long = maxOf(w, h)
+                // Each patch goes round its own path, so the pattern does not visibly repeat
+                fun x(speed: Float, start: Float, reach: Float) = w * (.5f + reach * sin(t * speed + start))
+                fun y(speed: Float, start: Float, reach: Float) = h * (.5f + reach * cos(t * speed + start))
+                drawRect(ground)
+                clipped {
+                    val full = l.full; val blob = l.blob
+                    if (style == 2 && full != null && blob != null) {
+                        patch(full, w / 2, h / 2, hypot(w, h) * 1.05f, t * 3f, 1f, null)
+                        patch(blob, x(.17f, 0f, .42f), y(.13f, 1f, .4f), long * .95f, -t * 6f, .9f, null)
+                        patch(blob, x(.12f, 2.4f, .46f), y(.19f, 3.6f, .45f), long * .75f, 120 + t * 8f, .85f, null)
+                    } else {
+                        patch(spot, x(.21f, 0f, .42f), y(.16f, .5f, .4f), long * 1.15f, 0f, .95f, tints[0])
+                        patch(spot, x(.15f, 2f, .46f), y(.23f, 2.6f, .45f), long * .95f, 0f, .9f, tints[1])
+                        patch(spot, x(.26f, 4f, .44f), y(.12f, 4.4f, .42f), long * .85f, 0f, .85f, tints[2])
+                        patch(spot, x(.11f, 5.4f, .4f), y(.28f, 1.4f, .4f), long * .7f, 0f, .8f, tints[3])
+                    }
+                }
+                drawRect(Color.Black.copy(alpha = .18f))
+            }
+        }
+    }
+}
+private inline fun DrawScope.clipped(block: DrawScope.() -> Unit) { drawContext.canvas.save(); drawContext.canvas.clipRect(0f, 0f, size.width, size.height); block(); drawContext.canvas.restore() }
+
+/** The same picture, calmer, behind the whole Music tab. */
+@Composable
+fun MusicTabWallpaper() {
+    if (SongNow.key.isEmpty() || LocalSongWall.current == 0) return
+    Box(Modifier.fillMaxSize()) {
+        SongWallpaper(SongNow.key, SongNow.art, SongNow.playing, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = .5f)))
+    }
+}

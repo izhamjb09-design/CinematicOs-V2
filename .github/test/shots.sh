@@ -31,6 +31,11 @@ if [ "$FOCUS" = sites ]; then
 tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 6; adb shell input tap 1500 700; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 -iE 'ResumedActivity')"; adb logcat -d | grep -E "START u0" | tail -4 | cut -c1-260
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 try(){ for t in 1 2 3 4 5; do r=$(tap "$1"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
+if [ "$FOCUS" = wall ]; then
+try Muzik; shot wall_a 8; shot wall_b 6; try Seterusnya; shot wall_next 5; try Next; shot wall_next2 5
+adb shell input swipe 2200 60 2200 900 400; shot wall_cc 3; adb shell input keyevent BACK; sleep 1
+try Tetapan; sleep 2; try "Paparan dan tema"; sleep 2; for k in 1 2 3; do adb shell input swipe 2200 1500 2200 700 900; sleep 1; done; try "Warna mengalir"; shot wall_set 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; try Muzik; shot wall_flow 6
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = dock ]; then
 try Tetapan; sleep 2; try "Paparan dan tema"; sleep 2; for k in 1 2 3; do adb shell input swipe 2200 1500 2200 700 900; sleep 1; done; try "Papar dok"; shot dock_set 1; try Tutup; shot dock_off 2
 adb shell input swipe 2200 60 2200 900 400; sleep 3; adb shell input swipe 2285 864 1763 864 1500; sleep 1; adb shell input swipe 2285 864 2100 864 1500; sleep 1; try "Rakam skrin"; shot rec_ask 3; try "START NOW"; sleep 6; adb shell dumpsys activity services $P | grep -E "ScreenRecorder|isForeground" | head -4

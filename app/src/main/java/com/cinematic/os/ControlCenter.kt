@@ -315,7 +315,11 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                 val wide by animateFloatAsState(if (page.isEmpty()) 0f else 1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "page")
                 if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }, Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
                     // Media, the largest pane
-                    Column(Modifier.size(full, u * 2.75f).glassPane(u * .58f).combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(u * .26f), Arrangement.SpaceBetween) {
+                    Box(Modifier.size(full, u * 2.75f).glassPane(u * .58f)) {
+                    // The song's own picture shines through the glass
+                    val songId = remember(song, art) { songKey(song, art) }
+                    if (player != null && LocalSongWall.current > 0) SongWallpaper(songId, art, playing, Modifier.matchParentSize().graphicsLayer { alpha = .78f }, onTop = true)
+                    Column(Modifier.fillMaxSize().combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(u * .26f), Arrangement.SpaceBetween) {
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(u * .22f), Alignment.CenterVertically) {
                             cover(u * 1.15f)
                             Column(Modifier.weight(1f)) { Words(song, .27f, bold = true); Words(artist, .2f, color = Color.White.copy(alpha = .82f)) }
@@ -330,6 +334,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                             Box(Modifier.fillMaxWidth().height(u * .08f).clip(CircleShape).background(Color.White.copy(alpha = .22f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).background(Color.White)) }
                         }
                         keys(u * .4f)
+                    }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
