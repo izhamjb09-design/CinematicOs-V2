@@ -252,7 +252,7 @@ class MainActivity : ComponentActivity() {
         var performance by rememberSaveable { mutableStateOf(false) }
         val perfConfig = remember(prefs.perf) { PerfConfig.decode(prefs.perf) }
         // A full-screen panel hides the scenery, so it stops moving underneath
-        val perf = rememberPerf(perfConfig, !motionAllowed(), connect || system || center || performance || alerts || gallery.isNotEmpty() || SongNow.full)
+        val perf = rememberPerf(perfConfig, !motionAllowed(), connect || system || center || performance || alerts || gallery.isNotEmpty() || SongNow.full || KidsNow.watching)
         val effects = fxConfig.on && perf.touchEffects && !typing
         val savePerf: (PerfConfig) -> Unit = { c -> vm.update(PERF) { c.encode() } }
         var switcher by rememberSaveable { mutableStateOf(false) }
@@ -305,8 +305,8 @@ class MainActivity : ComponentActivity() {
                 slide.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
             }
         }
-        val swipeTabs = Modifier.pointerInput(widget >= 0, tabs) {
-            if (widget >= 0) return@pointerInput
+        val swipeTabs = Modifier.pointerInput(widget >= 0 || KidsNow.full, tabs) {
+            if (widget >= 0 || KidsNow.full) return@pointerInput
             val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
             var moved = 0f
             detectHorizontalDragGestures(onDragStart = { moved = 0f; speed.resetTracking() }, onDragCancel = { turn(0, 0f) }, onDragEnd = {
@@ -318,8 +318,8 @@ class MainActivity : ComponentActivity() {
         val sliding = Modifier.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
         val facts = rememberAppFacts(shown, prefs.details == 1)
         CompositionLocalProvider(LocalAppFacts provides facts) { Column(Modifier.fillMaxSize().then(swipeTabs)
-            .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp)) {
-            TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { openControls() }) { menu = "main" }
+            .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = if (KidsNow.full) 0.dp else 32.dp)) {
+            if (!KidsNow.full) TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { openControls() }) { menu = "main" }
             val video = shown.filter(prefs::isVideo)
             val opened = remember(tab) { android.os.SystemClock.uptimeMillis() }
             val grid = key(tab) { rememberLazyGridState() }
@@ -330,7 +330,8 @@ class MainActivity : ComponentActivity() {
             val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, openFilm) { picker = "video" }
             // The chosen service fills the whole tab
-            if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f).then(sliding))
+            if (tab == "Kids") KidsScreen(kids, prefs.stream.quality, foot, menu.isEmpty() && picker.isEmpty() && !controls && !alerts && !connect && !system && !center && !performance, { menu = "kids" }, Modifier.fillMaxWidth().weight(1f).then(sliding))
+            else if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f).then(sliding))
             else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f), state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
@@ -381,7 +382,6 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) { LibraryRows(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, openFilm) { vm.toggle(WATCH, it) } }
                     }
-                    "Kids" -> kidsZone(kids, prefs.stream.quality)
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, prefs.lyrics == 1, vm::setPlayer, ::open)
@@ -437,7 +437,7 @@ class MainActivity : ComponentActivity() {
         }
         // The search bar takes the place of the dock while it is open
         if (picker == "search") PanelTheme { SearchDock(shown, { picker = ""; open(it) }) { picker = "" } }
-        else if (prefs.dockOn == 1 && site == null && widget < 0) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
+        else if (prefs.dockOn == 1 && site == null && widget < 0 && !KidsNow.watching) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
         LaunchedEffect(tab) { if (tab != "Music") SongNow.full = false }
         AnimatedVisibility(SongNow.full && tab == "Music", enter = fadeIn(tween(420)), exit = fadeOut(tween(260))) { LyricsScreen { SongNow.full = false } }
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
@@ -492,7 +492,7 @@ class MainActivity : ComponentActivity() {
         if (gallery.isNotEmpty()) PanelTheme { WidgetGallery(gallery, prefs.city, { saveWidgets(widgets + it) }) { gallery = "" } }
         if (menu.isNotEmpty()) PanelTheme {
             val title = when (menu) {
-                "look" -> say("Display and theme", "Paparan dan tema"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Movie trailers", "Trailer filem")
+                "look" -> say("Display and theme", "Paparan dan tema"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Movie trailers", "Trailer filem"); "kids" -> "Kids Zone"
                 "connect" -> say("Connection", "Sambungan"); "sound" -> say("Sound", "Bunyi"); "eq" -> "Equalizer"; "display" -> say("Screen", "Skrin tablet"); "bt" -> "Bluetooth"
                 "touch" -> say("Touch and voice", "Sentuhan dan suara"); "saver" -> "Screensaver"; "backup" -> say("Backup and language", "Sandaran dan bahasa")
                 "system" -> say("System", "Sistem"); else -> tr("Settings")
@@ -505,6 +505,7 @@ class MainActivity : ComponentActivity() {
                     "main" -> {
                         PanelRow(say("Display and theme", "Paparan dan tema"), say("Theme, icons, wallpaper, dock", "Tema, ikon, kertas dinding, dok"), "theme", Color(0xFFD8475C)) { menu = "look" }
                         PanelRow(say("Movie trailers", "Trailer filem"), "Viu, iQIYI, YouTube", "play", Color(0xFFC23B5E)) { menu = "stream" }
+                        PanelRow("Kids Zone", say("Player, PIN, list and channels", "Pemain, PIN, senarai dan saluran"), "music", Color(0xFFE0A93A)) { menu = "kids" }
                         PanelRow("Widget", say("iOS, Pixel, Samsung and Nothing looks", "Gaya iOS, Pixel, Samsung, Nothing"), "icons", Color(0xFF8B5CF6)) { menu = "widgets" }
                         PanelRow(say("Sound", "Bunyi"), say("Volume, sound mode, equalizer", "Kelantangan, mod bunyi, equalizer"), "volume", Color(0xFFE0803A)) { menu = "sound" }
                         PanelRow(say("Screen", "Skrin tablet"), say("Brightness, rotation, sleep", "Kecerahan, pusingan, masa tidur"), "visual", Color(0xFF3F8F5F)) { menu = "display" }
@@ -526,7 +527,6 @@ class MainActivity : ComponentActivity() {
                         if (prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", Color(0xFF7A7F8A)) { vm.setWall("") }
                         PanelChoice(say("Music control background", "Latar kawalan muzik"), listOf(say("Off", "Mati"), say("Flowing colours", "Warna mengalir"), say("Moving cover", "Kulit album bergerak")), prefs.songWall) { vm.set(SONG_WALL, it) }
                         if (prefs.songWall > 0) PanelSwitch(say("Fill the whole Music tab", "Penuhi seluruh tab Muzik"), say("The song's colours behind the queue and search too", "Warna lagu di belakang giliran dan carian juga"), prefs.songWide == 1) { vm.set(SONG_WIDE, if (it) 1 else 0) }
-                        PanelSwitch("Kids Zone", say("Tab for children beside Movies", "Tab kanak-kanak di sebelah Filem"), prefs.kids == 1) { vm.set(KIDS_TAB, if (it) 1 else 0) }
                         PanelSwitch(say("Song lyrics", "Lirik lagu"), say("Song and artist names are sent to lrclib.net to find the words", "Nama lagu dan artis dihantar ke lrclib.net untuk mencari lirik"), prefs.lyrics == 1) { vm.set(LYRICS, if (it) 1 else 0) }
                         PanelSwitch(say("Full details", "Butiran lengkap"), say("App use below the icons, new apps and sorting", "Penggunaan app di bawah ikon, app baru dan susunan"), prefs.details == 1) { vm.set(DETAILS, if (it) 1 else 0) }
                         PanelSwitch(say("Show the dock", "Papar dok"), say("App row at the bottom of the screen", "Barisan app di bawah skrin"), prefs.dockOn == 1) { vm.set(DOCK_ON, if (it) 1 else 0) }
@@ -540,6 +540,7 @@ class MainActivity : ComponentActivity() {
                         PanelRow(say("Restore the first set", "Pulihkan set asal"), "", "restore", Color(0xFF7A7F8A)) { vm.update(WIDGETS) { "" } }
                     }
                     "sound" -> SoundPage()
+                    "kids" -> KidsGuardPage(kidsChannels(), prefs.kids == 1) { vm.set(KIDS_TAB, if (it) 1 else 0) }
                     "stream" -> {
                         fun bit(on: Boolean) = if (on) 1 else 0
                         StreamSettings(prefs.stream, StreamKeys({ vm.set(STREAM_MODE, it) }, { vm.set(STREAM_ROTATE, bit(it)) }, { vm.set(STREAM_SECONDS, it) }, { vm.set(STREAM_MUTED, bit(it)) }, { vm.set(STREAM_MOBILE, bit(!it)) },
@@ -609,7 +610,7 @@ class MainActivity : ComponentActivity() {
         AnimatedVisibility(performance, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { PerformanceScreen(perfConfig, savePerf) { performance = false } }
         }
-        Screensaver(if (SongNow.full && SongNow.playing) 0 else prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
+        Screensaver(if (SongNow.full && SongNow.playing || KidsNow.playing) 0 else prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
         }
         }
         }

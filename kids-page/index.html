@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ms"><head>
+<meta charset="utf-8">
+<title>CinematicOS Kids Player</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="cinematicos" content="kids-player-1">
+<!-- Search Console: place the google-site-verification tag on the next line -->
+<style>html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.5 sans-serif;overflow:hidden}#p{width:100%;height:100%;border:0;display:block}#about{max-width:36em;margin:15vh auto;padding:0 24px}</style>
+</head><body>
+<div id="about" hidden><h1>CinematicOS Kids Player</h1><p>Halaman ini menempatkan pemain rasmi YouTube untuk Kids Zone dalam launcher CinematicOS. Ia ditujukan kepada kanak-kanak, tidak mengumpul data dan tidak memaparkan iklan sendiri.</p></div>
+<div id="p"></div>
+<script>
+// Reports to the launcher through the title only. Nothing is stored and nothing is sent anywhere else.
+var n=0,p,id=(location.hash.match(/^#([\w-]{11})$/)||[])[1];
+function say(k,v){document.title=k+'|'+v+'|'+(++n)}
+function play(){if(p&&p.playVideo)p.playVideo()}
+function pause(){if(p&&p.pauseVideo)p.pauseVideo()}
+function stop(){if(p&&p.stopVideo)p.stopVideo()}
+function onYouTubeIframeAPIReady(){
+  p=new YT.Player('p',{width:'100%',height:'100%',videoId:id,host:'https://www.youtube-nocookie.com',
+    playerVars:{playsinline:1,rel:0,fs:0,iv_load_policy:3,origin:location.origin},
+    events:{onReady:function(){say('ready',0);play()},onStateChange:function(e){say('state',e.data)},onError:function(e){say('error',e.data)},onAutoplayBlocked:function(){say('blocked',0)}}})
+}
+if(id){var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=function(){say('error',-1)};document.head.appendChild(s)}
+else{document.getElementById('about').hidden=false;document.getElementById('p').hidden=true}
+</script>
+</body></html>
