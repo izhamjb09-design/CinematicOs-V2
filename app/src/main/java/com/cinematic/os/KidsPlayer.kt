@@ -14,8 +14,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,8 +23,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -86,12 +84,13 @@ private fun KidsWeb(id: String, remote: Remote, clear: Boolean, modifier: Modifi
     val open by rememberUpdatedState(clear)
     LaunchedEffect(clear) { if (!clear) remote.run("pause") }
     LaunchedEffect(Unit) { delay(25_000); if (!ready) send("error", -2) }
-    val shown by animateFloatAsState(if (ready) 1f else 0f, tween(400), label = "kids player")
-    AndroidView(modifier = modifier.graphicsLayer { alpha = shown }, factory = { c ->
+    // Shown at once, without a fade: older web engines paint the rest of the screen black while they are see-through
+    AndroidView(modifier = modifier, update = { it.visibility = if (ready) android.view.View.VISIBLE else android.view.View.INVISIBLE }, factory = { c ->
         PlayerGuard.begin(c)
         WebView(c).apply {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(android.graphics.Color.BLACK)
+            visibility = android.view.View.INVISIBLE
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -174,7 +173,7 @@ private fun Watch(s: KidsState, clip: KidClip, quality: Int, clear: Boolean, wid
 
     Box(Modifier.fillMaxSize().background(if (full) Color.Black else Color.Transparent)) {
         // One place for the player in every layout, so a change of size never starts the video again
-        Box(Modifier.offset(px, py).size(pw, ph).background(Color.Black)) {
+        Box(Modifier.offset(px, py).size(pw, ph).clipToBounds().background(Color.Black)) {
             if (phase != PLAYING && phase != PAUSED) ContentPicture(remember(clip.id) { clip.content() }, if (quality == 1) 0 else quality, Modifier.fillMaxSize())
             if (phase == LOADING) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = KIDS_SUN) }
             if (phase != ENDED && phase != FAILED) key(clip.id, attempt) {
@@ -206,7 +205,7 @@ private fun Watch(s: KidsState, clip: KidClip, quality: Int, clear: Boolean, wid
         }
         else {
             val gap = 24.dp
-            val side = if (wide) Modifier.offset(pw + gap, 0.dp).size(width - pw - gap, ph) else Modifier.offset(0.dp, ph + 14.dp).fillMaxWidth().height(224.dp)
+            val side = if (wide) Modifier.offset(pw + gap, 0.dp).size(width - pw - gap, ph) else Modifier.offset(0.dp, ph + 14.dp).fillMaxWidth().height(262.dp)
             val text = MaterialTheme.colorScheme.onBackground
             Column(side, Arrangement.spacedBy(8.dp)) {
                 Surface({ s.watching = null }, shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = .8f), contentColor = text) {
@@ -222,7 +221,7 @@ private fun Watch(s: KidsState, clip: KidClip, quality: Int, clear: Boolean, wid
                 }
                 Volume(Modifier.fillMaxWidth())
             }
-            val top = if (wide) ph + 18.dp else ph + 252.dp
+            val top = if (wide) ph + 18.dp else ph + 288.dp
             LazyColumn(Modifier.offset(0.dp, top).fillMaxWidth().height((height - top).coerceAtLeast(0.dp)), contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberGlide()) {
                 item(key = "queue") { KidsRow(say("More to watch", "Tonton lagi"), KIDS_SUN, s.queue.filter { it.id !in KidsGuard.hidden }, true, "", quality, clip.id, { s.again++ }, { s.hide = it }) { s.watch(it, s.queue) } }
                 kidsRows(s, quality)
