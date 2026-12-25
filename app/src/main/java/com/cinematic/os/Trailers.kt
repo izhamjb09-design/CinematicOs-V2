@@ -116,7 +116,7 @@ fun Show.content(trailers: List<Trailer>, scene: String = "") = trailers.of(titl
 fun Film.content(trailers: List<Trailer>) = trailers.of(title).let { v -> Content("f$link", title, "iTunes", v?.channel.orEmpty(), listOf(genre, date.take(4)).filter { it.isNotEmpty() }, about, "", art, v?.id.orEmpty(), v != null, link) }
 
 /** What the person chose, played and liked in this launcher. It stays on the tablet and says nothing about progress inside Viu or iQIYI. */
-object Library {
+object FilmShelf {
     var played by mutableStateOf<List<Content>>(emptyList())
         private set
     var picked by mutableStateOf<List<Content>>(emptyList())
@@ -178,7 +178,7 @@ class StreamState {
     fun next() {
         val l = list.orEmpty()
         if (l.size < 2) return
-        val seen = (back.map { it.key }.reversed() + Library.played.map { it.key }).distinct().take(l.size / 2)
+        val seen = (back.map { it.key }.reversed() + FilmShelf.played.map { it.key }).distinct().take(l.size / 2)
         val from = l.indexOfFirst { it.key == now?.key }
         val order = (1..l.size).map { l[(from + it).mod(l.size)] }.filter { it.key != now?.key && it.video !in broken }
         (order.firstOrNull { it.key !in seen } ?: order.maxByOrNull { seen.indexOf(it.key) } ?: return).let { show(it) }
@@ -206,7 +206,7 @@ fun rememberStreams(context: Context, on: Boolean, start: Int, apps: List<App>):
     LaunchedEffect(start) { state.source = start.coerceIn(sources.indices) }
     val latest by rememberUpdatedState(apps)
     if (on) LaunchedEffect(state.source, state.again) {
-        Library.open(context)
+        FilmShelf.open(context)
         state.failed = false; state.list = null; state.reset()
         try { state.list = loadContents(context, state.source, latest); state.now = state.list?.firstOrNull() }
         catch (e: CancellationException) { throw e } catch (e: Exception) { state.failed = true }

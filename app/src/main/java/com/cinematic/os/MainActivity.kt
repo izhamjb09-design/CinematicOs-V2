@@ -347,7 +347,7 @@ class MainActivity : ComponentActivity() {
                         val keep = { title: String -> vm.toggle(WATCH, title); Unit }
                         // A chosen card moves into the hero and plays there, when the settings allow it
                         val pick = { c: Content ->
-                            streams.alone = 0; Library.pick(this@MainActivity, c); streams.show(c)
+                            streams.alone = 0; FilmShelf.pick(this@MainActivity, c); streams.show(c)
                             slides.launch { grid.animateScrollToItem(0) }; Unit
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) {

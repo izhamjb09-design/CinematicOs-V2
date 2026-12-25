@@ -194,7 +194,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
         delay(if (video) config.seconds * 1000L else maxOf(config.seconds, 12) * 1000L)
         state.alone++; state.next()
     }
-    LaunchedEffect(state.playing) { if (state.playing && t != null) { delay(3000); Library.play(context, t) } }
+    LaunchedEffect(state.playing) { if (state.playing && t != null) { delay(3000); FilmShelf.play(context, t) } }
     LaunchedEffect(config.mode) { if (config.mode == 2) { state.wanted = ""; state.playing = false } }
     // Left alone for a while, the player gives its memory back
     LaunchedEffect(active) { if (!active) { delay(20_000); state.wanted = ""; state.playing = false } }
@@ -241,8 +241,8 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                             Glassy({ state.alone = 0; state.previous() }, say("Previous trailer", "Trailer sebelumnya")) { LineIcon("prev", Color.White.copy(alpha = if (state.hasBack) 1f else .35f), 18.dp) }
                             Glassy({ state.alone = 0; state.next() }, say("Next trailer", "Trailer seterusnya")) { LineIcon("next", size = 18.dp) }
                             if (hasVideo && state.wanted == t.key && !problem) Glassy({ state.quiet = !state.quiet }) { LineIcon("volume", size = 18.dp); Text(if (state.quiet) say("Unmute", "Buka suara") else say("Mute", "Senyapkan")) }
-                            val liked = Library.liked.any { it.key == t.key }
-                            Glassy({ Library.like(context, t) }, if (liked) say("Remove favourite", "Buang kegemaran") else say("Add favourite", "Jadikan kegemaran")) { Text(if (liked) "♥" else "♡", style = MaterialTheme.typography.titleMedium) }
+                            val liked = FilmShelf.liked.any { it.key == t.key }
+                            Glassy({ FilmShelf.like(context, t) }, if (liked) say("Remove favourite", "Buang kegemaran") else say("Add favourite", "Jadikan kegemaran")) { Text(if (liked) "♥" else "♡", style = MaterialTheme.typography.titleMedium) }
                             Glassy(settings, say("Preview settings", "Tetapan preview")) { LineIcon("sliders", size = 18.dp) }
                         }
                     }
@@ -373,11 +373,11 @@ fun CategoryRow(quality: Int, now: String?, watch: Set<String>, toggle: (String)
 fun LibraryRows(quality: Int, now: String?, watch: Set<String>, toggle: (String) -> Unit, pick: (Content) -> Unit) {
     var info by remember { mutableStateOf<Content?>(null) }
     info?.let { ContentDetails(it, quality, it.title in watch, { toggle(it.title) }) { info = null } }
-    if (Library.liked.isEmpty() && Library.picked.isEmpty() && Library.played.isEmpty()) return
+    if (FilmShelf.liked.isEmpty() && FilmShelf.picked.isEmpty() && FilmShelf.played.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(20.dp)) {
-        ContentRow(say("Your favourites", "Kegemaran anda"), Library.liked, false, quality, now, { info = it }, pick)
-        ContentRow(say("Recently selected", "Baru dipilih"), Library.picked.take(15), false, quality, now, { info = it }, pick)
-        ContentRow(say("Recently played trailers", "Trailer yang baru dimainkan"), Library.played.take(15), false, quality, now, { info = it }, pick)
+        ContentRow(say("Your favourites", "Kegemaran anda"), FilmShelf.liked, false, quality, now, { info = it }, pick)
+        ContentRow(say("Recently selected", "Baru dipilih"), FilmShelf.picked.take(15), false, quality, now, { info = it }, pick)
+        ContentRow(say("Recently played trailers", "Trailer yang baru dimainkan"), FilmShelf.played.take(15), false, quality, now, { info = it }, pick)
     }
 }
 
@@ -396,7 +396,7 @@ fun ColumnScope.StreamSettings(config: StreamConfig, set: StreamKeys) {
     PanelChoice(say("Picture quality", "Kualiti gambar"), listOf(say("Automatic", "Automatik"), say("Sharpest", "Paling jelas"), say("Small", "Kecil")), config.picture, set.picture)
     Text(say("YouTube itself chooses the quality of its videos.", "Kualiti video dipilih oleh YouTube sendiri."), Modifier.padding(horizontal = 14.dp), color = LocalContentColor.current.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
     PanelRow(say("Clear preview cache", "Kosongkan cache preview"), say("Saved pictures and lists", "Gambar dan senarai yang disimpan"), "restore", Color(0xFF7A7F8A)) { Toast.makeText(context, say("Freed ", "Dikosongkan ") + formatBytes(clearPreviews(context)), Toast.LENGTH_SHORT).show() }
-    PanelRow(say("Clear trailer history", "Kosongkan sejarah trailer"), say("Recently selected and played", "Baru dipilih dan dimainkan"), "close", Color(0xFFC8553D)) { Library.forget(context); Toast.makeText(context, say("History cleared", "Sejarah dikosongkan"), Toast.LENGTH_SHORT).show() }
+    PanelRow(say("Clear trailer history", "Kosongkan sejarah trailer"), say("Recently selected and played", "Baru dipilih dan dimainkan"), "close", Color(0xFFC8553D)) { FilmShelf.forget(context); Toast.makeText(context, say("History cleared", "Sejarah dikosongkan"), Toast.LENGTH_SHORT).show() }
     Text(say("Viu and iQIYI offer no public trailer service to other apps, so their official YouTube channels are used. Your progress inside those apps is not available here. YouTube may show ads in its player.",
         "Viu dan iQIYI tidak menyediakan perkhidmatan trailer awam untuk app lain, jadi saluran YouTube rasmi mereka digunakan. Kemajuan tontonan anda dalam app itu tidak boleh dilihat di sini. YouTube mungkin memaparkan iklan dalam pemainnya."),
         Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = LocalContentColor.current.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
