@@ -73,24 +73,25 @@ private fun view(c: Context, url: String, pkg: String? = null) {
 class Tube(val name: String?, val open: (String) -> Unit, val choose: () -> Unit)
 val LocalTube = staticCompositionLocalOf { Tube(null, {}, {}) }
 
-private fun takers(c: Context, url: String) = runCatching { c.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE), android.content.pm.PackageManager.MATCH_ALL) }.getOrDefault(emptyList()).map { it.activityInfo }
+internal fun takers(c: Context, url: String) = runCatching { c.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE), android.content.pm.PackageManager.MATCH_ALL) }.getOrDefault(emptyList()).map { it.activityInfo }
 /** Apps to choose from: those that take a YouTube link first, browsers left out. */
 fun tubeApps(c: Context, apps: List<App>): List<App> {
     val browsers = takers(c, "https://example.com/").map { it.packageName }.toSet()
     val direct = takers(c, "https://www.youtube.com/watch?v=x").map { it.packageName }.toSet()
-    return apps.filter { it.pkg !in browsers && it.pkg != c.packageName }.sortedByDescending { it.pkg in direct }
+    return apps.filter { it.pkg !in browsers && it.pkg != c.packageName }.sortedByDescending { if (it.pkg in direct) 2 else if (it.real == "com.google.android.youtube") 1 else 0 }
 }
 /** Opens [url] in [app]. An app that does not take YouTube links simply opens, and the person is told. */
 fun openTube(c: Context, app: App, url: String) {
     fun start(i: Intent?) = i != null && runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-    if (url.isNotEmpty()) {
+    // An app inside GBox or GSpace takes no links from outside, so only the app itself opens
+    if (url.isNotEmpty() && !isShortcut(app.pkg)) {
         val uri = Uri.parse(url)
         val id = runCatching { uri.getQueryParameter("v") }.getOrNull()
         val part = takers(c, url).firstOrNull { it.packageName == app.pkg }
         if (start(Intent(Intent.ACTION_VIEW, uri).setPackage(app.pkg)) || part != null && start(Intent(Intent.ACTION_VIEW, uri).setClassName(part.packageName, part.name)) ||
             id != null && start(Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")).setPackage(app.pkg))) return
     }
-    val opened = start(c.packageManager.getLaunchIntentForPackage(app.pkg))
+    val opened = VirtualAppBridge.launch(c, app.pkg, app.name).ok
     if (!opened) Toast.makeText(c, say("${app.name} could not be opened", "${app.name} tidak dapat dibuka"), Toast.LENGTH_SHORT).show()
     else if (url.isNotEmpty()) Toast.makeText(c, say("${app.name} does not take video links, so only the app was opened", "${app.name} tidak menerima link video, jadi hanya app dibuka"), Toast.LENGTH_LONG).show()
 }
@@ -233,7 +234,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
 
     val tube = LocalTube.current
     val home = t?.let { homeOf(it.source) }
-    val app = home?.let { h -> apps.firstOrNull { it.pkg == h.pkg } }
+    val app = home?.let { h -> apps.firstOrNull { it.real == h.pkg } }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             val wide = maxWidth > 760.dp
@@ -242,7 +243,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                 Column(m, Arrangement.spacedBy(13.dp)) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                         sources.forEachIndexed { i, s ->
-                            val own = apps.firstOrNull { it.pkg in s.pkgs }
+                            val own = apps.firstOrNull { it.real in s.pkgs }
                             val on = i == state.source
                             Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = .13f)).clickable { state.alone = 0; left = false; choose(i) }.padding(horizontal = 14.dp, vertical = 10.dp),
                                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

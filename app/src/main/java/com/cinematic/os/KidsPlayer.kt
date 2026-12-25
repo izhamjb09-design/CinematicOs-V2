@@ -126,7 +126,7 @@ private fun KidsWeb(id: String, remote: Remote, clear: Boolean, modifier: Modifi
 
 /** The Kids tab: a list to browse, or the player with the list below it. [clear] is false while something lies over the tab. */
 @Composable
-fun KidsScreen(s: KidsState, quality: Int, foot: Dp, clear: Boolean, guard: () -> Unit, modifier: Modifier) {
+fun KidsScreen(s: KidsState, entry: KidsEntry, quality: Int, foot: Dp, clear: Boolean, guard: () -> Unit, modifier: Modifier) {
     val clip = s.watching
     DisposableEffect(Unit) { onDispose { s.watching = null; KidsNow.watching = false; KidsNow.playing = false; KidsNow.full = false } }
     LaunchedEffect(clip == null) { KidsNow.watching = clip != null; if (clip == null) { KidsNow.full = false; KidsNow.playing = false } }
@@ -136,11 +136,17 @@ fun KidsScreen(s: KidsState, quality: Int, foot: Dp, clear: Boolean, guard: () -
             val list = rememberLazyListState()
             QuietWhile { list.isScrollInProgress }
             val columns = if (maxWidth < 1000.dp) 2 else 4
+            val tall = maxHeight; val wide = maxWidth
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot), verticalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberGlide()) {
-                item { KidsHero(s, guard) }
-                item { KidsTiles(s, columns) }
-                kidsRows(s, quality)
-                item { KidsParents(guard) }
+                item(key = "door") { KidsDoor(entry, if (entry.list || entry.target == null) 272.dp else minOf(tall - foot, wide * .46f).coerceAtLeast(272.dp), guard) }
+                if (entry.target == null) item(key = "steps") { KidsSteps() }
+                // The list with the built-in player is a separate thing and shows only when the parent wants it
+                if (entry.list) {
+                    item { KidsHero(s, guard) }
+                    item { KidsTiles(s, columns) }
+                    kidsRows(s, quality)
+                    item { KidsParents(guard) }
+                }
             }
         } else Watch(s, clip, quality, clear, maxWidth, maxHeight)
     }

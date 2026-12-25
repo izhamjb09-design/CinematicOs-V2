@@ -32,7 +32,8 @@ import kotlinx.coroutines.launch
 
 /** Media sessions of other apps, the playing one first. Null without notification access. */
 fun musicSessions(context: Context): List<MediaController>? = runCatching {
-    context.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(context, MediaListener::class.java))
+    val active = context.getSystemService(MediaSessionManager::class.java).getActiveSessions(ComponentName(context, MediaListener::class.java))
+    (active + noteSessions(context, active)).onEach { VirtualAppBridge.hear(context, it) }
         .sortedByDescending { it.playbackState?.state == PlaybackState.STATE_PLAYING }
 }.getOrNull()
 
@@ -48,7 +49,7 @@ fun rememberNowPlaying(selected: String): NowPlaying? {
     var now by remember(selected) { mutableStateOf<NowPlaying?>(null) }
     WhileVisible(selected) {
         while (true) {
-            val c = musicSessions(context)?.firstOrNull { selected.isEmpty() || it.packageName == selected }
+            val c = musicSessions(context)?.firstOrNull { selected.isEmpty() || it.packageName == ownerOf(selected) }
             val next = c?.let {
                 NowPlaying(it.packageName, it.metadata?.run { getString(MediaMetadata.METADATA_KEY_ARTIST) ?: getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }.orEmpty(),
                     near(runCatching { it.queue }.getOrNull().orEmpty(), it.playbackState?.activeQueueItemId ?: -1L), it.playbackState?.activeQueueItemId ?: -1L, it)
@@ -161,7 +162,7 @@ fun AppMusic(now: NowPlaying?, selected: String, apps: List<App>) {
     val context = LocalContext.current
     val pkg = selected.ifEmpty { now?.pkg.orEmpty() }
     if (pkg.isEmpty()) return
-    val name = apps.find { it.pkg == pkg }?.name ?: pkg
+    val name = (if (now != null) VirtualAppBridge.player(apps, now.pkg, selected) else apps.find { it.pkg == pkg })?.name ?: say("this app", "app ini")
     val library = remember(pkg) { Library(context, pkg) }
     DisposableEffect(library) { library.connect(); onDispose { library.close() } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -205,7 +205,7 @@ fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit,
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { problem = e; null }
         val groups = apps.map { app ->
             val go = listOfNotNull(say("Open ", "Buka ") + app.name to { open(app) }, if (app.pkg in sites) say("Browse here", "Lihat di sini") to { browse(app) } else null)
-            val channel = channels[app.pkg]
+            val channel = channels[app.real]
             val shows = if (channel == null) emptyList() else attempt { Feeds.week(context) }.orEmpty().filter { it.channel == channel }.take(4)
             val songs = if (isMusic(app)) attempt { Feeds.songs(context, "") }.orEmpty().take(4) else emptyList()
             when {
@@ -234,7 +234,7 @@ fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit,
 @Composable
 fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, toggle: (String) -> Unit) {
     var chosen by remember { mutableStateOf<Show?>(null) }
-    chosen?.let { s -> ShowDetails(s, s.title in watch, apps.find { channels[it.pkg] == s.channel }, { toggle(s.title) }, open) { chosen = null } }
+    chosen?.let { s -> ShowDetails(s, s.title in watch, apps.find { channels[it.real] == s.channel }, { toggle(s.title) }, open) { chosen = null } }
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val feed = rememberFeed(query.trim(), if (query.isBlank()) 0 else 500) {
@@ -309,7 +309,7 @@ fun MusicBrowser(selected: String, apps: List<App>) {
     val wait = if (query.isBlank()) 0L else 500L
     val now = rememberNowPlaying(selected)
     // Songs picked here go to the app that is playing, unless another one was chosen
-    val app = selected.ifEmpty { now?.pkg ?: remember(apps) { musicApps(context, apps) }.firstOrNull()?.pkg.orEmpty() }
+    val app = selected.ifEmpty { now?.let { VirtualAppBridge.player(apps, it.pkg, "")?.pkg ?: it.pkg } ?: remember(apps) { musicApps(context, apps) }.firstOrNull()?.pkg.orEmpty() }
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf("") }
     // Without a search, the lists follow the artist that is playing

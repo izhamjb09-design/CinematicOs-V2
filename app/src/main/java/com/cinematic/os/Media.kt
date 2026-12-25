@@ -55,7 +55,7 @@ fun musicApps(context: Context, apps: List<App>): List<App> {
     val pm = context.packageManager
     val able = (runCatching { pm.queryIntentActivities(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH), 0).map { it.activityInfo.packageName } }.getOrDefault(emptyList()) +
         runCatching { pm.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0).map { it.serviceInfo.packageName } }.getOrDefault(emptyList())).toSet()
-    return apps.filter { it.pkg in MUSIC_APPS || it.pkg in able || it.category == ApplicationInfo.CATEGORY_AUDIO }.sortedByDescending { it.pkg in MUSIC_APPS }
+    return apps.filter { !VirtualAppBridge.isHost(it.pkg) && (it.real in MUSIC_APPS || it.pkg in able || it.category == ApplicationInfo.CATEGORY_AUDIO) }.sortedByDescending { it.real in MUSIC_APPS }
 }
 
 private fun open(context: Context, intent: Intent) = runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
@@ -69,7 +69,7 @@ suspend fun sendSong(context: Context, app: String, title: String, artist: Strin
     fun tell(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
     val wanted = plain(title.substringBefore("(").substringBefore(" - ")).ifEmpty { plain(title) }
-    val player = musicSessions(context)?.firstOrNull { it.packageName == app }
+    val player = musicSessions(context)?.firstOrNull { it.packageName == ownerOf(app) }
     if (player != null && ((player.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH) != 0L) {
         val before = player.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
         runCatching { player.transportControls.playFromSearch(query, Bundle()) }
@@ -86,7 +86,8 @@ suspend fun sendSong(context: Context, app: String, title: String, artist: Strin
         if (!open(context, play) && !open(context, Intent(Intent.ACTION_VIEW, web))) tell(say("No music app found", "Tiada app muzik dijumpai"))
         return
     }
-    val tries = listOfNotNull(play.setPackage(app),
+    // An app inside GBox or GSpace cannot be sent a song from outside; Android only knows the container
+    val tries = if (VirtualAppBridge.isHost(ownerOf(app))) emptyList() else listOfNotNull(play.setPackage(app),
         if ("spotify" in app) Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(query))).setPackage(app) else null,
         if ("youtube" in app) Intent(Intent.ACTION_VIEW, web).setPackage(app) else null,
         Intent(Intent.ACTION_SEARCH).setPackage(app).putExtra(SearchManager.QUERY, query),
@@ -94,8 +95,7 @@ suspend fun sendSong(context: Context, app: String, title: String, artist: Strin
     if (tries.any { open(context, it) }) return
     // The last way: open the app with the song name ready to paste
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("song", query))
-    val launch = context.packageManager.getLaunchIntentForPackage(app)
-    if (launch != null && open(context, launch)) tell(say("This app has no song link. The song name is copied; paste it in its search.", "App ini tiada pautan lagu. Nama lagu sudah disalin, tampal di carian app."))
+    if (VirtualAppBridge.launch(context, app, "").ok) tell(say("This app has no song link. The song name is copied; paste it in its search.", "App ini tiada pautan lagu. Nama lagu sudah disalin, tampal di carian app."))
     else tell(say("The music app could not be opened", "App muzik tidak dapat dibuka"))
 }
 
@@ -139,7 +139,7 @@ fun MediaControls(apps: List<App>, selected: String, lyrics: Boolean, select: (S
     WhileVisible(Unit) { while (true) { sessions = musicSessions(context); tick++; delay(if (sessions?.any { it.playbackState?.state == PlaybackState.STATE_PLAYING } == true) 700 else 1500) } }
     val sources = remember(apps) { musicApps(context, apps) }
     tick
-    val player = sessions?.firstOrNull { selected.isEmpty() || it.packageName == selected }
+    val player = sessions?.firstOrNull { selected.isEmpty() || it.packageName == ownerOf(selected) }
     val state = player?.playbackState
     val playing = state?.state == PlaybackState.STATE_PLAYING
     val data = player?.metadata
@@ -153,7 +153,7 @@ fun MediaControls(apps: List<App>, selected: String, lyrics: Boolean, select: (S
     val songId = remember(title, art) { songKey(title, art) }
     val artist = data?.run { getString(MediaMetadata.METADATA_KEY_ARTIST) ?: getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }.orEmpty()
     LaunchedEffect(songId, playing, title, artist) { SongNow.key = songId; SongNow.art = art; SongNow.playing = playing; SongNow.title = title.orEmpty(); SongNow.artist = artist }
-    val words = rememberLyrics(lyrics, title, artist, length, if (lyrics) ownWords(data) else null, apps.find { it.pkg == player?.packageName }?.name.orEmpty())
+    val words = rememberLyrics(lyrics, title, artist, length, if (lyrics) ownWords(data) else null, player?.let { VirtualAppBridge.player(apps, it.packageName, selected) }?.name.orEmpty())
     val songName = "$title|$artist"
     var shift by remember(songName) { mutableLongStateOf(LyricBook.shift(context, songName)) }
     val line = words.lyrics?.takeIf { it.timed }?.let { rememberLine(it, state, shift) } ?: -1
@@ -165,7 +165,7 @@ fun MediaControls(apps: List<App>, selected: String, lyrics: Boolean, select: (S
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            val auto = apps.find { it.pkg == player?.packageName }?.name
+            val auto = player?.let { VirtualAppBridge.player(apps, it.packageName, "") }?.name
             FilterChip(selected.isEmpty(), { select("") }, { Text("Auto" + if (selected.isEmpty() && auto != null) " · $auto" else "") })
             sources.forEach { a -> FilterChip(selected == a.pkg, { select(a.pkg) }, { Text(a.name) }, leadingIcon = { Image(a.icon, null, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))) }) }
         }
@@ -173,6 +173,8 @@ fun MediaControls(apps: List<App>, selected: String, lyrics: Boolean, select: (S
             Text(say("Allow notification access once so the launcher can see and control the song.", "Benarkan akses notifikasi sekali supaya launcher boleh kesan dan kawal lagu."), Modifier.weight(1f))
             Button({ runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text(tr("Allow access")) }
         }
+        // A player that hands over no session may still show a media notification
+        if (player == null) rememberNoteMedia(sessions, selected)?.let { NoteCard(it) }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(one, two)))) {
             if (LocalSongWall.current > 0) SongWallpaper(songId, art, playing && !SongNow.full, Modifier.matchParentSize())
@@ -186,7 +188,7 @@ fun MediaControls(apps: List<App>, selected: String, lyrics: Boolean, select: (S
                 }
                 val body: @Composable (Modifier) -> Unit = { m ->
                     Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val app = apps.find { it.pkg == (player?.packageName ?: selected) }
+                        val app = VirtualAppBridge.player(apps, player?.packageName, selected)
                         if (app != null) Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .25f)).clickable { openApp(app) }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                             Image(app.icon, null, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))); Text(app.name, style = MaterialTheme.typography.labelLarge); LineIcon("right", size = 14.dp)
                         }

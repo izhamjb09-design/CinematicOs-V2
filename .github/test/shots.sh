@@ -47,6 +47,33 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+if [ "$FOCUS" = bridge ]; then
+K=com.google.android.apps.youtube.kids; G=com.gbox.android; S=com.gspace.android; O=.github/test/stub/build/outputs/apk
+top(){ sleep 3; echo "BRIDGE $1 top=$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -oE '[a-z.A-Z]+/[a-z.A-Z]+')"; }
+back(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; }
+see(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q "$2" && echo "BRIDGE $1 sees '$2'" || echo "BRIDGE $1 DOES NOT SEE '$2'"; }
+box(){ adb shell am start -n $1/test.Box --es $2 $3 >/dev/null; sleep 5; }
+adb uninstall $K >/dev/null; adb uninstall $G >/dev/null; adb uninstall $S >/dev/null; adb uninstall com.google.android.apps.youtube.music >/dev/null; back
+try Kids; top none; shot b_none 1; see none "belum dijumpai"; see none "Cari GBox di AppGallery"
+adb install -r $O/gbox/debug/*.apk >/dev/null; back; try Utama; sleep 2; try Kids; shot b_nothome 3; see nothome "Tetapkan launcher utama"
+box $G pin kids; top "pin before home"; adb logcat -d -s BoxUji:I | tail -2 | sed 's/^/BRIDGE /'
+adb shell cmd package set-home-activity $P/.MainActivity; sleep 2; back; try Utama; sleep 1; try Kids; shot b_home 3; see home "Buka GBox"; try "Buka GBox"; top "open GBox"
+box $G pin kids; top "pin ask"; shot b_ask 1; adb logcat -d -s BoxUji:I | tail -2 | sed 's/^/BRIDGE /'; try Tambah; top "after add"; back; shot b_found 3; see found "Buka YouTube Kids"
+try Utama; sleep 2; try Kids; top "KIDS IN GBOX"; shot b_ingbox 1; back; shot b_back 2
+adb shell am force-stop $P; back; try Kids; top "KIDS IN GBOX after restart"; back
+box $G drop kids; back; try Utama; sleep 2; try Kids; top "shortcut switched off"; see off "belum dijumpai"
+adb uninstall $G >/dev/null; adb install -r $O/gspace/debug/*.apk >/dev/null; back; box $S pin kids; try Tambah; sleep 2; back; try Utama; sleep 1; try Kids; top "KIDS IN GSPACE"; shot b_ingspace 1; back
+adb install -r $O/kids/debug/*.apk >/dev/null; back; sleep 2; try Utama; sleep 1; try Kids; top "KIDS NATIVE"; back; adb uninstall $K >/dev/null
+adb install -r $O/gbox/debug/*.apk >/dev/null; back; box $G pin music; try Tambah; sleep 1; adb shell am start -n $G/test.Box --ez menu true >/dev/null; sleep 3; back; try Aplikasi; shot b_apps 4; see apps "YouTube Music"
+try "Cari aplikasi"; sleep 2; adb shell input text youtube; shot b_search 3; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1; back
+try Aplikasi; sleep 2; try "YouTube Music"; top "MUSIC IN GBOX"; back; try Muzik; shot b_music 8; see music "Silent Night"; see music "YouTube Music"; try Jeda; sleep 2; shot b_pause 1; see pause Main; try Main; sleep 1; try Seterusnya; sleep 3; see next "Giliran ujian 6"
+adb shell input swipe 2200 60 2200 900 400; shot b_cc 3; see cc "Giliran ujian 6"; adb shell input keyevent BACK; sleep 1
+try Tetapan; sleep 2; try "App GBox dan GSpace"; shot b_page 3; for n in 1 2 3; do adb shell input swipe 2300 1500 2300 500 400; done; shot b_page2 2; try "Ujian keserasian"; shot b_test 4; for n in 1 2; do adb shell input swipe 2300 1500 2300 500 400; done; shot b_test2 2; try "Salin laporan"; sleep 1; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
+box $G pin Nota; try Tambah; sleep 1; back; try Aplikasi; sleep 2; try Nota; top "NOTE ONLY"; back; try Muzik; shot b_note 8; see note "Lagu dari notifikasi"; try "Seterusnya nota"; sleep 1; adb shell input swipe 2200 60 2200 900 400; shot b_notecc 3; adb shell input keyevent BACK; adb logcat -d -s BoxUji:I | tail -2 | sed 's/^/BRIDGE /'
+adb uninstall $G >/dev/null; back; try Aplikasi; shot b_gone 4; adb shell settings put system user_rotation 1; try Kids; sleep 3; back; shot b_port 4; adb shell settings put system user_rotation 0; sleep 3
+echo "BRIDGE web starts: $(adb logcat -d | grep -E 'START u0' | grep -ciE 'youtubekids.com|chrome|browser')"; adb shell dumpsys activity services $P | grep -E "ServiceRecord" | sed 's/^/BRIDGE /' | cut -c1-160
+adb logcat -d | grep -E "START u0.*(Box|Inner|PinActivity|youtube)" | tail -30 | cut -c1-230 | sed 's/^/BRIDGE /'
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = kids ]; then
 K=com.google.android.apps.youtube.kids; now(){ echo "KIDS $1 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"; }; back(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; }
 try Kids; try Kartun; shot k_car 14; try "Buka YouTube Kids"; sleep 3; now app; back; adb shell input swipe 1200 1500 1200 100 500; shot k_par 6

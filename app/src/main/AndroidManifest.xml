@@ -29,6 +29,9 @@
   <intent><action android:name="android.media.browse.MediaBrowserService"/></intent>
   <package android:name="com.huawei.appmarket"/>
   <package android:name="com.google.android.apps.youtube.kids"/>
+  <package android:name="com.google.android.apps.youtube.music"/>
+  <package android:name="com.gbox.android"/>
+  <package android:name="com.gspace.android"/>
   <package android:name="com.android.vending"/>
   <package android:name="com.google.android.gms"/>
   </queries>
@@ -43,6 +46,14 @@
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.HOME"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </activity>
+    <!-- Android sends "add to Home Screen" requests of other apps, such as GBox and GSpace, to this activity of the default launcher -->
+    <activity android:name=".PinActivity" android:exported="true" android:excludeFromRecents="true" android:autoRemoveFromRecents="true" android:taskAffinity=""
+        android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <intent-filter>
+        <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT"/>
         <category android:name="android.intent.category.DEFAULT"/>
       </intent-filter>
     </activity>

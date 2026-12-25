@@ -6,7 +6,10 @@ import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.SystemClock
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -20,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,12 +60,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * Words of the playing song. The music app is asked first, but only few apps hand their words to others. After that
+ * Words of the playing song. A file the person added for that song comes first, then the music app itself, but only few apps
+ * hand their words to others. After that
  * comes LRCLIB, an open lyrics database with a public interface: song, artist and length are sent, nothing else.
  * No other app's screen and no search page is read.
  */
@@ -162,6 +168,36 @@ object LyricBook {
         if (words.isBlank()) LyricState(NOTHING) else LyricState(FOUND, Lyrics(words.lines().map { LyricLine(0, it.trim()) }, false, "LRCLIB"))
     }
 
+    /** Goes up when a file was added or removed. */
+    var added by mutableIntStateOf(0); private set
+    private fun mineFile(c: Context, key: String) = File(File(c.filesDir, "lrc").apply { mkdirs() }, MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) } + ".lrc")
+    /** The file the person chose for this song, or null. */
+    fun mine(c: Context, key: String): Lyrics? = mineFile(c, key).takeIf { it.exists() }?.let { f -> runCatching { ownLyrics(f.readText()) }.getOrNull() }
+    fun ownLyrics(text: String): Lyrics? {
+        val from = say("your file", "fail anda")
+        val timed = parseLrc(text)
+        if (timed.isNotEmpty()) return Lyrics(timed, true, from)
+        val lines = text.lines().map { it.trim() }.filter { !it.startsWith("[") }.dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() }
+        return if (lines.isEmpty()) null else Lyrics(lines.map { LyricLine(0, it) }, false, from)
+    }
+    /** Keeps a copy in the launcher. The original file is not changed. False when it holds no readable words. */
+    suspend fun keep(c: Context, key: String, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val bytes = c.contentResolver.openInputStream(uri)!!.use { it.readNBytesUpTo(400_000) }
+            // Text only: a picture or a song chosen by mistake holds zero bytes
+            if (bytes.any { it == 0.toByte() }) return@runCatching false
+            val text = bytes.decodeToString().removePrefix("\uFEFF")
+            if (ownLyrics(text) == null) return@runCatching false
+            mineFile(c, key).writeText(text); true
+        }.getOrDefault(false)
+    }.also { if (it) added++ }
+    fun forget(c: Context, key: String) { mineFile(c, key).delete(); added++ }
+    private fun java.io.InputStream.readNBytesUpTo(most: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(); val part = ByteArray(16_384)
+        while (out.size() < most) { val n = read(part); if (n < 0) break; out.write(part, 0, n) }
+        return out.toByteArray()
+    }
+
     /** Correction made by the person for one song, in milliseconds. */
     fun shift(c: Context, key: String) = c.getSharedPreferences("lyrics", Context.MODE_PRIVATE).getLong(key, 0L)
     fun shift(c: Context, key: String, value: Long) = c.getSharedPreferences("lyrics", Context.MODE_PRIVATE).edit().run { if (value == 0L) remove(key) else putLong(key, value) }.apply()
@@ -172,8 +208,9 @@ fun rememberLyrics(on: Boolean, title: String?, artist: String, length: Long, ow
     val context = LocalContext.current
     var again by remember { mutableIntStateOf(0) }
     val seconds = (length / 1000f).roundToInt()
-    val state by produceState(LyricState(SEEKING), on, title, artist, seconds, own, again) {
+    val state by produceState(LyricState(SEEKING), on, title, artist, seconds, own, again, LyricBook.added) {
         if (!on || title.isNullOrBlank()) { value = LyricState(NOTHING); return@produceState }
+        withContext(Dispatchers.IO) { LyricBook.mine(context, "$title|$artist") }?.let { value = LyricState(FOUND, it); return@produceState }
         if (own != null) {
             val lines = parseLrc(own)
             if (lines.isNotEmpty()) { value = LyricState(FOUND, Lyrics(lines, true, app)); return@produceState }
@@ -235,6 +272,26 @@ fun LyricLines(l: Lyrics, at: Int, main: TextUnit, side: TextUnit, modifier: Mod
     }
 }
 
+/** Lets the person add an LRC file of their own to the playing song, or take it away again. */
+@Composable
+fun LrcButton() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // The song at the moment of the press: another one may be playing when the file comes back
+    var song by rememberSaveable { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && song.isNotEmpty()) scope.launch {
+            val ok = LyricBook.keep(context, song, uri)
+            Toast.makeText(context, if (ok) say("Lyrics added to this song", "Lirik ditambah pada lagu ini") else say("This file holds no lyrics that can be read", "Fail ini tiada lirik yang boleh dibaca"), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val now = "${SongNow.title}|${SongNow.artist}"
+    val has = remember(now, LyricBook.added) { LyricBook.mine(context, now) != null }
+    if (SongNow.title.isNotEmpty()) TextButton({ if (has) LyricBook.forget(context, now) else { song = now; runCatching { pick.launch(arrayOf("*/*")) } } }) {
+        Text(if (has) say("Remove LRC file", "Buang fail LRC") else say("Add LRC file", "Tambah fail LRC"), color = Color.White)
+    }
+}
+
 /** The words inside the music control. A tap opens them on the whole screen. */
 @Composable
 fun LyricStrip(s: LyricState, at: Int) = Box(Modifier.fillMaxWidth().animateContentSize(tween(350)), Alignment.CenterStart) {
@@ -247,7 +304,10 @@ fun LyricStrip(s: LyricState, at: Int) = Box(Modifier.fillMaxWidth().animateCont
         s.note == SEEKING -> Text(say("Looking for lyrics…", "Mencari lirik…"), color = quiet, style = MaterialTheme.typography.bodyMedium)
         s.note == NO_WORDS -> Text(say("Instrumental, no lyrics", "Instrumental, tiada lirik"), color = quiet, style = MaterialTheme.typography.bodyMedium)
         s.note == OFFLINE -> Row(verticalAlignment = Alignment.CenterVertically) { Text(say("Lyrics could not load.", "Lirik tidak dapat dimuatkan."), color = quiet, style = MaterialTheme.typography.bodyMedium); TextButton(s.retry) { Text(say("Try again", "Cuba lagi"), color = Color.White) } }
-        else -> Text(say("No lyrics found for this song", "Tiada lirik dijumpai untuk lagu ini"), color = quiet, style = MaterialTheme.typography.bodyMedium)
+        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(say("No lyrics found for this song", "Tiada lirik dijumpai untuk lagu ini"), color = quiet, style = MaterialTheme.typography.bodyMedium)
+            LrcButton()
+        }
     }
 }
 
@@ -314,6 +374,7 @@ fun LyricsScreen(close: () -> Unit) {
                                 Text((if (SongNow.shift > 0) "+" else "") + "%.1fs".format(SongNow.shift / 1000f), style = MaterialTheme.typography.labelLarge)
                                 TextButton({ SongNow.move(500) }) { Text(say("Earlier", "Awalkan"), color = Color.White) }
                             }
+                            LrcButton()
                         }
                     }
                 }

@@ -222,7 +222,10 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         onDispose { camera.unregisterTorchCallback(callback) }
     }
     val listener = Settings.Secure.getString(resolver, "enabled_notification_listeners").orEmpty().contains(context.packageName + "/")
-    val player = musicSessions(context)?.firstOrNull()
+    val sessions = musicSessions(context)
+    val player = sessions?.firstOrNull()
+    // An app that shares only its notification still shows its title, picture and own buttons here
+    val said = if (player == null) rememberNoteMedia(sessions, "") else null
     // The route Android itself uses for media at this moment
     val route = runCatching { context.getSystemService(MediaRouter::class.java).getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO) }.getOrNull()
     val wireless = route?.deviceType == MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH || audio.isBluetoothA2dpOn
@@ -287,11 +290,11 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         val data = player?.metadata
         val state = player?.playbackState
         val playing = state?.state == PlaybackState.STATE_PLAYING
-        val art = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val art = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: said?.art
         val length = data?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val position = if (state == null) 0L else (state.position + if (playing) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0L).coerceIn(0L, maxOf(length, 0L))
-        val song = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: say("Nothing playing", "Tiada lagu")
-        val artist = data?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: if (listener) "" else say("Tap to allow access", "Ketik untuk beri akses")
+        val song = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: said?.title ?: say("Nothing playing", "Tiada lagu")
+        val artist = data?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: said?.text ?: if (listener) "" else say("Tap to allow access", "Ketik untuk beri akses")
         val cover: @Composable (Dp) -> Unit = { size ->
             Box(Modifier.size(size).clip(RoundedCornerShape(size * .22f)).background(Color.White.copy(alpha = .14f)), Alignment.Center) {
                 if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else GlassIcon("music", size * .42f)
@@ -299,7 +302,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         }
         val keys: @Composable (Dp) -> Unit = { size ->
             val dim = if (player == null) Color.White.copy(alpha = .4f) else Color.White
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+            if (said != null && said.keys.isNotEmpty()) NoteKeys(said, size) else Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 listOf(Triple("prev", say("Previous", "Sebelum"), { player?.transportControls?.skipToPrevious(); Unit }),
                     Triple(if (playing) "pause" else "play", if (playing) say("Pause", "Jeda") else say("Play", "Main"), { if (playing) player?.transportControls?.pause() else player?.transportControls?.play(); Unit }),
                     Triple("next", say("Next", "Seterusnya"), { player?.transportControls?.skipToNext(); Unit })).forEach { (icon, name, click) ->

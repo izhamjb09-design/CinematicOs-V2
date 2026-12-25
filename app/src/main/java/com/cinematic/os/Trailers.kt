@@ -202,7 +202,7 @@ private suspend fun loadContents(c: Context, index: Int, apps: List<App>): List<
     var problem: Exception? = null
     suspend fun <T> attempt(load: suspend () -> T): T? = try { load() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e; null }
     val trailers = attempt { loadTrailers(c, source) }.orEmpty()
-    val names = if (index == 2) apps.mapNotNull { channels[it.pkg] }.toSet() - setOf("Viu", "iQIYI") else setOf(source.name)
+    val names = if (index == 2) apps.mapNotNull { channels[it.real] }.toSet() - setOf("Viu", "iQIYI") else setOf(source.name)
     val shows = attempt { Feeds.week(c) }.orEmpty().filter { it.channel in names }.take(4).map { s -> s.content(trailers, attempt { Feeds.scene(c, s.id) }.orEmpty()) }
     val videos = trailers.take(16).map { it.content(source.name) }
     val mixed = videos.chunked(2).flatMapIndexed { i, pair -> pair + listOfNotNull(shows.getOrNull(i)) } + shows.drop((videos.size + 1) / 2)

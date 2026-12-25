@@ -10,6 +10,8 @@ android {
         create("ytmusic") { dimension = "app"; applicationId = "com.google.android.apps.youtube.music"; manifestPlaceholders["label"] = "YT Music" }
         create("tube") { dimension = "app"; applicationId = "test.tube"; manifestPlaceholders["label"] = "TubeUji"; manifestPlaceholders["host"] = "www.youtube.com" }
         create("kids") { dimension = "app"; applicationId = "com.google.android.apps.youtube.kids"; manifestPlaceholders["label"] = "KidsUji"; manifestPlaceholders["host"] = "www.youtubekids.com" }
+        create("gbox") { dimension = "app"; applicationId = "com.gbox.android"; manifestPlaceholders["label"] = "GBox" }
+        create("gspace") { dimension = "app"; applicationId = "com.gspace.android"; manifestPlaceholders["label"] = "Gspace" }
         create("iqiyi") { dimension = "app"; applicationId = "com.iqiyi.i18n"; manifestPlaceholders["label"] = "iQIYI" }
     }
 }

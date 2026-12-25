@@ -208,7 +208,7 @@ private fun Note(text: String, color: Color = MaterialTheme.colorScheme.onBackgr
 
 /** Page of the settings panel for the parent. Everything in it, and leaving Kids Zone's list for others, needs the PIN. */
 @Composable
-fun ColumnScope.KidsGuardPage(channels: List<Pair<String, List<Channel>>>, tabOn: Boolean, tab: (Boolean) -> Unit) {
+fun ColumnScope.KidsGuardPage(channels: List<Pair<String, List<Channel>>>, tabOn: Boolean, tab: (Boolean) -> Unit, directOn: Boolean, direct: (Boolean) -> Unit, listOn: Boolean, list: (Boolean) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
@@ -316,6 +316,8 @@ fun ColumnScope.KidsGuardPage(channels: List<Pair<String, List<Channel>>>, tabOn
         Head(say("This tablet", "Tablet ini"))
         DeviceCheck()
         PanelSwitch(say("Show the Kids tab", "Papar tab Kids"), say("Beside Movies", "Di sebelah Filem"), tabOn, tab)
+        PanelSwitch(say("Open YouTube Kids at once", "Buka YouTube Kids terus"), say("When the Kids tab is pressed", "Bila tab Kids ditekan"), directOn, direct)
+        PanelSwitch(say("Show the Kids Zone list", "Papar senarai Kids Zone"), say("Videos with the built-in player, below YouTube Kids", "Video dengan pemain terbina, di bawah YouTube Kids"), listOn, list)
         Note(say("Kids Zone is not YouTube Kids. It shows chosen official channels and checks each video's Made for Kids mark, which is less than the filtering inside YouTube Kids. The PIN locks these settings, not the tablet.",
             "Kids Zone bukan YouTube Kids. Ia memaparkan saluran rasmi terpilih dan menyemak tanda Made for Kids setiap video, iaitu kurang daripada penapisan dalam YouTube Kids. PIN mengunci tetapan ini, bukan tablet anda."))
     }

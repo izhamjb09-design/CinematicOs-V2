@@ -19,7 +19,11 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 data class App(val pkg: String, val name: String, val icon: ImageBitmap, val category: Int, val banner: ImageBitmap? = null, val color: Int = 0xFFECEFF4.toInt(),
-    val logo: ImageBitmap? = null, val tile: Boolean = false)
+    val logo: ImageBitmap? = null, val tile: Boolean = false,
+    /** For an app inside GBox or GSpace: the package it stands for, when that is certain. [pkg] is then the shortcut's own key. */
+    val inner: String = "")
+/** The app this entry stands for, wherever it lives. */
+val App.real get() = inner.ifEmpty { pkg }
 
 val Context.store by preferencesDataStore("settings")
 val PINNED = stringSetPreferencesKey("pinned")
@@ -59,6 +63,9 @@ val YOUTUBE_APP = stringPreferencesKey("youtube_app")
 val SONG_WIDE = intPreferencesKey("song_wide")
 val LYRICS = intPreferencesKey("lyrics")
 val KIDS_TAB = intPreferencesKey("kids_tab")
+val KIDS_APP = stringPreferencesKey("kids_app")
+val KIDS_DIRECT = intPreferencesKey("kids_direct")
+val KIDS_LIST = intPreferencesKey("kids_list")
 val DOCK_ON = intPreferencesKey("dock_on")
 val HERO = stringSetPreferencesKey("hero_apps")
 val VIDEO_ADD = stringSetPreferencesKey("video_added")
@@ -85,8 +92,8 @@ private fun Drawable.pixels(grow: Int = 0): IntArray {
 }
 
 /** Reads the icon from the app itself first, because the tablet's theme puts its own frame around the shared one. */
-private fun cardArt(pm: PackageManager, info: ApplicationInfo, shared: Drawable): CardArt? = runCatching {
-    val own = runCatching { pm.getResourcesForApplication(info).getDrawableForDensity(info.icon, DisplayMetrics.DENSITY_XXHIGH, null) }.getOrNull()
+private fun ownIcon(pm: PackageManager, info: ApplicationInfo) = runCatching { pm.getResourcesForApplication(info).getDrawableForDensity(info.icon, DisplayMetrics.DENSITY_XXHIGH, null) }.getOrNull()
+private fun cardArt(own: Drawable?, shared: Drawable): CardArt? = runCatching {
     val layered = own as? AdaptiveIconDrawable ?: shared as? AdaptiveIconDrawable
     val back = layered?.background
     val front = layered?.foreground
@@ -96,11 +103,21 @@ private fun cardArt(pm: PackageManager, info: ApplicationInfo, shared: Drawable)
         ?: flatArt(shared.pixels(), ART, ART)
 }.getOrNull()
 
+/** One entry with every picture the launcher draws. The same for an app of Android and for a shortcut. */
+internal fun pictured(pkg: String, name: String, shared: Drawable, own: Drawable?, category: Int, banner: ImageBitmap?, inner: String): App {
+    val plain = shared.toBitmap(128, 128).asImageBitmap()
+    val art = cardArt(own, shared)
+    return App(pkg, name, plain, category, banner, art?.color ?: 0xFFECEFF4.toInt(),
+        art?.let { a -> Bitmap.createBitmap(a.logo, a.width, a.height, Bitmap.Config.ARGB_8888).asImageBitmap() }, art?.tile == true, inner)
+        // Pictures go to the graphics chip now, not in the middle of a scroll
+        .also { app -> listOfNotNull(app.icon, app.banner, app.logo).forEach { p -> p.asAndroidBitmap().prepareToDraw() } }
+}
+
 class AppRepository(private val context: Context) {
     /** Pictures of apps already loaded, keyed by package and reused until that app is updated. */
     private val cache = ConcurrentHashMap<String, Pair<String, App>>()
 
-    fun trim() = cache.clear()
+    fun trim() { cache.clear(); VirtualAppBridge.trim() }
 
     fun installed(banners: Boolean = false): List<App> {
         val pm = context.packageManager
@@ -116,21 +133,13 @@ class AppRepository(private val context: Context) {
                 val updated = File(info.sourceDir).lastModified()
                 val stamp = "$updated|$name|${info.enabled}|$banners|${context.resources.configuration.uiMode}"
                 cache[info.packageName]?.takeIf { old -> old.first == stamp }?.second?.also { reused++ }
-                    ?: it.loadIcon(pm).let { icon ->
-                        val plain = icon.toBitmap(128, 128).asImageBitmap()
-                        val art = cardArt(pm, info, icon)
-                        App(info.packageName, name, plain, info.category,
-                            if (banners) it.activityInfo.loadBanner(pm)?.toBitmap(320, 180)?.asImageBitmap() else null,
-                            art?.color ?: 0xFFECEFF4.toInt(),
-                            art?.let { a -> Bitmap.createBitmap(a.logo, a.width, a.height, Bitmap.Config.ARGB_8888).asImageBitmap() }, art?.tile == true)
-                    }
-                        // Pictures go to the graphics chip now, not in the middle of a scroll
-                        .also { app -> listOfNotNull(app.icon, app.banner, app.logo).forEach { p -> p.asAndroidBitmap().prepareToDraw() }; loaded++; cache[info.packageName] = stamp to app }
+                    ?: pictured(info.packageName, name, it.loadIcon(pm), ownIcon(pm, info), info.category,
+                        if (banners) it.activityInfo.loadBanner(pm)?.toBitmap(320, 180)?.asImageBitmap() else null, "").also { app -> loaded++; cache[info.packageName] = stamp to app }
             }
-            .sortedBy { it.name.lowercase() }
         cache.keys.retainAll(list.map { it.pkg }.toSet())
         PerfStats.iconsLoaded = loaded
         PerfStats.iconsReused = reused
-        return list
+        // One list: apps of Android first, then the shortcuts of apps inside GBox and GSpace, sorted by name together
+        return (list + runCatching { VirtualAppBridge.load(context, list) }.getOrDefault(emptyList())).sortedBy { it.name.lowercase() }
     }
 }

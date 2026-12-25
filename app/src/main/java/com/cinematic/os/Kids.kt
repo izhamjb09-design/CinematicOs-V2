@@ -52,14 +52,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /*
- * Kids Zone: chosen videos of official children's channels, played in the tab by YouTube's own embedded player (KidsPlayer.kt)
+ * Kids Zone, a list the parent can switch on below the way into YouTube Kids: chosen videos of official children's channels, played in the tab by YouTube's own embedded player (KidsPlayer.kt)
  * once the parent has set it up (KidsGuard.kt). It is not YouTube Kids and does not claim its filtering. YouTube Kids, its
- * parental controls and Google's accounts are left exactly as they are; its app or website stays available as a way out.
+ * parental controls and Google's accounts are left exactly as they are; its app is the way out, never its website (KidsDoor.kt).
  * The lists come from the public feeds of the makers' own channels; every channel was checked by name and by its newest
  * videos. Channels that also post scary series or adverts for grown-ups are left out.
  */
 
-private const val KIDS = "com.google.android.apps.youtube.kids"
+private const val KIDS = YT_KIDS
 private const val KIDS_SITE = "https://www.youtubekids.com/"
 private const val KIDS_HELP = "https://support.google.com/youtubekids/answer/6172308"
 
@@ -81,23 +81,18 @@ val KIDS_INK = Color(0xFF10182F)
 val KIDS_SUN = Color(0xFFFFD27A)
 private val ADVERT = Regex("\\bpromo|\\biklan|giveaway", RegexOption.IGNORE_CASE)
 
-private fun kidsApp(c: Context) = runCatching { c.packageManager.getApplicationInfo(KIDS, 0).enabled }.getOrDefault(false) && c.packageManager.getLaunchIntentForPackage(KIDS) != null
-
 private fun go(c: Context, i: Intent?) = i != null && runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 private fun tell(c: Context, text: String) = Toast.makeText(c, text, Toast.LENGTH_LONG).show()
 fun kidsWebsite(c: Context, url: String) { if (!go(c, Intent(Intent.ACTION_VIEW, Uri.parse(url)))) tell(c, say("No browser could open this", "Tiada pelayar boleh membukanya")) }
-/** The way out: the official YouTube Kids app when it is here and can open, otherwise its official website. */
+/** The way out is the YouTube Kids app itself, on Android or inside GBox or GSpace. It never goes to a website or a browser. */
 fun kidsOutside(c: Context, s: KidsState, id: String?) {
-    val address = if (id == null) KIDS_SITE else "${KIDS_SITE}watch?v=$id"
-    if (s.app) {
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse(address)).setPackage(KIDS)
-        if (id != null && i.resolveActivity(c.packageManager) != null && go(c, i)) return
-        if (go(c, c.packageManager.getLaunchIntentForPackage(KIDS))) {
-            if (id != null) tell(c, say("YouTube Kids does not take video links here. Search for the title in the app.", "YouTube Kids tidak menerima link video di sini. Cari tajuk itu di dalam app."))
-            return
-        }
+    val app = s.target ?: return tell(c, say("YouTube Kids was not found. The top of this tab shows how to add it.", "YouTube Kids belum dijumpai. Bahagian atas tab ini menunjukkan cara menambahnya."))
+    if (id != null && app.pkg == KIDS) {
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse("${KIDS_SITE}watch?v=$id")).setPackage(KIDS)
+        if (i.resolveActivity(c.packageManager) != null && go(c, i)) return
     }
-    kidsWebsite(c, address)
+    if (VirtualAppBridge.open(c, app.pkg, app.name) && id != null)
+        tell(c, say("YouTube Kids does not take video links here. Search for the title in the app.", "YouTube Kids tidak menerima link video di sini. Cari tajuk itu di dalam app."))
 }
 
 /** One video of the list. [ok] is true once YouTube has confirmed that it is made for kids and may play in other apps. */
@@ -107,8 +102,8 @@ private const val OWN = "own"
 class KidsState(group: MutableIntState) {
     var group by group
     var again by mutableIntStateOf(0)
-    /** YouTube Kids is on this tablet and can open. */
-    var app by mutableStateOf(false)
+    /** The YouTube Kids app, on Android or inside GBox or GSpace, or null when it was not found. */
+    var target by mutableStateOf<App?>(null)
     /** Videos per channel. A channel that could not be read is present with null. */
     val lists = mutableStateMapOf<String, List<KidClip>?>()
     var madeWith = ""
@@ -152,14 +147,13 @@ private suspend fun loadKids(c: Context, s: KidsState, ch: Channel): List<KidCli
 }
 
 @Composable
-fun rememberKids(on: Boolean, apps: List<App>): KidsState {
+fun rememberKids(on: Boolean, target: App?): KidsState {
     val context = LocalContext.current
     val group = rememberSaveable { mutableIntStateOf(0) }
     val s = remember { KidsState(group) }
     remember { KidsGuard.open(context); true }
+    SideEffect { s.target = target }
     if (on) {
-        // Looked up again on every return, so an app that was just installed or removed shows at once
-        WhileVisible(apps) { s.app = kidsApp(context) }
         val made = KidsGuard.key
         LaunchedEffect(s.group, s.again, made) {
             if (s.madeWith != made) { s.lists.clear(); s.madeWith = made }
@@ -197,7 +191,6 @@ fun KidsButton(text: String, main: Boolean, click: () -> Unit) {
 
 @Composable
 fun KidsHero(s: KidsState, guard: () -> Unit) {
-    val context = LocalContext.current
     Box(Modifier.fillMaxWidth().height(272.dp).clip(RoundedCornerShape(32.dp))) {
         KidsSky(Modifier.fillMaxSize())
         Column(Modifier.fillMaxHeight().fillMaxWidth(.57f).padding(start = 32.dp, top = 18.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
@@ -212,7 +205,6 @@ fun KidsHero(s: KidsState, guard: () -> Unit) {
                     KidsButton(say("Parent", "Penjaga"), false, guard)
                 } else {
                     KidsButton(say("Set up player", "Sediakan pemain"), true, guard)
-                    KidsButton(say("Open YouTube Kids", "Buka YouTube Kids"), false) { kidsOutside(context, s, null) }
                 }
             }
         }
@@ -226,7 +218,7 @@ fun KidsTiles(s: KidsState, columns: Int) = Column(verticalArrangement = Arrange
 
 /** The launcher's own drawing: a sleepy round moon over soft hills, with clouds and a balloon that move slowly. */
 @Composable
-private fun KidsSky(modifier: Modifier) {
+fun KidsSky(modifier: Modifier) {
     val perf = LocalPerf.current
     val time = remember { mutableFloatStateOf(0f) }
     if (perf.moving && LocalHomeAnim.current > 0) WhileVisible(Unit) {
