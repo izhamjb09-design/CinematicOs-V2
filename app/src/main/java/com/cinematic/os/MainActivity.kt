@@ -422,7 +422,7 @@ class MainActivity : ComponentActivity() {
         // The search bar takes the place of the dock while it is open
         if (picker == "search") PanelTheme { SearchDock(shown, { picker = ""; open(it) }) { picker = "" } }
         else if (prefs.dockOn == 1 && site == null && widget < 0) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
-        LaunchedEffect(tab) { SongNow.full = false }
+        LaunchedEffect(tab) { if (tab != "Music") SongNow.full = false }
         AnimatedVisibility(SongNow.full && tab == "Music", enter = fadeIn(tween(420)), exit = fadeOut(tween(260))) { LyricsScreen { SongNow.full = false } }
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { ConnectivityHub(connectPage) { connect = false; connectPage = null } }

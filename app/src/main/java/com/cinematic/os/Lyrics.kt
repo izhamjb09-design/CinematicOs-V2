@@ -216,7 +216,7 @@ private class Verse(val at: Int, val before: String, val now: String, val after:
 
 /** The line before, the line being sung in large letters, and the line after it. They slide up together when the song moves on. */
 @Composable
-fun LyricLines(l: Lyrics, at: Int, main: TextUnit, side: TextUnit, modifier: Modifier = Modifier) {
+fun LyricLines(l: Lyrics, at: Int, main: TextUnit, side: TextUnit, modifier: Modifier = Modifier, rows: Int = 3) {
     fun line(i: Int) = l.lines.getOrNull(i)?.text?.ifEmpty { "♪" }.orEmpty()
     val calm = LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }
     val shadow = Shadow(Color.Black.copy(alpha = .4f), Offset(0f, 2f), 14f)
@@ -229,7 +229,7 @@ fun LyricLines(l: Lyrics, at: Int, main: TextUnit, side: TextUnit, modifier: Mod
         Column(verticalArrangement = Arrangement.spacedBy((main.value * .16f).dp)) {
             val small = TextStyle(color = Color.White.copy(alpha = .8f), fontSize = side, lineHeight = side * 1.25f, fontWeight = FontWeight.SemiBold, shadow = shadow)
             Text(v.before, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(v.now, style = TextStyle(color = Color.White, fontSize = main, lineHeight = main * 1.12f, fontWeight = FontWeight.ExtraBold, shadow = shadow), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(v.now, style = TextStyle(color = Color.White, fontSize = main, lineHeight = main * 1.12f, fontWeight = FontWeight.ExtraBold, shadow = shadow), maxLines = rows, overflow = TextOverflow.Ellipsis)
             Text(v.after, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -242,7 +242,7 @@ fun LyricStrip(s: LyricState, at: Int) = Box(Modifier.fillMaxWidth().animateCont
     val open = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.medium)).clickable(onClickLabel = say("Open lyrics", "Buka lirik")) { SongNow.full = true }
     val quiet = Color.White.copy(alpha = .68f)
     when {
-        l != null && l.timed -> LyricLines(l, at, 28.sp, 15.sp, open.height(138.dp).semantics { contentDescription = say("Lyrics", "Lirik") })
+        l != null && l.timed -> Box(open.height(140.dp).semantics { contentDescription = say("Lyrics", "Lirik") }, Alignment.CenterStart) { LyricLines(l, at, 32.sp, 16.sp, Modifier.fillMaxWidth(), 2) }
         l != null -> Text(say("Lyrics without timing. Tap to read.", "Lirik tanpa masa. Ketik untuk baca."), open.padding(vertical = 12.dp), color = Color.White)
         s.note == SEEKING -> Text(say("Looking for lyrics…", "Mencari lirik…"), color = quiet, style = MaterialTheme.typography.bodyMedium)
         s.note == NO_WORDS -> Text(say("Instrumental, no lyrics", "Instrumental, tiada lirik"), color = quiet, style = MaterialTheme.typography.bodyMedium)
