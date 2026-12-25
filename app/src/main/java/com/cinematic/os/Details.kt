@@ -101,7 +101,7 @@ private fun open(context: Context, action: String) {
     if (runCatching { context.startActivity(Intent(action)) }.isFailure) Toast.makeText(context, say("Not available on this device", "Tidak tersedia pada peranti ini"), Toast.LENGTH_SHORT).show()
 }
 
-private fun battery(context: Context): Fact? {
+private fun batteryFact(context: Context): Fact? {
     val b = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
     val level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / b.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
     val state = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
@@ -156,7 +156,7 @@ fun HomeDetails(apps: List<App>, notifications: () -> Unit, system: () -> Unit) 
         listOfNotNull(
             Fact("calendar", hello, now.format(DateTimeFormatter.ofPattern("d MMMM", locale)), now.format(DateTimeFormatter.ofPattern("EEEE, yyyy", locale))),
             Fact("timer", say("Next alarm", "Penggera seterusnya"), alarm?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: say("None", "Tiada"), alarm?.format(DateTimeFormatter.ofPattern("EEEE", locale)) ?: say("Tap to set one", "Ketik untuk tetapkan")) { open(c, AlarmClock.ACTION_SHOW_ALARMS) },
-            battery(c),
+            batteryFact(c),
             Fact("files", say("Storage", "Storan"), formatBytes(space.free) + say(" free", " kosong"), say("of ", "daripada ") + formatBytes(space.total), 1f - space.free / space.total.coerceAtLeast(1).toFloat()) { open(c, Settings.ACTION_INTERNAL_STORAGE_SETTINGS) },
             memory(c, system), network(c),
             if (MediaListener.service == null) Fact("bell", say("Notifications", "Notifikasi"), say("Allow", "Beri izin"), say("Needs notification access", "Perlu akses notifikasi")) { open(c, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
@@ -186,7 +186,7 @@ fun GameDetails(games: List<App>, system: () -> Unit) {
     val facts = LocalAppFacts.current
     InfoCards(rememberInfos(facts, games.size, malay) { c ->
         val time = games.sumOf { facts.apps[it.pkg]?.today ?: 0L }
-        listOfNotNull(Fact("game", say("Your games", "Permainan anda"), "${games.size}", if (facts.usage) say("Played today: ", "Main hari ini: ") + formatDuration(time) else ""), battery(c), memory(c, system), network(c))
+        listOfNotNull(Fact("game", say("Your games", "Permainan anda"), "${games.size}", if (facts.usage) say("Played today: ", "Main hari ini: ") + formatDuration(time) else ""), batteryFact(c), memory(c, system), network(c))
     })
 }
 
