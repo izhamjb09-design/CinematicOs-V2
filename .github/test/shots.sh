@@ -55,8 +55,8 @@ adb shell input tap 1200 900; sleep 3; st tap; adb shell input keyevent HOME; sl
 adb shell settings put system user_rotation 2; sleep 8; st flip
 adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = tube ]; then
-try Filem; sleep 8; try "Tonton sekarang"; shot t_pick 3; try TubeUji; sleep 4; echo "TUBE1 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
-adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try YouTube 1; shot t_yt 10; try "Tonton sekarang"; sleep 4; echo "TUBE2 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
+try Filem; sleep 20; try YouTube 1; sleep 15; try "Tonton sekarang"; shot t_pick 6; try TubeUji; sleep 4; echo "TUBE1 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 5; shot t_yt 5; try "Tonton sekarang"; sleep 4; echo "TUBE2 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try "Trailer seterusnya"; shot t_next 5; try "Trailer sebelumnya"; shot t_prev 5; try "Tetapan preview"; shot t_set 2; adb shell input keyevent BACK; sleep 1; try "Butiran lanjut"; shot t_info 3; try Tutup; sleep 1
 adb shell input swipe 1200 1500 1200 700 900; shot t_low1 8; try "Drama Korea"; shot t_kor 25; adb shell settings put system user_rotation 1; shot t_port 8; adb logcat -d | grep -E "START u0.*(youtube|tube)" | cut -c1-260 | sed 's/^/TUBE /'
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi

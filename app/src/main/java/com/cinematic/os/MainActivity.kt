@@ -138,13 +138,19 @@ class MainActivity : ComponentActivity() {
     /** The screen turns without being built again, so videos, lyrics and open pages go on. */
     override fun onConfigurationChanged(config: android.content.res.Configuration) {
         super.onConfigurationChanged(config)
-        hideBars(); listOf(300L, 1000L).forEach(::endRevealIn)
+        hideBars(); listOf(400L, 1200L, 3000L).forEach { window.decorView.postDelayed(hideAgain, it) }
     }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
+        // Android 10 drops the request by itself, for one when the screen turns. It reports that here, so it is asked again.
+        @Suppress("DEPRECATION")
+        if (android.os.Build.VERSION.SDK_INT < 30) window.decorView.setOnSystemUiVisibilityChangeListener { seen ->
+            val wanted = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            if (seen and wanted != wanted) window.decorView.postDelayed(hideAgain, 250)
+        }
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
