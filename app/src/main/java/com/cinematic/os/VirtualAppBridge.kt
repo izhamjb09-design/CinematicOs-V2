@@ -68,6 +68,8 @@ object VirtualAppBridge {
     var home by mutableStateOf(false); private set
     /** Shortcuts that their app has switched off. */
     var off by mutableStateOf(setOf<String>()); private set
+    /** Entries the container shows by itself. They were not added by the person, so they can be hidden but not removed. */
+    var loose by mutableStateOf(setOf<String>()); private set
     /** Goes up whenever the list should be read again. */
     val changes = MutableStateFlow(0)
 
@@ -124,6 +126,7 @@ object VirtualAppBridge {
             offers = emptyList()
         }
         off = list.filter { !it.on }.map { it.key }.toSet()
+        loose = list.filter { !it.pinned }.map { it.key }.toSet()
         pictures.keys.retainAll(list.map { it.key }.toSet())
         return list.map { e ->
             val stamp = "${e.stamp}|${e.name}|${infos[e.key] != null}"

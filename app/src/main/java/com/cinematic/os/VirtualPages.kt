@@ -34,7 +34,7 @@ private fun note(c: Context, text: String) = Toast.makeText(c, text, Toast.LENGT
 
 /** Settings page: the containers, how to add an app from them, and what has been added. */
 @Composable
-fun ColumnScope.VirtualPage(apps: List<App>, open: (App) -> Unit, refresh: () -> Unit, tests: () -> Unit) {
+fun ColumnScope.VirtualPage(apps: List<App>, hidden: Set<String>, hide: (App) -> Unit, open: (App) -> Unit, refresh: () -> Unit, tests: () -> Unit) {
     val context = LocalContext.current
     val hosts = VirtualAppBridge.hosts
     Small(say("Android does not list apps inside GBox and GSpace. They reach the launcher through a shortcut, which you make once per app.", "Android tidak menyenaraikan app di dalam GBox dan GSpace. App itu sampai ke launcher melalui shortcut, yang dibuat sekali bagi setiap app."))
@@ -57,7 +57,8 @@ fun ColumnScope.VirtualPage(apps: List<App>, open: (App) -> Unit, refresh: () ->
                 Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 Text(hosts.find { it.pkg == ownerOf(a.pkg) }?.name ?: say("Shortcut of another app", "Shortcut app lain"), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodyMedium)
             }
-            TextButton({ if (!VirtualAppBridge.remove(context, a.pkg)) note(context, say("Only the default launcher can remove it", "Hanya launcher utama boleh membuangnya")) }) { Text(say("Remove", "Buang")) }
+            if (a.pkg in VirtualAppBridge.loose) TextButton({ hide(a) }) { Text(if (a.pkg in hidden) say("Show", "Tunjuk") else say("Hide", "Sorok")) }
+            else TextButton({ if (!VirtualAppBridge.remove(context, a.pkg)) note(context, say("Only the default launcher can remove it", "Hanya launcher utama boleh membuangnya")) }) { Text(say("Remove", "Buang")) }
         }
     }
     val offers = VirtualAppBridge.offers

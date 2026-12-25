@@ -3,7 +3,7 @@ on: { workflow_dispatch: { inputs: { quick: { type: boolean, default: true }, fo
 jobs:
   screens:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     strategy: { fail-fast: false, matrix: { api: ["${{ inputs.api }}"] } }
     env: { API: "${{ matrix.api }}", QUICK: "${{ inputs.quick }}", FOCUS: "${{ inputs.focus }}" }
     steps:

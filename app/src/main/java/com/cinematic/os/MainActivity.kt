@@ -555,7 +555,7 @@ class MainActivity : ComponentActivity() {
                     }
                     "sound" -> SoundPage()
                     "kids" -> KidsGuardPage(kidsChannels(), prefs.kids == 1, { vm.set(KIDS_TAB, if (it) 1 else 0) }, prefs.kidsDirect == 1, { vm.set(KIDS_DIRECT, if (it) 1 else 0) }, kidsList) { vm.set(KIDS_LIST, if (it) 1 else 0) }
-                    "virtual" -> VirtualPage(apps, ::open, vm::refresh) { menu = "compat" }
+                    "virtual" -> VirtualPage(apps, prefs.hidden, { vm.toggle(HIDDEN, it.pkg) }, ::open, vm::refresh) { menu = "compat" }
                     "compat" -> CompatPage(apps, kidsApp, ::open)
                     "stream" -> {
                         fun bit(on: Boolean) = if (on) 1 else 0
@@ -684,7 +684,7 @@ class MainActivity : ComponentActivity() {
                 DropdownMenuItem({ Text(tr("App details")) }, act {
                     start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ownerOf(app.pkg)}")))
                 })
-                if (isShortcut(app.pkg)) DropdownMenuItem({ Text(say("Remove from launcher", "Buang dari launcher")) }, act {
+                if (isShortcut(app.pkg) && app.pkg !in VirtualAppBridge.loose) DropdownMenuItem({ Text(say("Remove from launcher", "Buang dari launcher")) }, act {
                     if (!VirtualAppBridge.remove(this@MainActivity, app.pkg)) Toast.makeText(this@MainActivity, say("Only the default launcher can remove it", "Hanya launcher utama boleh membuangnya"), Toast.LENGTH_SHORT).show()
                 })
             }

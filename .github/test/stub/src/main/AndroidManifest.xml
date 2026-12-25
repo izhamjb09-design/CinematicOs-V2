@@ -8,6 +8,6 @@
     <activity android:name="test.Box" android:exported="true" android:launchMode="singleTop"/>
     <activity android:name="test.Inner" android:exported="true" android:launchMode="standard"/>
     <receiver android:name="test.Key" android:exported="false"><intent-filter><action android:name="test.key"/></intent-filter></receiver>
-    <service android:name="test.Library" android:exported="true"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
+    <service android:name="test.Library" android:exported="true" android:enabled="${library}"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
   </application>
 </manifest>

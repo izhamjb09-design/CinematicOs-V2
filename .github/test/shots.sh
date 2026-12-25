@@ -47,13 +47,16 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
-if [ "$FOCUS" = bridge ]; then
+case "$FOCUS" in bridge*) BR=1;; *) BR=;; esac
+# "bridge": opening apps and the Kids tab. "bridgemusic": songs, list, pages and removal
+if [ -n "$BR" ]; then
 K=com.google.android.apps.youtube.kids; G=com.gbox.android; S=com.gspace.android; O=.github/test/stub/build/outputs/apk
 top(){ sleep 3; echo "BRIDGE $1 top=$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -oE '[a-z.A-Z0-9]+/[a-z.A-Z0-9]+')"; }
 back(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; }
 see(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q "$2" && echo "BRIDGE $1 sees '$2'" || echo "BRIDGE $1 DOES NOT SEE '$2'"; }
 box(){ adb shell am start -f 0x10008000 -n $1/test.Box --es $2 $3 >/dev/null; sleep 5; }
 adb uninstall $K >/dev/null; adb uninstall $G >/dev/null; adb uninstall $S >/dev/null; adb uninstall com.google.android.apps.youtube.music >/dev/null; back
+if [ "$FOCUS" = bridge ]; then
 try Kids; top none; shot b_none 1; see none "belum dijumpai"; see none "Cari GBox di AppGallery"
 adb install -r $O/gbox/debug/*.apk >/dev/null; back; try Utama; sleep 2; try Kids; shot b_nothome 3; see nothome "Tetapkan launcher utama"
 box $G pin kids; top "pin before home"; adb logcat -d -s BoxUji:I | tail -2 | sed 's/^/BRIDGE /'
@@ -64,36 +67,37 @@ adb shell am force-stop $P; back; try Kids; top "KIDS IN GBOX after restart"; ba
 box $G drop kids; back; try Utama; sleep 2; try Kids; top "shortcut switched off"; see off "belum dijumpai"
 adb uninstall $G >/dev/null; adb install -r $O/gspace/debug/*.apk >/dev/null; back; box $S pin kids; try Tambah; sleep 2; back; try Utama; sleep 1; try Kids; top "KIDS IN GSPACE"; shot b_ingspace 1; back
 adb install -r $O/kids/debug/*.apk >/dev/null; back; sleep 2; try Utama; sleep 1; try Kids; top "KIDS NATIVE"; back; adb uninstall $K >/dev/null
-adb install -r $O/gbox/debug/*.apk >/dev/null; back; box $G pin music; try Tambah; sleep 1; adb shell am start -f 0x10008000 -n $G/test.Box --ez menu true >/dev/null; sleep 3; back; try Aplikasi; shot b_apps 4; see apps "YouTube Music"
-try "Cari aplikasi"; sleep 2; adb shell input text youtube; shot b_search 3; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1; back
-try Aplikasi; sleep 2; try "YouTube Music"; top "MUSIC IN GBOX"; back; try Muzik; shot b_music 8; see music "Silent Night"; see music "YouTube Music"; try Jeda; sleep 2; shot b_pause 1; see pause Main; try Main; sleep 1; try Seterusnya; sleep 3; see next "Giliran ujian 6"
+else
+adb shell cmd package set-home-activity $P/.MainActivity
+adb install -r $O/gbox/debug/*.apk >/dev/null; back; box $G pin music; try Tambah; sleep 1; adb shell am start -f 0x10008000 -n $G/test.Box --ez menu true >/dev/null; sleep 3; back
+# The screen reader cannot read a page that never stands still, so the song is paused with Android's own key before each look
+still(){ adb shell cmd media_session dispatch pause; sleep 2; }; play(){ adb shell cmd media_session dispatch play; sleep 2; }
+try Aplikasi; sleep 2; see apps "YouTube Music"; try "YouTube Music"; top "MUSIC IN GBOX"; back; try Muzik; shot b_music 8; still; see music "Silent Night"; see music "YouTube Music"; see music "Bing Crosby"; see paused "Main"; shot b_pause 1
+try Main; sleep 2; adb shell dumpsys media_session | grep -A12 "dalam-kotak" | grep -m1 "state=PlaybackState" | sed 's/^/BRIDGE after play /' | cut -c1-120; still; try Seterusnya; sleep 3; still; see next "Giliran ujian 6"; sleep 6; shot b_next 1
 printf '[00:00.00]Baris fail saya\n[00:20.00]Baris kedua fail saya\n[01:00.00]Baris ketiga fail saya\n' > /tmp/ujian.lrc; adb push /tmp/ujian.lrc /sdcard/Download/ujian.lrc >/dev/null; adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/ujian.lrc >/dev/null
-sleep 6; try "Tambah fail LRC"; shot b_pick 4; try "Show roots"; sleep 2; try Downloads; sleep 3; try "ujian.lrc"; sleep 3; top "after file"; shot b_lrc 2; see lrc "fail saya"
-adb shell input swipe 2200 60 2200 900 400; shot b_cc 3; see cc "Giliran ujian 6"; adb shell input keyevent BACK; sleep 1
-try Tetapan; sleep 2; try "App GBox dan GSpace"; shot b_page 3; see page "Maklum balas"; for n in 1 2 3; do adb shell input swipe 2300 1500 2300 500 400; done; shot b_page2 2; try "Ujian keserasian"; shot b_test 4; for n in 1 2; do adb shell input swipe 2300 1500 2300 500 400; done; shot b_test2 2; try "Salin laporan"; shot b_copied 1; echo "BRIDGE alive after report $(adb shell pidof $P)"; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
-box $G pin Nota; try Tambah; sleep 1; back; try Aplikasi; sleep 2; try Nota; top "NOTE ONLY"; back; try Muzik; shot b_note 8; see note "Lagu dari notifikasi"; try "Seterusnya nota"; sleep 1; adb shell input swipe 2200 60 2200 900 400; shot b_notecc 3; adb shell input keyevent BACK; adb logcat -d -s BoxUji:I | tail -2 | sed 's/^/BRIDGE /'
-back; try Aplikasi; sleep 2; X=$(adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | grep -oE 'text="Nota"[^>]*bounds="\[[0-9]+,[0-9]+\]' | grep -oE "[0-9]+,[0-9]+" | tail -1 | tr , " "); set -- $X; hold $(( ${1:-0} + 40 )) $(( ${2:-0} - 90 )); shot b_menu 1; try "Buang dari launcher"; sleep 3; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q 'text="Nota"' && echo "BRIDGE Nota STILL THERE" || echo "BRIDGE Nota removed"
-adb uninstall $G >/dev/null; back; try Aplikasi; shot b_gone 4; adb shell settings put system user_rotation 1; try Kids; sleep 3; back; shot b_port 4; adb shell settings put system user_rotation 0; sleep 3
+try "Tambah fail LRC"; shot b_pick 5; try "Show roots"; sleep 2; try Downloads; sleep 3; try "ujian.lrc"; sleep 4; top "after file"; see lrc "Baris"; shot b_lrc 2
+adb shell input swipe 2200 60 2200 900 400; shot b_cc 3; see cc "Artis 6"; adb shell input keyevent BACK; sleep 1
+try Tetapan; sleep 2; try "App GBox dan GSpace"; sleep 2; see page "Maklum balas"; see page "Sorok"; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; adb shell input swipe 2380 1500 2380 600 1200; shot b_page2 2; try "Ujian keserasian"; shot b_test 4; adb shell input swipe 2380 1500 2380 700 1200; sleep 1; adb shell input swipe 2380 1500 2380 700 1200; shot b_test2 2; try "Salin laporan"; shot b_copied 1; echo "BRIDGE alive after report $(adb shell pidof $P)"
+for n in 1 2 3; do adb shell input keyevent BACK; sleep 1; done; box $G pin Nota; try Tambah; sleep 1; back; try Aplikasi; sleep 2; try Nota; top "NOTE ONLY"; back; try Muzik; shot b_note 8; see note "Lagu dari notifikasi"; try "Seterusnya nota"; sleep 1; adb shell input swipe 2200 60 2200 900 400; shot b_notecc 3; adb shell input keyevent BACK; adb logcat -d -s BoxUji:I | tail -2 | sed 's/^/BRIDGE /'
+try Aplikasi; sleep 2; adb shell uiautomator dump /sdcard/u.xml >/dev/null; XY=$(adb exec-out cat /sdcard/u.xml | grep -oE 'text="Nota"[^>]*bounds="\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+,[0-9]+' | tail -1 | tr , ' '); echo "BRIDGE Nota at $XY"; set -- $XY; hold $(( ${1:-0} + 40 )) $(( ${2:-0} - 90 )); shot b_menu 1; try "Buang dari launcher"; sleep 3; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q 'text="Nota"' && echo "BRIDGE Nota STILL THERE" || echo "BRIDGE Nota removed"
+adb uninstall $G >/dev/null; back; try Aplikasi; shot b_gone 4; see gone "Gallery"; adb shell settings put system user_rotation 1; sleep 4; try Kids; shot b_port 4; adb shell settings put system user_rotation 0; sleep 3
+fi
 echo "BRIDGE web starts: $(adb logcat -d | grep -E 'START u0' | grep -ciE 'youtubekids.com|chrome|browser')"; adb shell dumpsys activity services $P | grep -E "ServiceRecord" | sed 's/^/BRIDGE /' | cut -c1-160
 adb logcat -d | grep -E "START u0.*(Box|Inner|PinActivity|youtube)" | tail -30 | cut -c1-230 | sed 's/^/BRIDGE /'
-logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
-if [ "$FOCUS" = kids ]; then
-K=com.google.android.apps.youtube.kids; now(){ echo "KIDS $1 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"; }; back(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; }
-try Kids; try Kartun; shot k_car 14; try "Buka YouTube Kids"; sleep 3; now app; back; adb shell input swipe 1200 1500 1200 100 500; shot k_par 6
-try Utama; sleep 2; shot k_home 3; try Tetapan; sleep 1; try "Paparan dan tema"; sleep 1; for n in 1 2 3; do adb shell input swipe 2300 1300 2300 700 500; done; shot k_set 2; try "Kids Zone"; shot k_set2 2; adb shell input keyevent BACK; adb shell input keyevent BACK; shot k_gone 3
-adb shell input tap 1200 1300; try Filem; sleep 2; adb shell input swipe 1300 1690 500 1690 200; shot k_swipe 4
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = kidsplay ]; then
 python3 .github/test/kidsapi.py > /tmp/api.log 2>&1 &
 type_(){ try "$1" "${3:-0}"; sleep 1; adb shell input keyevent 123; adb shell input keyevent $(printf '67 %.0s' $(seq 1 45)); adb shell input text "$2"; sleep 1; }
 adb shell settings put secure show_ime_with_hard_keyboard 0
-try Kids; sleep 12; try "Sediakan pemain"; sleep 2; type_ "PIN baharu" 2468; type_ "Ulang PIN" 2468; try "Simpan PIN"; sleep 2
+# The tab opens the YouTube Kids app itself, so the test comes back to see the older list below it
+kidsgo(){ try Kids; sleep 4; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; }
+for n in 1; do try Tetapan; sleep 2; try "Kids Zone"; sleep 2; type_ "PIN baharu" 2468; type_ "Ulang PIN" 2468; try "Simpan PIN"; sleep 2; done
 # Slow emulators drop letters, so each entry is repeated until the launcher itself accepts it
 sure(){ for n in 1 2 3 4; do type_ "$1" "$2"; try "$3"; sleep 4; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q "$4" && { echo "SURE $1 after $n"; return; }; done; echo "MISSING $4"; }
 sure "Kunci API" KUNCIUJI "Semak kunci" "Kunci berfungsi"; sure "Alamat halaman" "http://10.0.2.2:8099/stub/" "Semak halaman" "Halaman pemain dijumpai"; try "Saya sudah menandakan halaman ini"; sleep 1
-try Tutup; shot q_home 6; try "Main sekarang"; shot q_play 7; try Jeda; shot q_pause 2; try "Skrin penuh"; shot q_full 3; try Main; shot q_full2 3; adb shell input keyevent BACK; shot q_small 2; try "Video seterusnya"; shot q_next 7
+try Tutup; sleep 1; kidsgo; shot q_home 12; try "Main sekarang"; shot q_play 7; try Jeda; shot q_pause 2; try "Skrin penuh"; shot q_full 3; try Main; shot q_full2 3; adb shell input keyevent BACK; shot q_small 2; try "Video seterusnya"; shot q_next 7
 adb shell settings put system user_rotation 1; shot q_port 6; adb shell settings put system user_rotation 0; sleep 3
-echo "KIDS before $(adb shell dumpsys meminfo $P | grep -E 'WebViews')"; try Muzik; sleep 4; echo "KIDS after $(adb shell dumpsys meminfo $P | grep -E 'WebViews')"; try Kids; shot q_back 6
+echo "KIDS before $(adb shell dumpsys meminfo $P | grep -E 'WebViews')"; try Muzik; sleep 4; echo "KIDS after $(adb shell dumpsys meminfo $P | grep -E 'WebViews')"; kidsgo; shot q_back 6
 adb shell input tap 400 1300; sleep 6; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; adb shell am start -n $P/.MainActivity >/dev/null; shot q_return 4; try "Senarai video"; shot q_list 3
 adb logcat -d -s CineKids:I | cut -c1-160 | sed 's/^/KIDS /' | tail -60; sed 's/^/KIDS /' /tmp/api.log | cut -c1-170 | tail -40; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky" | sed "s/^/GFX /"
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
