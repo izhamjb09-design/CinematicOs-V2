@@ -47,6 +47,15 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+if [ "$FOCUS" = kids ]; then
+K=com.google.android.apps.youtube.kids; now(){ echo "KIDS $1 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"; }; back(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; }
+adb uninstall $K >/dev/null; sleep 3; try Kids; shot k_none 14; try "Laman web rasmi"; sleep 6; now web; shot k_web 6; back; try Pendidikan; shot k_edu 14
+adb shell input swipe 1200 1500 1200 800 900; shot k_edu2 4; adb shell input tap 400 700; shot k_ask 3; try Tutup; sleep 1; try Kartun; shot k_car 12; adb shell input swipe 1200 1500 1200 100 500; adb shell input swipe 1200 1500 1200 100 500; shot k_par 5
+adb install -r .github/test/stub/build/outputs/apk/kids/debug/*.apk >/dev/null; sleep 4; back; try Utama; sleep 2; try Kids; shot k_app 8; try "Buka YouTube Kids"; sleep 3; now app; back
+adb shell input swipe 1200 1500 1200 800 900; sleep 3; adb shell input tap 400 700; sleep 4; now video; adb logcat -d | grep -E "START u0.*youtubekids" | cut -c1-260 | sed 's/^/KIDS /'; back
+adb shell pm disable-user --user 0 $K >/dev/null; back; try Utama; sleep 2; try Kids; shot k_off 6; adb shell settings put system user_rotation 1; shot k_port 8; adb shell settings put system user_rotation 0; sleep 4
+adb shell svc wifi disable; adb shell svc data disable; try Hiburan; shot k_net 10; adb shell input keyevent BACK; sleep 1; for x in Filem Muzik Permainan Aplikasi; do try $x; shot k_$x 5; done
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = turn ]; then
 st(){ echo "TURN $1 focus $(adb shell dumpsys window | grep -m1 mCurrentFocus)"; adb shell dumpsys window | grep -E "mLastSystemUiFlags|mTopIsFullscreen|mForceStatusBar|mForcingShowNavBar|mForceShowSystemBars|mLastFocusedWindow|mFocusedWindow=|mTopFullscreenOpaqueWindowState|mRotation=|mStatusBar=" | tr -s ' ' | sort -u | sed "s/^/TURN $1 /" | cut -c1-260
 adb shell dumpsys window windows | grep -A14 "Window #.*$P/" | grep -E "Window #|sysui|fl=|mSystemUiVisibility|mHasSurface" | tr -s ' ' | sed "s/^/TURN $1 win /" | cut -c1-260; shot turn_$1 0; }

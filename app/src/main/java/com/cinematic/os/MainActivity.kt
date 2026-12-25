@@ -49,7 +49,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
-private val tabs = listOf("Home", "Movies", "Music", "Gaming", "Apps")
+private val allTabs = listOf("Home", "Movies", "Kids", "Music", "Gaming", "Apps")
 private fun Prefs.isVideo(a: App) = a.pkg !in videoRemove && (a.pkg in movies || a.pkg in videoAdd)
 private val movies = setOf("com.netflix.mediaclient", "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient",
     "com.google.android.youtube", "com.vuclip.viu", "com.iqiyi.i18n", "com.huawei.himovie", "com.huawei.himovie.overseas")
@@ -231,6 +231,8 @@ class MainActivity : ComponentActivity() {
         val tubeApp = apps.find { it.pkg == prefs.youtube }
         val tube = Tube(tubeApp?.name, { url -> if (tubeApp != null) openTube(this@MainActivity, tubeApp, url) else { tubeUrl = url; menu = ""; picker = "tube" } }, { tubeUrl = null; menu = ""; picker = "tube" })
         val openFilm = { app: App -> if (app.pkg == "com.google.android.youtube" && tubeApp != null) openTube(this@MainActivity, tubeApp, "") else open(app) }
+        val tabs = if (prefs.kids == 1) allTabs else allTabs - "Kids"
+        LaunchedEffect(tabs) { if (tab !in tabs) tab = "Home" }
         LaunchedEffect(spoken) {
             if (spoken.isEmpty()) return@LaunchedEffect
             val words = spoken.trim()
@@ -291,6 +293,7 @@ class MainActivity : ComponentActivity() {
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
         val streams = rememberStreams(this@MainActivity, tab == "Movies" && site == null, prefs.streamSource, shown)
         AnimatedVisibility(tab == "Movies" && site == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, prefs.stream, shown) }
+        val kids = rememberKids(tab == "Kids", apps)
         EdgeGlow()
         // Sideways swipes that no row, slider or website has used move to the next tab
         val slide = remember { Animatable(0f) }
@@ -378,6 +381,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) { LibraryRows(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, openFilm) { vm.toggle(WATCH, it) } }
                     }
+                    "Kids" -> kidsZone(kids, prefs.stream.quality)
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             MediaControls(shown.sortedByDescending { it.pkg in music }, prefs.player, prefs.lyrics == 1, vm::setPlayer, ::open)
@@ -522,6 +526,7 @@ class MainActivity : ComponentActivity() {
                         if (prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", Color(0xFF7A7F8A)) { vm.setWall("") }
                         PanelChoice(say("Music control background", "Latar kawalan muzik"), listOf(say("Off", "Mati"), say("Flowing colours", "Warna mengalir"), say("Moving cover", "Kulit album bergerak")), prefs.songWall) { vm.set(SONG_WALL, it) }
                         if (prefs.songWall > 0) PanelSwitch(say("Fill the whole Music tab", "Penuhi seluruh tab Muzik"), say("The song's colours behind the queue and search too", "Warna lagu di belakang giliran dan carian juga"), prefs.songWide == 1) { vm.set(SONG_WIDE, if (it) 1 else 0) }
+                        PanelSwitch("Kids Zone", say("Tab for children beside Movies", "Tab kanak-kanak di sebelah Filem"), prefs.kids == 1) { vm.set(KIDS_TAB, if (it) 1 else 0) }
                         PanelSwitch(say("Song lyrics", "Lirik lagu"), say("Song and artist names are sent to lrclib.net to find the words", "Nama lagu dan artis dihantar ke lrclib.net untuk mencari lirik"), prefs.lyrics == 1) { vm.set(LYRICS, if (it) 1 else 0) }
                         PanelSwitch(say("Full details", "Butiran lengkap"), say("App use below the icons, new apps and sorting", "Penggunaan app di bawah ikon, app baru dan susunan"), prefs.details == 1) { vm.set(DETAILS, if (it) 1 else 0) }
                         PanelSwitch(say("Show the dock", "Papar dok"), say("App row at the bottom of the screen", "Barisan app di bawah skrin"), prefs.dockOn == 1) { vm.set(DOCK_ON, if (it) 1 else 0) }

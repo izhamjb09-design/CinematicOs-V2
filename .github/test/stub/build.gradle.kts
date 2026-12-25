@@ -9,6 +9,7 @@ android {
         create("viu") { dimension = "app"; applicationId = "com.vuclip.viu"; manifestPlaceholders["label"] = "Viu" }
         create("ytmusic") { dimension = "app"; applicationId = "com.google.android.apps.youtube.music"; manifestPlaceholders["label"] = "YT Music" }
         create("tube") { dimension = "app"; applicationId = "test.tube"; manifestPlaceholders["label"] = "TubeUji"; manifestPlaceholders["host"] = "www.youtube.com" }
+        create("kids") { dimension = "app"; applicationId = "com.google.android.apps.youtube.kids"; manifestPlaceholders["label"] = "KidsUji"; manifestPlaceholders["host"] = "www.youtubekids.com" }
         create("iqiyi") { dimension = "app"; applicationId = "com.iqiyi.i18n"; manifestPlaceholders["label"] = "iQIYI" }
     }
 }
