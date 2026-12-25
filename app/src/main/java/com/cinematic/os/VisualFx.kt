@@ -196,7 +196,11 @@ fun WeatherBackground(scene: String) {
     val perf = LocalPerf.current
     val moving = perf.moving
     var time by remember { mutableFloatStateOf(0f) }
-    if (moving) WhileVisible(scene to perf.frameMillis) { while (true) { delay(perf.frameMillis); if (!scrolling) time += perf.frameMillis / 1000f } }
+    if (moving) WhileVisible(scene to perf.frameMillis) {
+        // Real time, so it neither stops nor slows down while a page scrolls
+        var last = android.os.SystemClock.uptimeMillis()
+        while (true) { delay(perf.frameMillis); val now = android.os.SystemClock.uptimeMillis(); time += (now - last).coerceAtMost(100) / 1000f; last = now }
+    }
     val night = scene == "night" || currentWeather?.day == false
     Crossfade(scene, animationSpec = tween(900), label = "weather") { s ->
         Canvas(Modifier.fillMaxSize().clipToBounds()) {

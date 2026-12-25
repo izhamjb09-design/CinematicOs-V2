@@ -324,7 +324,6 @@ class MainActivity : ComponentActivity() {
                             LivePreview(chosen, { it.pkg in music || it.category == ApplicationInfo.CATEGORY_AUDIO }, ::open,
                                 { app -> vm.update(MOVIE) { app.pkg }; if (!prefs.isVideo(app)) vm.setVideo(app.pkg, true); tab = "Movies" }) { picker = "hero" }
                         }
-                        if (prefs.details == 1) item(span = { GridItemSpan(maxLineSpan) }) { HomeDetails(shown, { alerts = true }) { system = true } }
                         item(span = { GridItemSpan(maxLineSpan) }) { GuardHint(false) }
                         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "ios" } } }
                         val fav = shown.filter { it.pkg in prefs.fav }
@@ -353,7 +352,6 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             GamePosters(shown.filter(prefs::isGame), prefs.gamePosters, { vm.toggle(GPOSTERS, it) }, ::open)
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { if (prefs.details == 1) GameDetails(shown.filter(prefs::isGame)) { system = true }; Box(Modifier.reveal()) { GamePanel() } } }
                         section("Games", shown.filter(prefs::isGame), say("No games yet", "Belum ada permainan"))
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -367,7 +365,6 @@ class MainActivity : ComponentActivity() {
                     }
                     else -> {
                         if (prefs.details == 1) {
-                            item(span = { GridItemSpan(maxLineSpan) }) { AppsDetails(shown) }
                             val fresh = shown.filter { System.currentTimeMillis() - (facts.apps[it.pkg]?.installed ?: 0L) < 14 * 86_400_000L }.sortedByDescending { facts.apps[it.pkg]?.installed }
                             // A new tablet would list everything twice
                             if (fresh.isNotEmpty() && fresh.size < shown.size / 2) section(say("Newly installed", "Baru dipasang"), fresh.take(8), "")
@@ -388,17 +385,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } }
-        if (picker.isNotEmpty()) PanelTheme {
+        if (picker.isNotEmpty() && picker != "search") PanelTheme {
             when (picker) {
                 "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { vm.setVideo(it.pkg, !prefs.isVideo(it)) }) { picker = "" }
                 "game" -> AppPicker(tr("Games"), shown, prefs::isGame, { vm.setGame(it.pkg, !prefs.isGame(it)) }) { picker = "" }
-                "search" -> AppPicker(tr("Search apps"), shown, { false }, { picker = ""; open(it) }) { picker = "" }
                 "hidden" -> AppPicker(say("Hidden apps (tap to hide or show)", "Aplikasi tersembunyi (ketik untuk sorok atau tunjuk)"), apps, { it.pkg in prefs.hidden }, { vm.toggle(HIDDEN, it.pkg) }) { picker = "" }
                 "dock" -> AppPicker(tr("Dock") + say(" (up to $DOCK_LIMIT apps)", " (maksimum $DOCK_LIMIT aplikasi)"), shown, { it.pkg in prefs.pinned }, { pin(it) }) { picker = "" }
                 else -> AppPicker(say("Home preview", "Preview di Utama"), shown, { it.pkg in prefs.hero }, { vm.toggle(HERO, it.pkg) }) { picker = "" }
             }
         }
-        if (prefs.dockOn == 1 && site == null && widget < 0) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
+        // The search bar takes the place of the dock while it is open
+        if (picker == "search") PanelTheme { SearchDock(shown, { picker = ""; open(it) }) { picker = "" } }
+        else if (prefs.dockOn == 1 && site == null && widget < 0) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { ConnectivityHub(connectPage) { connect = false; connectPage = null } }
         }
@@ -484,7 +482,7 @@ class MainActivity : ComponentActivity() {
                         if (prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", Color(0xFF7A7F8A)) { vm.setWall("") }
                         PanelChoice(say("Music control background", "Latar kawalan muzik"), listOf(say("Off", "Mati"), say("Flowing colours", "Warna mengalir"), say("Moving cover", "Kulit album bergerak")), prefs.songWall) { vm.set(SONG_WALL, it) }
                         if (prefs.songWall > 0) PanelSwitch(say("Fill the whole Music tab", "Penuhi seluruh tab Muzik"), say("The song's colours behind the queue and search too", "Warna lagu di belakang giliran dan carian juga"), prefs.songWide == 1) { vm.set(SONG_WIDE, if (it) 1 else 0) }
-                        PanelSwitch(say("Full details", "Butiran lengkap"), say("Tablet facts, app use and sorting in the tabs", "Maklumat tablet, penggunaan app dan susunan dalam tab"), prefs.details == 1) { vm.set(DETAILS, if (it) 1 else 0) }
+                        PanelSwitch(say("Full details", "Butiran lengkap"), say("App use below the icons, new apps and sorting", "Penggunaan app di bawah ikon, app baru dan susunan"), prefs.details == 1) { vm.set(DETAILS, if (it) 1 else 0) }
                         PanelSwitch(say("Show the dock", "Papar dok"), say("App row at the bottom of the screen", "Barisan app di bawah skrin"), prefs.dockOn == 1) { vm.set(DOCK_ON, if (it) 1 else 0) }
                         if (prefs.dockOn == 1) PanelRow(tr("Dock"), "${shown.count { it.pkg in prefs.pinned }.coerceAtMost(DOCK_LIMIT)}/$DOCK_LIMIT app", "show", Color(0xFF1FA39A)) { leave { picker = "dock" } }
                         PanelRow(say("Home banner", "Banner Utama"), say("Apps shown in the banner", "App yang dipaparkan"), "visual", Color(0xFFD8475C)) { leave { picker = "hero" } }

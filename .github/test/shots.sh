@@ -31,6 +31,10 @@ if [ "$FOCUS" = sites ]; then
 tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 6; adb shell input tap 1500 700; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 -iE 'ResumedActivity')"; adb logcat -d | grep -E "START u0" | tail -4 | cut -c1-260
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 try(){ for t in 1 2 3 4 5; do r=$(tap "$1"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
+if [ "$FOCUS" = search ]; then
+adb shell appops set $P android:get_usage_stats allow; shot home1 2; try Permainan; shot game 10; try Aplikasi; shot apps 5
+try "Cari aplikasi"; shot search_open 3; adb shell input text c; shot search_c 2; adb shell input text am; shot search_cam 2; adb shell input keyevent 66; shot search_go 4; adb shell dumpsys activity activities | grep -m1 -i ResumedActivity
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = details ]; then
 adb shell appops set $P android:get_usage_stats allow; adb shell input keyevent HOME; sleep 1; adb shell am start -n $P/.MainActivity >/dev/null; shot home1 8; adb shell input swipe 1200 1500 1200 700 900; shot home2 2
 try Filem; shot film 12; adb shell input tap 200 900; shot film_info 3; try Tutup; try Muzik; shot music 8; adb shell cmd media_session dispatch next; shot music_next 4; adb shell input swipe 1200 1500 1200 600 900; shot music2 3
