@@ -271,8 +271,10 @@ class MainActivity : ComponentActivity() {
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { MusicTabWallpaper() }
-        EdgeGlow()
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
+        val film = rememberFilm(shown.filter(prefs::isVideo), tab == "Movies" && site == null)
+        AnimatedVisibility(tab == "Movies" && site == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(film) }
+        EdgeGlow()
         // Sideways swipes that no row, slider or website has used move to the next tab
         val slide = remember { Animatable(0f) }
         val slides = rememberCoroutineScope()
@@ -303,6 +305,7 @@ class MainActivity : ComponentActivity() {
             val grid = key(tab) { rememberLazyGridState() }
             val gridNow by rememberUpdatedState(grid)
             QuietWhile { gridNow.isScrollInProgress }
+            SideEffect { if (tab == "Movies") film.scroll = { if (grid.firstVisibleItemIndex == 0) grid.firstVisibleItemScrollOffset.toFloat() else 5000f } }
             // Room for the dock below the lists
             val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
@@ -341,8 +344,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     "Movies" -> {
+                        item(span = { GridItemSpan(maxLineSpan) }) { FilmWords(film, prefs.watch, ::open) { vm.toggle(WATCH, it) } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(shown.filter(prefs::isVideo), film.now?.app, ::open) { picker = "video" } }
                         item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, ::open) { vm.toggle(WATCH, it) } }
-                        section("Your streaming apps", shown.filter(prefs::isVideo), "No supported apps found")
                     }
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {

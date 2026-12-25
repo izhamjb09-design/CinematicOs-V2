@@ -31,6 +31,9 @@ if [ "$FOCUS" = sites ]; then
 tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 6; adb shell input tap 1500 700; sleep 6; echo "SONG $(adb shell dumpsys activity activities | grep -m1 -iE 'ResumedActivity')"; adb logcat -d | grep -E "START u0" | tail -4 | cut -c1-260
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 try(){ for t in 1 2 3 4 5; do r=$(tap "$1"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
+if [ "$FOCUS" = film ]; then
+try Filem; shot film_a 14; shot film_b 5; shot film_c 8; shot film_d 11; shot film_e 11; try Butiran; shot film_info 3; try Tutup; adb shell input swipe 1200 1500 1200 700 900; shot film_low 3
+try Muzik; shot after 3; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = search ]; then
 adb shell appops set $P android:get_usage_stats allow; shot home1 2; try Permainan; shot game 10; try Aplikasi; shot apps 5
 adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 10; echo "GFX idle10s $(adb shell dumpsys gfxinfo $P | grep -m1 'Total frames')"

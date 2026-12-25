@@ -47,7 +47,7 @@ private class SongLook(val key: String, val full: ImageBitmap?, val blob: ImageB
 private const val SIDE_PX = 64
 
 /** White spot with a soft edge, coloured while drawing. */
-private val spot: ImageBitmap by lazy {
+internal val spot: ImageBitmap by lazy {
     val p = IntArray(SIDE_PX * SIDE_PX) { i -> (fade(i) * 255).toInt() shl 24 or 0xFFFFFF }
     Bitmap.createBitmap(p, SIDE_PX, SIDE_PX, Bitmap.Config.ARGB_8888).asImageBitmap()
 }

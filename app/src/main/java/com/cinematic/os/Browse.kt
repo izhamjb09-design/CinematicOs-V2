@@ -191,7 +191,7 @@ private fun SlideView(slide: Slide?, tools: List<Pair<String, () -> Unit>>, empt
     }
 }
 
-private val channels = mapOf("com.netflix.mediaclient" to "Netflix", "com.disney.disneyplus" to "Disney+", "com.vuclip.viu" to "Viu",
+internal val channels = mapOf("com.netflix.mediaclient" to "Netflix", "com.disney.disneyplus" to "Disney+", "com.vuclip.viu" to "Viu",
     "com.iqiyi.i18n" to "iQIYI", "com.amazon.avod.thirdpartyclient" to "Prime Video", "com.google.android.youtube" to "YouTube",
     "com.tencent.qqlivei18n" to "Tencent QQ", "com.bstar.intl" to "Bilibili", "com.apple.atve.androidtv.appletv" to "Apple TV")
 

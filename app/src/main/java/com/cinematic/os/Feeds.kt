@@ -44,7 +44,7 @@ private suspend fun fetch(context: Context, key: String, url: String, maxAge: Lo
             connection.inputStream.use { it.readBytes().decodeToString() }.also { text ->
                 runCatching { JSONObject(text) }.recoverCatching { JSONArray(text) }.getOrThrow()
                 file.writeText(text)
-                folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(60)?.forEach { it.delete() }
+                folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(120)?.forEach { it.delete() }
             }
         } finally { connection.disconnect() }
     } catch (e: CancellationException) { throw e } catch (e: Exception) { if (file.exists()) file.readText() else throw e }
@@ -143,6 +143,12 @@ object Feeds {
         try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", 72 * HOUR)) }
         catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     }).distinctBy { it.id }.sortedByDescending { it.weight }
+    /** A wide scene from the show, empty when TVmaze has none. */
+    suspend fun scene(c: Context, id: Int): String {
+        val wide = JSONArray(fetch(c, "tv-scene-$id", "https://api.tvmaze.com/shows/$id/images", 168 * HOUR)).objects().filter { it.optString("type") == "background" }
+        val best = wide.firstOrNull { it.optBoolean("main") } ?: wide.firstOrNull()
+        return best?.optJSONObject("resolutions")?.optJSONObject("original")?.optString("url").orEmpty()
+    }
     suspend fun shows(c: Context, query: String) = parseShowSearch(fetch(c, "tv-$query", "https://api.tvmaze.com/search/shows?q=${q(query)}", 24 * HOUR))
 }
 
