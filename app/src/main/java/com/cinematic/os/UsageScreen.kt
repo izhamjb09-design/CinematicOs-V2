@@ -34,14 +34,14 @@ fun hasUsageAccess(context: Context): Boolean =
     context.getSystemService(AppOpsManager::class.java)
         .unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
 
-private fun dayStarts(): List<Long> = (6 downTo 0).map { back ->
+internal fun dayStarts(): List<Long> = (6 downTo 0).map { back ->
     Calendar.getInstance().apply {
         add(Calendar.DAY_OF_YEAR, -back)
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 }
 
-private fun readUsage(context: Context, days: List<Long>): Map<String, AppUsage> {
+internal fun readUsage(context: Context, days: List<Long>): Map<String, AppUsage> {
     val now = System.currentTimeMillis()
     val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(days.first() - 3 * 3_600_000L, now)
     val event = UsageEvents.Event()

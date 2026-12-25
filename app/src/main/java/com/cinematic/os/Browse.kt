@@ -122,7 +122,8 @@ private fun <T> FeedStatus(feed: Feed<T>) {
 // ---- Banner ----
 
 class Slide(val key: String, val title: String, val subtitle: String, val image: Any?, val poster: Boolean = false,
-            val icon: ImageBitmap? = null, val credit: String = "", val actions: List<Pair<String, () -> Unit>> = emptyList())
+            val icon: ImageBitmap? = null, val credit: String = "", val actions: List<Pair<String, () -> Unit>> = emptyList(),
+            val facts: List<String> = emptyList(), val about: String = "")
 
 /** Wide banner: swipe it by hand, or let it move by itself. Tall posters are shown whole on the right over a dimmed copy. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -139,7 +140,7 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
     if (!calm) WhileVisible(listOf(count, paused, page, pager.isScrollInProgress)) {
         if (count > 1 && !paused && !pager.isScrollInProgress) { delay(7000); go(page + 1) }
     }
-    Box(Modifier.fillMaxWidth().height(330.dp).clip(RoundedCornerShape(Radius.large))
+    Box(Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(Radius.large))
         .background(Brush.linearGradient(listOf(Color(0xFF14202E), Color(0xFF0A0E15))))) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { slides.getOrNull(it)?.key ?: "empty$it" }) { index -> SlideView(slides.getOrNull(index), tools, empty, index == page) }
         if (count > 1) CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -177,6 +178,8 @@ private fun SlideView(slide: Slide?, tools: List<Pair<String, () -> Unit>>, empt
             Column(Modifier.align(Alignment.BottomStart).padding(28.dp).fillMaxWidth(.6f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(slide?.title ?: empty, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (!slide?.subtitle.isNullOrEmpty()) Text(slide!!.subtitle, color = Color.White.copy(alpha = .8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                FactRow(slide?.facts.orEmpty(), true)
+                if (!slide?.about.isNullOrEmpty()) Text(slide!!.about, color = Color.White.copy(alpha = .8f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     slide?.actions?.forEach { (name, click) -> Button(click, colors = white) { Text(name, maxLines = 1) } }
                     tools.forEach { (name, click) -> Button(click, colors = dim) { Text(name, maxLines = 1) } }
@@ -206,12 +209,12 @@ fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit,
             val shows = if (channel == null) emptyList() else attempt { Feeds.week(context) }.orEmpty().filter { it.channel == channel }.take(4)
             val songs = if (isMusic(app)) attempt { Feeds.songs(context, "") }.orEmpty().take(4) else emptyList()
             when {
-                shows.isNotEmpty() -> shows.map { Slide("${app.pkg}${it.id}", it.title, say("New this week on ", "Baharu minggu ini di ") + "${it.channel} · ${it.detail}", it.image, true, credit = "TVmaze.com", actions = go) }
-                songs.isNotEmpty() -> songs.map { Slide("${app.pkg}${it.id}", it.title, it.artist + say(" · Popular in Malaysia", " · Popular di Malaysia"), it.art, true, credit = "iTunes", actions = go) }
+                shows.isNotEmpty() -> shows.map { Slide("${app.pkg}${it.id}", it.title, say("New this week on ", "Baharu minggu ini di ") + "${it.channel} · ${it.detail}", it.image, true, credit = "TVmaze.com", actions = go, facts = it.facts().take(5), about = it.about) }
+                songs.isNotEmpty() -> songs.map { Slide("${app.pkg}${it.id}", it.title, it.artist + say(" · Popular in Malaysia", " · Popular di Malaysia"), it.art, true, credit = "iTunes", actions = go, about = it.detail) }
                 else -> {
                     val page = attempt { Feeds.app(context, app) }
                     if (page == null || page.shots.isEmpty()) listOf(Slide(app.pkg, app.name, "", null, icon = app.icon, actions = go))
-                    else page.shots.take(3).mapIndexed { n, shot -> Slide("${app.pkg}$n", app.name, page.about, shot, true, credit = say("App Store pictures", "Gambar App Store"), actions = go) }
+                    else page.shots.take(3).mapIndexed { n, shot -> Slide("${app.pkg}$n", app.name, page.about, shot, true, credit = say("App Store pictures and details", "Gambar dan maklumat App Store"), actions = go, facts = page.facts()) }
                 }
             }
         }
@@ -229,7 +232,9 @@ fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit,
 // ---- Movies ----
 
 @Composable
-fun ShowBrowser(watch: Set<String>, toggle: (String) -> Unit) {
+fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, toggle: (String) -> Unit) {
+    var chosen by remember { mutableStateOf<Show?>(null) }
+    chosen?.let { s -> ShowDetails(s, s.title in watch, apps.find { channels[it.pkg] == s.channel }, { toggle(s.title) }, open) { chosen = null } }
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val feed = rememberFeed(query.trim(), if (query.isBlank()) 0 else 500) {
@@ -247,16 +252,18 @@ fun ShowBrowser(watch: Set<String>, toggle: (String) -> Unit) {
         LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(feed.data.orEmpty(), key = { it.id }) { show ->
                 val saved = show.title in watch
-                Column(Modifier.width(150.dp).clip(RoundedCornerShape(Radius.medium)).clickable { toggle(show.title) }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.width(170.dp).clip(RoundedCornerShape(Radius.medium)).clickable { chosen = show }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box {
-                        AsyncImage(show.image, null, Modifier.size(150.dp, 215.dp).clip(RoundedCornerShape(Radius.medium))
+                        AsyncImage(show.image, null, Modifier.size(170.dp, 240.dp).clip(RoundedCornerShape(Radius.medium))
                             .background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
-                        Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = CircleShape, color = Color(0xB3080B10), contentColor = Color.White) {
-                            Box(Modifier.padding(7.dp)) { LineIcon(if (saved) "check" else "plus", size = 16.dp) }
+                        if (show.rating.isNotEmpty()) Text("★ ${show.rating}", Modifier.align(Alignment.BottomStart).padding(8.dp).clip(CircleShape).background(Color(0xCC080B10)).padding(horizontal = 9.dp, vertical = 4.dp), color = Color(0xFFFFD66B), style = MaterialTheme.typography.labelMedium)
+                        Surface({ toggle(show.title) }, Modifier.align(Alignment.TopEnd).padding(8.dp).semantics { contentDescription = tr("Watchlist") }, shape = CircleShape, color = Color(0xB3080B10), contentColor = Color.White) {
+                            Box(Modifier.padding(9.dp)) { LineIcon(if (saved) "check" else "plus", size = 16.dp) }
                         }
                     }
                     Text(show.title, Modifier.padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                    Text(listOf(show.channel, show.detail).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(start = 6.dp, end = 4.dp, bottom = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                    Text(listOf(show.channel, show.detail).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(horizontal = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                    Text(show.genres.take(2).joinToString(", ") { genreName(it) }, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .65f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -351,6 +358,7 @@ fun MusicBrowser(selected: String, apps: List<App>) {
                                     Column(Modifier.weight(1f)) {
                                         Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                                         Text(if (sending == song.id) say("Starting…", "Memulakan…") else song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                        if (song.detail.isNotEmpty()) Text(song.detail, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .62f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                                     }
                                     val on = sampler.playing == song.id
                                     if (song.preview.startsWith("https://")) TextButton({

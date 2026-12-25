@@ -77,7 +77,7 @@ private val LINE_ICONS = mapOf(
     "files" to "M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4",
     "clipboard" to "M8 8h12v13H8zM16 8V3H4v13h4",
     "more" to "M5 12h.01M12 12h.01M19 12h.01",
-    "bell" to "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4",
+    "calendar" to "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5", "timer" to "M12 7a7 7 0 1 0 .01 0M12 14V10M9 3h6", "game" to "M7 8h10a5 5 0 0 1 4.500 7l-1 2.500a2 2 0 0 1-3.500.3L15.500 16h-7L7 17.800a2 2 0 0 1-3.500-.3L2.500 15A5 5 0 0 1 7 8zM8 10.500v3M6.500 12h3M15.500 12h2", "bell" to "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4",
     "cloud" to "M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.500 1.500A3.500 3.500 0 0 1 18 18z",
     "rain" to "M7 14a4 4 0 0 1 0-8 6 6 0 0 1 11.500 1.500A3.300 3.300 0 0 1 18 14zM8 18l-1 3M12 18l-1 3M16 18l-1 3",
     "volume" to "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6",

@@ -292,7 +292,8 @@ class MainActivity : ComponentActivity() {
             }) { c, d -> c.consume(); moved += d; speed.addPosition(c.uptimeMillis, c.position); slides.launch { slide.snapTo(moved * .55f) } }
         }
         val sliding = Modifier.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
-        Column(Modifier.fillMaxSize().then(swipeTabs)
+        val facts = rememberAppFacts(shown, prefs.details == 1)
+        CompositionLocalProvider(LocalAppFacts provides facts) { Column(Modifier.fillMaxSize().then(swipeTabs)
             .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp)) {
             TopBar(tabs, tab, { tab = it }, { picker = "search" }, { alerts = true }, { openControls() }) { menu = "main" }
             val video = shown.filter(prefs::isVideo)
@@ -323,12 +324,15 @@ class MainActivity : ComponentActivity() {
                             LivePreview(chosen, { it.pkg in music || it.category == ApplicationInfo.CATEGORY_AUDIO }, ::open,
                                 { app -> vm.update(MOVIE) { app.pkg }; if (!prefs.isVideo(app)) vm.setVideo(app.pkg, true); tab = "Movies" }) { picker = "hero" }
                         }
+                        if (prefs.details == 1) item(span = { GridItemSpan(maxLineSpan) }) { HomeDetails(shown, { alerts = true }) { system = true } }
                         item(span = { GridItemSpan(maxLineSpan) }) { GuardHint(false) }
                         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "ios" } } }
                         val fav = shown.filter { it.pkg in prefs.fav }
                         val recent = prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }
                         if (fav.isNotEmpty()) section("Favourites", fav, "")
                         if (recent.isNotEmpty()) section("Recently opened", recent, "")
+                        val top = shown.filter { (facts.apps[it.pkg]?.today ?: 0L) >= 60_000 }.sortedByDescending { facts.apps[it.pkg]?.today }.take(8)
+                        if (top.isNotEmpty()) section(say("Most used today", "Paling kerap hari ini"), top, "")
                         if (fav.isEmpty() && recent.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(say("Tip: long-press an app in Apps to pin it or add a favourite.",
                                 "Petua: tekan lama aplikasi di tab Aplikasi untuk semat atau jadikan kegemaran."),
@@ -336,7 +340,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     "Movies" -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch) { vm.toggle(WATCH, it) } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, ::open) { vm.toggle(WATCH, it) } }
                         section("Your streaming apps", shown.filter(prefs::isVideo), "No supported apps found")
                     }
                     "Music" -> {
@@ -349,7 +353,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             GamePosters(shown.filter(prefs::isGame), prefs.gamePosters, { vm.toggle(GPOSTERS, it) }, ::open)
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { GamePanel() } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { if (prefs.details == 1) GameDetails(shown.filter(prefs::isGame)) { system = true }; Box(Modifier.reveal()) { GamePanel() } } }
                         section("Games", shown.filter(prefs::isGame), say("No games yet", "Belum ada permainan"))
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -362,11 +366,28 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     else -> {
-                        section("Apps", shown, "No apps found")
+                        if (prefs.details == 1) {
+                            item(span = { GridItemSpan(maxLineSpan) }) { AppsDetails(shown) }
+                            val fresh = shown.filter { System.currentTimeMillis() - (facts.apps[it.pkg]?.installed ?: 0L) < 14 * 86_400_000L }.sortedByDescending { facts.apps[it.pkg]?.installed }
+                            // A new tablet would list everything twice
+                            if (fresh.isNotEmpty() && fresh.size < shown.size / 2) section(say("Newly installed", "Baru dipasang"), fresh.take(8), "")
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    (listOf(say("Name", "Nama"), say("Newest", "Terbaharu")) + if (facts.usage) listOf(say("Most used today", "Paling kerap hari ini")) else emptyList()).forEachIndexed { i, name ->
+                                        FilterChip(prefs.appSort == i, { vm.set(APP_SORT, i) }, { Text(name) })
+                                    }
+                                }
+                            }
+                        }
+                        section("Apps", when (if (prefs.details == 1) prefs.appSort else 0) {
+                            1 -> shown.sortedByDescending { facts.apps[it.pkg]?.installed ?: 0L }
+                            2 -> shown.sortedByDescending { facts.apps[it.pkg]?.today ?: 0L }
+                            else -> shown
+                        }, "No apps found")
                     }
                 }
             }
-        }
+        } }
         if (picker.isNotEmpty()) PanelTheme {
             when (picker) {
                 "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { vm.setVideo(it.pkg, !prefs.isVideo(it)) }) { picker = "" }
@@ -463,6 +484,7 @@ class MainActivity : ComponentActivity() {
                         if (prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", Color(0xFF7A7F8A)) { vm.setWall("") }
                         PanelChoice(say("Music control background", "Latar kawalan muzik"), listOf(say("Off", "Mati"), say("Flowing colours", "Warna mengalir"), say("Moving cover", "Kulit album bergerak")), prefs.songWall) { vm.set(SONG_WALL, it) }
                         if (prefs.songWall > 0) PanelSwitch(say("Fill the whole Music tab", "Penuhi seluruh tab Muzik"), say("The song's colours behind the queue and search too", "Warna lagu di belakang giliran dan carian juga"), prefs.songWide == 1) { vm.set(SONG_WIDE, if (it) 1 else 0) }
+                        PanelSwitch(say("Full details", "Butiran lengkap"), say("Tablet facts, app use and sorting in the tabs", "Maklumat tablet, penggunaan app dan susunan dalam tab"), prefs.details == 1) { vm.set(DETAILS, if (it) 1 else 0) }
                         PanelSwitch(say("Show the dock", "Papar dok"), say("App row at the bottom of the screen", "Barisan app di bawah skrin"), prefs.dockOn == 1) { vm.set(DOCK_ON, if (it) 1 else 0) }
                         if (prefs.dockOn == 1) PanelRow(tr("Dock"), "${shown.count { it.pkg in prefs.pinned }.coerceAtMost(DOCK_LIMIT)}/$DOCK_LIMIT app", "show", Color(0xFF1FA39A)) { leave { picker = "dock" } }
                         PanelRow(say("Home banner", "Banner Utama"), say("Apps shown in the banner", "App yang dipaparkan"), "visual", Color(0xFFD8475C)) { leave { picker = "hero" } }
@@ -576,6 +598,8 @@ class MainActivity : ComponentActivity() {
                 .padding(if (isCardPack(prefs.icons)) 6.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.ambient()) { AppIcon(app, if (isCardPack(prefs.icons)) app.name else null, 72.dp * LocalIconLook.current.scale) }
                 if (!isCardPack(prefs.icons) || prefs.cardName == 0 || (prefs.cardName == 1 && prefs.cardForm == 2)) Text(app.name, Modifier.padding(top = 7.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .92f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val line = LocalAppFacts.current.apps[app.pkg]?.line().orEmpty()
+                if (line.isNotEmpty()) Text(line, Modifier.padding(top = 1.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .6f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(menu, { menu = false }) {
                 fun act(f: () -> Unit) = { menu = false; f() }

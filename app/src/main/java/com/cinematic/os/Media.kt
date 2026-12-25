@@ -186,6 +186,15 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
                         }
                         Text(title ?: say("Choose a song", "Pilih satu lagu"), style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = .82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val more = remember(songId, player?.sessionToken) {
+                            val queue = runCatching { player?.queue }.getOrNull().orEmpty()
+                            val at = queue.indexOfFirst { it.queueId == state?.activeQueueItemId }
+                            val year = data?.getLong(MediaMetadata.METADATA_KEY_YEAR) ?: 0L
+                            listOfNotNull(data?.getString(MediaMetadata.METADATA_KEY_ALBUM)?.takeIf { it.isNotBlank() }, year.takeIf { it > 0 }?.toString(),
+                                if (at >= 0) say("Song ${at + 1} of ${queue.size}", "Lagu ${at + 1} daripada ${queue.size}") else null,
+                                queue.getOrNull(at + 1)?.takeIf { at >= 0 }?.description?.title?.let { say("Next: ", "Seterusnya: ") + it }).joinToString(" · ")
+                        }
+                        if (more.isNotEmpty()) Text(more, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         WaveBar(drag ?: if (length > 0) position / length.toFloat() else 0f, playing, length > 0) { p, done -> if (done) { player?.transportControls?.seekTo((p * length).toLong()); drag = null } else drag = p }
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(time(drag?.let { (it * length).toLong() } ?: position)); Text(time(maxOf(length, 0L))) }
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {

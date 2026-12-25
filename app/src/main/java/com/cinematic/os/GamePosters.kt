@@ -51,12 +51,31 @@ fun GamePosters(games: List<App>, saved: Set<String>, toggle: (String) -> Unit, 
         Slide(raw, p[1], tr("Your poster"), p[0], actions = listOf(tr("View in AppGallery") to { if (p[2].isEmpty()) findInStore(p[1]) else view(p[2]) }, tr("Remove") to { toggle(raw) }))
     } + ads.data.orEmpty().map { g ->
         Slide(g.id, g.name, "${g.maker} · " + say("Released ", "Dikeluarkan ") + g.released, g.shots.first(), true, credit = say("Popular new games · App Store Malaysia", "Permainan baharu popular · App Store Malaysia"),
-            actions = listOf(say("Search in AppGallery", "Cari di AppGallery") to { findInStore(g.name) }))
+            actions = listOf(say("Search in AppGallery", "Cari di AppGallery") to { findInStore(g.name) }), facts = g.facts(), about = g.about)
     } + games.map { Slide(it.pkg, it.name, say("Installed", "Sudah dipasang"), null, icon = it.icon, actions = listOf(tr("Play") to { open(it) })) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Banner(slides, listOf(tr("Add poster") to { image = ""; name = ""; link = ""; adding = true }),
             if (ads.failed) say("New games could not load", "Permainan baharu tidak dapat dimuatkan") else say("Loading new games…", "Memuatkan permainan baharu…"))
         if (ads.failed) TextButton(ads.retry) { Text(say("New games could not load. Try again", "Permainan baharu tidak dapat dimuatkan. Cuba lagi")) }
+        if (!ads.data.isNullOrEmpty()) {
+            Text(say("Popular new games", "Permainan baharu popular"), Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
+            androidx.compose.foundation.lazy.LazyRow(Modifier.reveal().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(ads.data.orEmpty().size) { i ->
+                    val g = ads.data.orEmpty()[i]
+                    Surface({ findInStore(g.name) }, Modifier.width(290.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.medium), color = MaterialTheme.colorScheme.surface.copy(alpha = .58f), contentColor = MaterialTheme.colorScheme.onBackground) {
+                        Row(Modifier.padding(12.dp), Arrangement.spacedBy(12.dp), androidx.compose.ui.Alignment.CenterVertically) {
+                            coil.compose.AsyncImage(g.icon, null, Modifier.size(68.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)))
+                            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                                Text(g.name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                                Text(g.maker, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                                Text(g.facts().take(3).joinToString(" · "), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                                Text(say("Released ", "Dikeluarkan ") + g.released, maxLines = 1, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .62f), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     if (adding) {
         val valid = link.isBlank() || link.startsWith("https://") || link.startsWith("appmarket://")

@@ -39,7 +39,7 @@ data class Report(val internal: Space, val removable: List<Space>, val apps: Lon
                   val categories: List<Pair<String, Category>>, val large: List<FileSize>)
 data class FolderReport(val files: Int, val bytes: Long, val large: List<FileSize>, val partial: Boolean)
 
-private fun internalSpace(context: Context): Space = runCatching {
+internal fun internalSpace(context: Context): Space = runCatching {
     val stats = context.getSystemService(StorageStatsManager::class.java)
     Space(stats.getTotalBytes(StorageManager.UUID_DEFAULT), stats.getFreeBytes(StorageManager.UUID_DEFAULT))
 }.getOrElse { StatFs(Environment.getDataDirectory().path).let { Space(it.totalBytes, it.availableBytes) } }

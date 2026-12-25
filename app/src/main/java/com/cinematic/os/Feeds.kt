@@ -15,10 +15,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // Song, album and game details: Apple iTunes Search API. TV schedule: TVmaze.com (CC BY-SA).
-data class Song(val id: String, val title: String, val artist: String, val art: String, val preview: String)
+data class Song(val id: String, val title: String, val artist: String, val art: String, val preview: String, val detail: String = "")
 data class Album(val id: String, val title: String, val artist: String, val art: String)
-data class Show(val id: Int, val title: String, val channel: String, val detail: String, val image: String, val weight: Int)
-data class StoreApp(val id: String, val name: String, val maker: String, val icon: String, val shots: List<String>, val released: String, val about: String)
+data class Show(val id: Int, val title: String, val channel: String, val detail: String, val image: String, val weight: Int,
+                val rating: String = "", val genres: List<String> = emptyList(), val about: String = "", val year: String = "", val language: String = "", val minutes: Int = 0,
+                val episode: String = "", val date: String = "") {
+    fun facts() = listOfNotNull(rating.ifEmpty { null }?.let { "★ $it" }) + genres.take(2).map(::genreName) + listOf(year, if (minutes > 0) "$minutes min" else "", language).filter { it.isNotEmpty() }
+}
+data class StoreApp(val id: String, val name: String, val maker: String, val icon: String, val shots: List<String>, val released: String, val about: String,
+                    val rating: String = "", val genre: String = "", val size: String = "", val age: String = "", val version: String = "") {
+    fun facts() = listOf(rating, genre, size, age).filter { it.isNotEmpty() }
+}
 
 private const val HOUR = 3_600_000L
 private const val STORE = "https://itunes.apple.com"
@@ -46,6 +53,10 @@ private suspend fun fetch(context: Context, key: String, url: String, maxAge: Lo
 private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
 private fun JSONObject.label(key: String) = optJSONObject(key)?.optString("label").orEmpty()
 private fun JSONObject.word(key: String) = if (isNull(key)) "" else optString(key)
+private fun length(ms: Long) = if (ms <= 0) "" else "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+private fun line(vararg parts: String) = parts.filter { it.isNotEmpty() }.joinToString(" · ")
+/** Text of a small piece of HTML. */
+fun plainText(html: String) = html.replace(Regex("<[^>]*>"), "").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").trim()
 private fun bigger(url: String) = url.replace(Regex("/\\d+x\\d+bb"), "/400x400bb")
 
 private fun chart(text: String): List<JSONObject> = JSONObject(text).getJSONObject("feed").optJSONArray("entry")?.objects().orEmpty()
@@ -58,9 +69,11 @@ private fun JSONObject.sample(): String {
 
 fun parseSongs(text: String): List<Song> {
     val json = JSONObject(text)
-    return if (json.has("feed")) chart(text).map { Song(it.storeId(), it.label("im:name"), it.label("im:artist"), it.cover(), it.sample()) }.distinctBy { it.id }
+    return if (json.has("feed")) chart(text).map { Song(it.storeId(), it.label("im:name"), it.label("im:artist"), it.cover(), it.sample(),
+        line(it.optJSONObject("im:collection")?.label("im:name").orEmpty(), it.label("im:releaseDate").take(4))) }.distinctBy { it.id }
     else json.getJSONArray("results").objects().filter { it.optString("wrapperType") == "track" }.map {
-        Song(it.optString("trackId"), it.word("trackName"), it.word("artistName"), bigger(it.word("artworkUrl100")), it.word("previewUrl"))
+        Song(it.optString("trackId"), it.word("trackName"), it.word("artistName"), bigger(it.word("artworkUrl100")), it.word("previewUrl"),
+            line(it.word("collectionName"), it.word("releaseDate").take(4), length(it.optLong("trackTimeMillis"))))
     }.distinctBy { it.id }
 }
 
@@ -76,18 +89,22 @@ fun parseStoreApps(text: String): List<StoreApp> = JSONObject(text).getJSONArray
     fun list(key: String) = a.optJSONArray(key)?.let { l -> List(l.length()) { l.getString(it) } }.orEmpty()
     StoreApp(a.optString("trackId"), a.word("trackName"), a.word("artistName"), a.word("artworkUrl512").ifEmpty { a.word("artworkUrl100") },
         // Tablet pictures suit the wide banner better
-        list("ipadScreenshotUrls").ifEmpty { list("screenshotUrls") }, a.word("releaseDate").take(10), a.word("description").lineSequence().firstOrNull().orEmpty())
+        list("ipadScreenshotUrls").ifEmpty { list("screenshotUrls") }, a.word("releaseDate").take(10), a.word("description").lineSequence().firstOrNull().orEmpty(),
+        a.optDouble("averageUserRating", 0.0).let { r -> if (r > 0) "★ %.1f".format(r) else "" }, a.word("primaryGenreName"),
+        a.word("fileSizeBytes").toLongOrNull()?.let(::formatBytes).orEmpty(), a.word("contentAdvisoryRating"), a.word("version"))
 }
 
-private fun JSONObject.toShow(detail: String): Show {
+private fun JSONObject.toShow(detail: String, episode: String = "", date: String = ""): Show {
     val channel = optJSONObject("webChannel") ?: optJSONObject("network")
     val image = optJSONObject("image")
-    return Show(optInt("id"), word("name"), channel?.word("name").orEmpty(), detail, image?.word("original").orEmpty().ifEmpty { image?.word("medium").orEmpty() }, optInt("weight"))
+    return Show(optInt("id"), word("name"), channel?.word("name").orEmpty(), detail, image?.word("original").orEmpty().ifEmpty { image?.word("medium").orEmpty() }, optInt("weight"),
+        optJSONObject("rating")?.optDouble("average", 0.0)?.takeIf { it > 0 }?.toString().orEmpty(), optJSONArray("genres")?.let { g -> List(g.length()) { g.getString(it) } }.orEmpty(),
+        plainText(word("summary")), word("premiered").take(4), word("language"), if (isNull("runtime")) optInt("averageRuntime") else optInt("runtime"), episode, date)
 }
 
 fun parseSchedule(text: String): List<Show> = JSONArray(text).objects().mapNotNull { e ->
     val show = e.optJSONObject("_embedded")?.optJSONObject("show") ?: return@mapNotNull null
-    show.toShow("S${e.optInt("season")} E${e.optInt("number")}")
+    show.toShow("S${e.optInt("season")} E${e.optInt("number")}", e.word("name"), e.word("airdate"))
 }.filter { it.image.isNotEmpty() }.distinctBy { it.id }.sortedByDescending { it.weight }
 
 fun parseShowSearch(text: String): List<Show> = JSONArray(text).objects().mapNotNull { it.optJSONObject("show") }
