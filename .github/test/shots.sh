@@ -58,7 +58,9 @@ python3 .github/test/kidsapi.py > /tmp/api.log 2>&1 &
 type_(){ try "$1" "${3:-0}"; sleep 1; adb shell input keyevent 123; adb shell input keyevent $(printf '67 %.0s' $(seq 1 45)); adb shell input text "$2"; sleep 1; }
 adb shell settings put secure show_ime_with_hard_keyboard 0
 try Kids; sleep 12; try "Sediakan pemain"; sleep 2; type_ "PIN baharu" 2468; type_ "Ulang PIN" 2468; try "Simpan PIN"; sleep 2
-type_ "Kunci API" KUNCIUJI; try "Semak kunci"; sleep 3; type_ "Alamat halaman" "http://10.0.2.2:8099/stub/"; try "Semak halaman"; sleep 3; try "Saya sudah menandakan halaman ini"; sleep 1
+# Slow emulators drop letters, so each entry is repeated until the launcher itself accepts it
+sure(){ for n in 1 2 3 4; do type_ "$1" "$2"; try "$3"; sleep 4; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -q "$4" && { echo "SURE $1 after $n"; return; }; done; echo "MISSING $4"; }
+sure "Kunci API" KUNCIUJI "Semak kunci" "Kunci berfungsi"; sure "Alamat halaman" "http://10.0.2.2:8099/stub/" "Semak halaman" "Halaman pemain dijumpai"; try "Saya sudah menandakan halaman ini"; sleep 1
 try Tutup; shot q_home 6; try "Main sekarang"; shot q_play 7; try Jeda; shot q_pause 2; try "Skrin penuh"; shot q_full 3; try Main; shot q_full2 3; adb shell input keyevent BACK; shot q_small 2; try "Video seterusnya"; shot q_next 7
 adb shell settings put system user_rotation 1; shot q_port 6; adb shell settings put system user_rotation 0; sleep 3
 echo "KIDS before $(adb shell dumpsys meminfo $P | grep -E 'WebViews')"; try Muzik; sleep 4; echo "KIDS after $(adb shell dumpsys meminfo $P | grep -E 'WebViews')"; try Kids; shot q_back 6
