@@ -13,7 +13,7 @@ k=int(sys.argv[2])
 if len(H)>k: print(*H[k])
 PY
 ); if [ -z "$xy" ]; then echo "MISSING $1"; else adb shell input tap $xy; fi; }
-logs(){ adb logcat -b crash -d | grep -A6 "FATAL EXCEPTION" | sed "s/^/CRASH /" | cut -c1-300 | head -30; adb logcat -d -s AndroidRuntime:E DEBUG:F chromium:E libc:F | tail -60 | cut -c1-300; adb logcat -d | grep -E "START u0|has died|crash" | tail -15 | cut -c1-300; }
+logs(){ adb logcat -b crash -d | grep -A6 "Process: $P" | sed "s/^/CRASH /" | cut -c1-300 | head -30; adb logcat -d -s AndroidRuntime:E DEBUG:F chromium:E libc:F | tail -60 | cut -c1-300; adb logcat -d | grep -E "START u0|has died|crash" | tail -15 | cut -c1-300; }
 adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell svc wifi disable; adb shell svc data disable
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
@@ -67,6 +67,12 @@ adb shell am force-stop $P; back; try Kids; top "KIDS IN GBOX after restart"; ba
 box $G drop kids; back; try Utama; sleep 2; try Kids; top "shortcut switched off"; see off "belum dijumpai"
 adb uninstall $G >/dev/null; adb install -r $O/gspace/debug/*.apk >/dev/null; back; box $S pin kids; try Tambah; sleep 2; back; try Utama; sleep 1; try Kids; top "KIDS IN GSPACE"; shot b_ingspace 1; back
 adb install -r $O/kids/debug/*.apk >/dev/null; back; sleep 2; try Utama; sleep 1; try Kids; top "KIDS NATIVE"; back; adb uninstall $K >/dev/null
+elif [ "$FOCUS" = bridgepage ]; then
+adb shell cmd package set-home-activity $P/.MainActivity; adb install -r $O/gbox/debug/*.apk >/dev/null; back; box $G pin kids; try Tambah; sleep 1; adb shell am start -f 0x10008000 -n $G/test.Box --ez menu true >/dev/null; sleep 3; back; try Utama; sleep 1; try Kids; top "KIDS IN GBOX"; back
+try Utama; sleep 2; try Tetapan; sleep 2; try "App GBox dan GSpace"; sleep 2; shot b_page 1; see page "YouTube Kids"; see page "Sorok"; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; see page "Maklum balas"; shot b_page2 1; try "Tambah" 0; sleep 3; shot b_page3 1
+try "Ujian keserasian"; sleep 3; see test "Separa disokong"; see test "Tetingkapnya terbuka pada"; see test "Belum diuji"; shot b_test 1; adb shell input swipe 2380 1500 2380 700 1200; sleep 1; adb shell input swipe 2380 1500 2380 700 1200; shot b_test2 2; try "Salin laporan"; shot b_copied 0; echo "BRIDGE alive after report $(adb shell pidof $P)"
+try Tutup; sleep 1; try "Cari aplikasi"; sleep 2; adb shell input keyevent 279; sleep 2; see pasted "CinematicOS 6.0"; adb exec-out cat /sdcard/u.xml | grep -oE 'text="CinematicOS 6.0[^"]*"' | cut -c1-1500 | sed 's/&#10;/\n/g' | sed 's/^/BRIDGE report: /'
+adb shell input keyevent BACK; adb shell input keyevent BACK; back; try Utama; sleep 1; try Kids; sleep 3; back; try "Tukar app"; sleep 2; shot b_choose 1; try Selesai; adb shell settings put system user_rotation 1; sleep 5; shot b_doorport 2; adb shell settings put system user_rotation 0; sleep 4
 else
 adb shell cmd package set-home-activity $P/.MainActivity
 adb install -r $O/gbox/debug/*.apk >/dev/null; back; box $G pin music; try Tambah; sleep 1; adb shell am start -f 0x10008000 -n $G/test.Box --ez menu true >/dev/null; sleep 3; back
@@ -87,7 +93,7 @@ adb logcat -d | grep -E "START u0.*(Box|Inner|PinActivity|youtube)" | tail -30 |
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = kidsplay ]; then
 python3 .github/test/kidsapi.py > /tmp/api.log 2>&1 &
-type_(){ try "$1" "${3:-0}"; sleep 1; adb shell input keyevent 123; adb shell input keyevent $(printf '67 %.0s' $(seq 1 45)); adb shell input text "$2"; sleep 1; }
+type_(){ try "$1" "${3:-0}"; sleep 1; adb shell input keyevent 123; adb shell input keyevent $(printf '67 %.0s' $(seq 1 45)); for ((q=0; q<${#2}; q++)); do adb shell input text "${2:$q:1}"; sleep 0.3; done; sleep 1; }
 adb shell settings put secure show_ime_with_hard_keyboard 0
 # The tab opens the YouTube Kids app itself, so the test comes back to see the older list below it
 kidsgo(){ try Kids; sleep 4; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; }

@@ -1,6 +1,9 @@
 # Cinematic OS 6.0 (Phase 1)
 Status: not yet compiled or tested on a device.
 
+## Apps inside GBox and GSpace, and the YouTube Kids tab (v61)
+See [docs/VIRTUAL-APPS.md](docs/VIRTUAL-APPS.md): how it works, files, limits, build and tests.
+
 ## Build
 Open this folder in Android Studio (JDK 17), let it sync, then Run, or Build > Build APK(s).
 The Gradle wrapper scripts are not included; Android Studio uses the version in gradle-wrapper.properties.
