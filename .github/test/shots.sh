@@ -47,6 +47,13 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+if [ "$FOCUS" = turn ]; then
+st(){ echo "TURN $1 focus $(adb shell dumpsys window | grep -m1 mCurrentFocus)"; adb shell dumpsys window | grep -E "mLastSystemUiFlags|mTopIsFullscreen|mForceStatusBar|mForcingShowNavBar|mForceShowSystemBars|mLastFocusedWindow|mFocusedWindow=|mTopFullscreenOpaqueWindowState|mRotation=|mStatusBar=" | tr -s ' ' | sort -u | sed "s/^/TURN $1 /" | cut -c1-260
+adb shell dumpsys window windows | grep -A14 "Window #.*$P/" | grep -E "Window #|sysui|fl=|mSystemUiVisibility|mHasSurface" | tr -s ' ' | sed "s/^/TURN $1 win /" | cut -c1-260; shot turn_$1 0; }
+st start; adb shell settings put system user_rotation 1; sleep 8; st port; adb shell settings put system user_rotation 0; sleep 8; st back
+adb shell input tap 1200 900; sleep 3; st tap; adb shell input keyevent HOME; sleep 2; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 5; st other; adb shell am start -n $P/.MainActivity >/dev/null; sleep 6; st again
+adb shell settings put system user_rotation 2; sleep 8; st flip
+adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = tube ]; then
 try Filem; sleep 8; try "Tonton sekarang"; shot t_pick 3; try TubeUji; sleep 4; echo "TUBE1 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try YouTube 1; shot t_yt 10; try "Tonton sekarang"; sleep 4; echo "TUBE2 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"
