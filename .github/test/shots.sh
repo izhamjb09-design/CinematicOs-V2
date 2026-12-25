@@ -33,6 +33,8 @@ adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIY
 try(){ for t in 1 2 3 4 5; do r=$(tap "$1"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
 if [ "$FOCUS" = search ]; then
 adb shell appops set $P android:get_usage_stats allow; shot home1 2; try Permainan; shot game 10; try Aplikasi; shot apps 5
+adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 10; echo "GFX idle10s $(adb shell dumpsys gfxinfo $P | grep -m1 'Total frames')"
+try Clock; sleep 4; adb shell input keyevent BACK; sleep 1; adb shell am start -n $P/.MainActivity; shot back 2; adb logcat -d | grep -E "Displayed .*(clock|cinematic)" | tail -4 | cut -c1-200
 try "Cari aplikasi"; shot search_open 3; adb shell input text c; shot search_c 2; adb shell input text am; shot search_cam 2; adb shell input keyevent 66; shot search_go 4; adb shell dumpsys activity activities | grep -m1 -i ResumedActivity
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = details ]; then

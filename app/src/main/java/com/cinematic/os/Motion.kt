@@ -45,6 +45,29 @@ fun rememberGlide(): FlingBehavior = remember { Glide() }
 var scrolling by mutableStateOf(false)
     private set
 
+/** Nobody has touched the launcher for a while: scenery draws fewer pictures and the screen leaves its fastest rate. */
+var resting by mutableStateOf(false)
+
+/** Wait between two pictures of moving scenery. */
+fun PerfState.pause() = if (resting) maxOf(frameMillis, 50L) else frameMillis
+
+@Composable
+fun RestWatcher(touched: () -> Long) {
+    val at = touched()
+    LaunchedEffect(at) { resting = false; kotlinx.coroutines.delay(40_000); resting = true }
+    DisposableEffect(Unit) { onDispose { resting = false } }
+}
+
+/** A value from 0 to 1 that repeats, drawn about 30 times a second instead of at the screen's full rate. */
+@Composable
+fun rememberSlowLoop(millis: Int, on: Boolean): State<Float>? {
+    if (!on) return null
+    val perf = LocalPerf.current
+    val value = remember { mutableFloatStateOf(0f) }
+    WhileVisible(millis) { while (true) { kotlinx.coroutines.delay(perf.pause()); value.floatValue = (android.os.SystemClock.uptimeMillis() % millis) / millis.toFloat() } }
+    return value
+}
+
 @Composable
 fun QuietWhile(moving: () -> Boolean) {
     LaunchedEffect(Unit) { snapshotFlow { moving() }.collect { scrolling = it } }
@@ -84,7 +107,7 @@ fun Modifier.reveal(): Modifier = composed {
 @Composable
 fun SmoothDisplay(activity: Activity) {
     val perf = LocalPerf.current
-    val calm = perf.level == AnimLevel.LOW
+    val calm = perf.level == AnimLevel.LOW || resting
     LaunchedEffect(calm) {
         @Suppress("DEPRECATION") val display = activity.windowManager.defaultDisplay
         val now = display.mode

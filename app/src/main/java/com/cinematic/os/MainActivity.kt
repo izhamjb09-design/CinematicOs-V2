@@ -155,8 +155,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Re-scan on every return, so installs and removals show up
-    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.refresh(); PerfStats.watch(window)
+    // On a return the app list is only read again when Android reports that an app was added, updated or removed
+    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.refreshIfChanged(); PerfStats.watch(window)
         EdgeGuard.attach { left -> edgeAt = android.os.SystemClock.uptimeMillis(); listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn); edgeSwipe?.invoke(left) } }
     override fun onPause() { EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) vm.trim() }
@@ -166,7 +166,8 @@ class MainActivity : ComponentActivity() {
         .onFailure { Toast.makeText(this, "This can't be opened on this device", Toast.LENGTH_SHORT).show() }
 
     private fun open(app: App) {
-        start(packageManager.getLaunchIntentForPackage(app.pkg)).onSuccess { vm.opened(app.pkg) }
+        // The app starts first; the list of recent apps is saved once its window is up
+        start(packageManager.getLaunchIntentForPackage(app.pkg)).onSuccess { window.decorView.postDelayed({ vm.opened(app.pkg) }, 700) }
     }
 
     private fun pin(app: App) {
@@ -255,6 +256,7 @@ class MainActivity : ComponentActivity() {
         CompositionLocalProvider(LocalGlow provides rememberGlow(vp)) {
         WeatherLoader(vp, prefs.city)
         TimerAlarm()
+        RestWatcher { lastTouch }
         SmoothDisplay(this@MainActivity)
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
         Box(Modifier.fillMaxSize().watchTouches(fx, fxConfig, effects)
@@ -365,9 +367,6 @@ class MainActivity : ComponentActivity() {
                     }
                     else -> {
                         if (prefs.details == 1) {
-                            val fresh = shown.filter { System.currentTimeMillis() - (facts.apps[it.pkg]?.installed ?: 0L) < 14 * 86_400_000L }.sortedByDescending { facts.apps[it.pkg]?.installed }
-                            // A new tablet would list everything twice
-                            if (fresh.isNotEmpty() && fresh.size < shown.size / 2) section(say("Newly installed", "Baru dipasang"), fresh.take(8), "")
                             item(span = { GridItemSpan(maxLineSpan) }) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     (listOf(say("Name", "Nama"), say("Newest", "Terbaharu")) + if (facts.usage) listOf(say("Most used today", "Paling kerap hari ini")) else emptyList()).forEachIndexed { i, name ->
@@ -591,7 +590,11 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.graphicsLayer { scaleX = lift; scaleY = lift }.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                 .combinedClickable(source, androidx.compose.material3.ripple(), onClick = {
                     if (perf.level == AnimLevel.LOW || perf.reducedMotion) open(app)
-                    else if (!flip.isRunning) scope.launch { flip.animateTo(1f, tween(220)); open(app); delay(700); flip.snapTo(0f) }
+                    else if (!flip.isRunning) {
+                        // The turn plays while the app is already starting, so it costs no time
+                        open(app)
+                        scope.launch { flip.animateTo(1f, tween(220)); delay(500); flip.snapTo(0f) }
+                    }
                 }, onLongClick = { menu = true })
                 .padding(if (isCardPack(prefs.icons)) 6.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.ambient()) { AppIcon(app, if (isCardPack(prefs.icons)) app.name else null, 72.dp * LocalIconLook.current.scale) }

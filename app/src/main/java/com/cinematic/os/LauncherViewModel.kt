@@ -47,6 +47,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             apps.value = list
         }
     }
+    private var packages = -1
+    fun refreshIfChanged() {
+        val pm = getApplication<Application>().packageManager
+        // -1: nothing read yet. The number tells Android which changes are already known
+        val changed = runCatching { pm.getChangedPackages(packages.coerceAtLeast(0)) }
+        val first = packages < 0 || apps.value.isEmpty()
+        changed.getOrNull()?.let { packages = it.sequenceNumber }
+        if (packages < 0) packages = 0
+        if (first || changed.isFailure || changed.getOrNull() != null) refresh()
+    }
     fun setBanners(wanted: Boolean) { if (wanted != banners) { banners = wanted; refresh() } }
     fun trim() = repo.trim()
 

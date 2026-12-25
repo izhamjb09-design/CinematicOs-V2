@@ -113,7 +113,7 @@ private fun coverColours(art: Bitmap?): Pair<Color, Color>? = runCatching {
 @Composable
 private fun WaveBar(part: Float, playing: Boolean, enabled: Boolean, seek: (Float, Boolean) -> Unit) {
     val moving = playing && LocalPerf.current.moving
-    val phase = if (moving) rememberInfiniteTransition(label = "wave").animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "phase") else null
+    val phase = rememberSlowLoop(1800, moving)
     val height by animateFloatAsState(if (playing) 1f else 0f, tween(350), label = "height")
     val latest by rememberUpdatedState(seek)
     var last by remember { mutableFloatStateOf(0f) }
@@ -124,7 +124,7 @@ private fun WaveBar(part: Float, playing: Boolean, enabled: Boolean, seek: (Floa
         val y = center.y
         val x = part.coerceIn(0f, 1f) * size.width
         drawLine(Color.White.copy(alpha = .28f), Offset(x, y), Offset(size.width, y), line, StrokeCap.Round)
-        val wave = Path().apply { moveTo(0f, y); var i = 0f; while (i < x) { lineTo(i, y + sin(i / 11.dp.toPx() - (phase?.value ?: 0f)) * 6.dp.toPx() * height); i += 4f } }
+        val wave = Path().apply { moveTo(0f, y); var i = 0f; while (i < x) { lineTo(i, y + sin(i / 11.dp.toPx() - (phase?.value ?: 0f) * 2 * PI.toFloat()) * 6.dp.toPx() * height); i += 4f } }
         drawPath(wave, Color.White, style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawRoundRect(Color.White, Offset(x - 3.dp.toPx(), y - 15.dp.toPx()), Size(6.dp.toPx(), 30.dp.toPx()), CornerRadius(3.dp.toPx()))
     }
@@ -136,7 +136,7 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
     val openPanel = LocalOpenPanel.current
     var tick by remember { mutableIntStateOf(0) }
     var sessions by remember { mutableStateOf<List<MediaController>?>(emptyList()) }
-    WhileVisible(Unit) { while (true) { sessions = musicSessions(context); tick++; delay(700) } }
+    WhileVisible(Unit) { while (true) { sessions = musicSessions(context); tick++; delay(if (sessions?.any { it.playbackState?.state == PlaybackState.STATE_PLAYING } == true) 700 else 1500) } }
     val sources = remember(apps) { musicApps(context, apps) }
     tick
     val player = sessions?.firstOrNull { selected.isEmpty() || it.packageName == selected }

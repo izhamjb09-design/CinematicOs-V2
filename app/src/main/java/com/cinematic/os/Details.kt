@@ -74,8 +74,12 @@ val LocalAppFacts = compositionLocalOf { AppFacts() }
 fun rememberAppFacts(list: List<App>, on: Boolean): AppFacts {
     val context = LocalContext.current
     var facts by remember { mutableStateOf(AppFacts()) }
+    var readAt by remember(list) { mutableLongStateOf(0L) }
     if (on) WhileVisible(list) {
         while (true) {
+            // Coming back from an app shows Home first; the figures follow, and not again within three minutes
+            val wait = if (readAt == 0L) 400L else maxOf(1500L, 180_000 - (android.os.SystemClock.elapsedRealtime() - readAt))
+            delay(wait)
             facts = withContext(Dispatchers.IO) {
                 val pm = context.packageManager
                 val allowed = hasUsageAccess(context)
@@ -87,7 +91,7 @@ fun rememberAppFacts(list: List<App>, on: Boolean): AppFacts {
                     }
                 }.toMap(), allowed)
             }
-            delay(180_000)
+            readAt = android.os.SystemClock.elapsedRealtime()
         }
     }
     return if (on) facts else AppFacts()

@@ -334,7 +334,7 @@ fun GuardHint(always: Boolean) {
     val memory = remember { context.getSharedPreferences("hints", Context.MODE_PRIVATE) }
     var on by remember { mutableStateOf(EdgeGuard.enabled(context)) }
     var hidden by remember { mutableStateOf(memory.getBoolean("guard", false)) }
-    WhileVisible(Unit) { while (true) { on = EdgeGuard.enabled(context); delay(1500) } }
+    WhileVisible(Unit) { while (true) { on = EdgeGuard.enabled(context); delay(5000) } }
     fun open() { system(context, Settings.ACTION_ACCESSIBILITY_SETTINGS) }
     if (always) PanelRow(say("Block the tablet's notification bar", "Sekat bar notifikasi asal"), if (on) say("On", "Hidup") else say("Off. Turn on CinematicOS in Accessibility", "Mati. Hidupkan CinematicOS dalam Kebolehcapaian"), "bell", Color(0xFFD8475C)) { open() }
     else if (!on && !hidden) Surface(shape = RoundedCornerShape(Radius.medium), color = MaterialTheme.colorScheme.surface.copy(alpha = .7f), contentColor = MaterialTheme.colorScheme.onBackground) {

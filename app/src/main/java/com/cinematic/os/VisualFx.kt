@@ -61,8 +61,8 @@ fun rememberGlow(vp: Vp): Glow? {
     val color by animateColorAsState(Color(vp.color("light.color", 0xFF7AA2FF)), tween(800), label = "light")
     var pulse: State<Float>? = null
     if (vp.on("light.pulse") && LocalPerf.current.endlessEffects) {
-        val t = rememberInfiniteTransition(label = "pulse")
-        pulse = t.animateFloat(.6f, 1f, infiniteRepeatable(tween(3000), RepeatMode.Reverse), label = "pulse")
+        val loop = rememberSlowLoop(6000, true)!!
+        pulse = remember(loop) { derivedStateOf { .8f - .2f * kotlin.math.cos(loop.value * 2 * Math.PI.toFloat()) } }
     }
     val base = vp.num("light.amt", 60) / 100f
     return remember(color, base, pulse) { Glow(color, base, pulse) }
@@ -144,8 +144,8 @@ fun DepthWallpaper(vp: Vp, finger: () -> Offset, wall: String) {
     val y by animateFloatAsState(if (move) -touch.y * amount * .6f else 0f, tween(500), label = "py")
     var endless: State<Float>? = null
     if (move && perf.endlessEffects) {
-        val t = rememberInfiniteTransition(label = "drift")
-        endless = t.animateFloat(-1f, 1f, infiniteRepeatable(tween(14000), RepeatMode.Reverse), label = "drift")
+        val loop = rememberSlowLoop(28_000, true)!!
+        endless = remember(loop) { derivedStateOf { -kotlin.math.cos(loop.value * 2 * Math.PI.toFloat()) } }
     }
     Crossfade(vp.num("depth.scene", 0), Modifier.fillMaxSize().clipToBounds(), tween(800), "scene") { scene ->
         if (scene == 3) Box(Modifier.fillMaxSize().graphicsLayer {
@@ -199,7 +199,7 @@ fun WeatherBackground(scene: String) {
     if (moving) WhileVisible(scene to perf.frameMillis) {
         // Real time, so it neither stops nor slows down while a page scrolls
         var last = android.os.SystemClock.uptimeMillis()
-        while (true) { delay(perf.frameMillis); val now = android.os.SystemClock.uptimeMillis(); time += (now - last).coerceAtMost(100) / 1000f; last = now }
+        while (true) { delay(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); time += (now - last).coerceAtMost(100) / 1000f; last = now }
     }
     val night = scene == "night" || currentWeather?.day == false
     Crossfade(scene, animationSpec = tween(900), label = "weather") { s ->
@@ -269,7 +269,7 @@ fun HomeLights(color: Color) {
     val moving = LocalHomeAnim.current == 2 && LocalPerf.current.moving
     // Slow light needs few pictures; it rests while a page scrolls
     var phase by remember { mutableFloatStateOf(.94f) }
-    if (moving) WhileVisible(Unit) { while (true) { delay(50); if (!scrolling) phase += 50f / 24_000f * Math.PI.toFloat() } }
+    if (moving) WhileVisible(Unit) { while (true) { val step = if (resting) 100L else 50L; delay(step); if (!scrolling) phase += step / 24_000f * Math.PI.toFloat() } }
     Canvas(Modifier.fillMaxSize()) {
         val t = (1f - kotlin.math.cos(phase)) / 2f
         val r = size.maxDimension * .55f

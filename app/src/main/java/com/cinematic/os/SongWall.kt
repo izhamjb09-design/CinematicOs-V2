@@ -98,7 +98,7 @@ fun SongWallpaper(key: String, art: Bitmap?, playing: Boolean, modifier: Modifie
     val look by produceState<SongLook?>(null, key, theme) { value = withContext(Dispatchers.Default) { prepare(key, latestArt, theme) } }
     val time = remember { mutableFloatStateOf(0f) }
     val alive = playing && perf.level != AnimLevel.LOW && !perf.reducedMotion && (onTop || !perf.covered)
-    if (alive) WhileVisible(perf.frameMillis) { while (true) { delay(perf.frameMillis); if (onTop || !scrolling) time.floatValue += perf.frameMillis / 1000f } }
+    if (alive) WhileVisible(perf.frameMillis) { while (true) { val step = perf.pause(); delay(step); if (onTop || !scrolling) time.floatValue += step / 1000f } }
     Crossfade(look, modifier, tween(1100), label = "song wallpaper") { l ->
         if (l == null) Box(Modifier.fillMaxSize())
         else {
