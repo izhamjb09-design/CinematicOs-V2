@@ -57,17 +57,13 @@ if [ "$FOCUS" = kidsplay ]; then
 python3 .github/test/kidsapi.py > /tmp/api.log 2>&1 &
 type_(){ try "$1" "${3:-0}"; sleep 1; adb shell input keyevent 123; adb shell input keyevent $(printf '67 %.0s' $(seq 1 45)); adb shell input text "$2"; sleep 1; }
 adb shell settings put secure show_ime_with_hard_keyboard 0
-try Kids; shot p_first 16; adb shell input tap 400 1300; shot p_ask 3; try "Sediakan pemain"; sleep 2; type_ "PIN baharu" 2468; type_ "Ulang PIN" 2468; shot p_pin 1; try "Simpan PIN"; sleep 2
-type_ "Kunci API" SALAH; try "Semak kunci"; shot p_badkey 4; type_ "Kunci API" KUNCIUJI; try "Semak kunci"; sleep 3; type_ "Alamat halaman" "http://10.0.2.2:8099/real/"; try "Semak halaman"; sleep 3; shot p_page 1; try "Saya sudah menandakan halaman ini"; shot p_ready 2
-adb shell input swipe 2200 1500 2200 500 600; sleep 1; type_ "Link YouTube" "https://youtu.be/aaaaaaaaaaa"; try Tambah; shot p_badlink 4; type_ "Link YouTube" "https://www.youtube.com/playlist?list=PLujian00000000"; try Tambah; shot p_list 6
-adb shell input swipe 2200 1500 2200 300 500; shot p_more 2; adb shell input swipe 2200 1500 2200 100 300; adb shell input swipe 2200 1500 2200 100 300; shot p_device 6
-adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; shot p_home 10; try "Main sekarang"; shot p_real 20; try "Senarai video"; sleep 2; shot p_back 1
-try Penjaga; sleep 2; type_ PIN 1111; try Buka; shot p_wrong 3; type_ PIN 2468; try Buka; sleep 2; type_ "Alamat halaman" "http://10.0.2.2:8099/stub/"; try "Semak halaman"; sleep 3; try "Saya sudah menandakan halaman ini"; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2
-try "Main sekarang"; shot p_play 8; try Jeda; shot p_pause 3; try Main; sleep 2; try "Skrin penuh"; shot p_full 4; adb shell input keyevent BACK; shot p_small 3; try "Video seterusnya"; shot p_next 8
-adb shell settings put system user_rotation 1; shot p_port 7; adb shell settings put system user_rotation 0; sleep 4
-echo "KIDS before $(adb shell dumpsys meminfo $P | grep -E 'WebViews' )"; try Filem; sleep 5; echo "KIDS after $(adb shell dumpsys meminfo $P | grep -E 'WebViews' )"; shot p_filem 1; try Kids; shot p_return 6
-try "Main sekarang"; sleep 5; adb shell input keyevent HOME; sleep 1; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; adb shell am start -n $P/.MainActivity >/dev/null; shot p_resume 5; try Main; shot p_end 85
-adb shell svc wifi disable; adb shell svc data disable; try "Video seterusnya"; shot p_net 30
+try Kids; sleep 12; try "Sediakan pemain"; sleep 2; type_ "PIN baharu" 2468; type_ "Ulang PIN" 2468; try "Simpan PIN"; sleep 2
+type_ "Kunci API" KUNCIUJI; try "Semak kunci"; sleep 3; type_ "Alamat halaman" "http://10.0.2.2:8099/stub/"; try "Semak halaman"; sleep 3; try "Saya sudah menandakan halaman ini"; sleep 1
+adb shell input swipe 2200 1500 2200 500 600; sleep 1; type_ "Link YouTube" "https://www.youtube.com/playlist?list=PLujian00000000"; try Tambah; sleep 5; adb shell input keyevent BACK; shot q_home 8
+try "Main sekarang"; shot q_play 6; try Jeda; shot q_pause 2; try "Skrin penuh"; shot q_full 3; try Main; shot q_full2 3; adb shell input keyevent BACK; shot q_small 2; try "Video seterusnya"; shot q_next 6
+adb shell settings put system user_rotation 1; shot q_port 6; adb shell settings put system user_rotation 0; sleep 3; adb shell input keyevent HOME; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; adb shell am start -n $P/.MainActivity >/dev/null; shot q_return 4
+echo "KIDS before $(adb shell dumpsys meminfo $P | grep -E 'WebViews')"; try Muzik; sleep 4; echo "KIDS after $(adb shell dumpsys meminfo $P | grep -E 'WebViews')"; try Kids; shot q_back 6
+try Belajar; sleep 8; adb shell input tap 400 1300; shot q_tap 6; try "Senarai video"; shot q_list 3; adb shell input swipe 400 1300 401 1300 1200; shot q_hide 3; adb shell input keyevent BACK; sleep 1; try Penjaga; sleep 2; type_ PIN 1111; try Buka; shot q_wrong 3; type_ PIN 2468; try Buka; sleep 2; for n in 1 2 3 4; do adb shell input swipe 2200 1100 2200 100 250; done; shot q_device 6
 adb logcat -d -s CineKids:I | cut -c1-160 | sed 's/^/KIDS /' | tail -60; sed 's/^/KIDS /' /tmp/api.log | cut -c1-170 | tail -40; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky" | sed "s/^/GFX /"
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = turn ]; then

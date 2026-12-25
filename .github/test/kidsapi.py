@@ -18,7 +18,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path == '/stub/': return self.send(200, PAGE.replace('https://www.youtube.com/iframe_api', '/stub/yt.js'), 'text/html')
         if u.path == '/stub/yt.js': return self.send(200, STAND, 'text/javascript')
         if self.headers.get('X-goog-api-key') != 'KUNCIUJI': return self.send(400, json.dumps({'error': {'code': 400, 'message': 'API key not valid. Please pass a valid API key.', 'errors': [{'reason': 'badRequest'}]}}))
-        if u.path == '/v3/videos': return self.send(200, json.dumps({'items': [{'id': i, 'snippet': {'title': 'Baby Shark (ujian)' if i == 'XqZsoesa55w' else '', 'channelTitle': ''}, 'status': {'madeForKids': zlib.crc32(i.encode()) % 6 != 0 or i == 'XqZsoesa55w', 'embeddable': True, 'privacyStatus': 'public'}} for i in q['id'].split(',') if i != 'aaaaaaaaaaa']}))
+        if u.path == '/v3/videos': return self.send(200, json.dumps({'items': [{'id': i, 'snippet': {'title': 'Baby Shark (ujian)' if i == 'XqZsoesa55w' else 'Video ujian ' + i, 'channelTitle': ''}, 'status': {'madeForKids': zlib.crc32(i.encode()) % 6 != 0 or i == 'XqZsoesa55w', 'embeddable': True, 'privacyStatus': 'public'}} for i in q['id'].split(',') if i != 'aaaaaaaaaaa']}))
         if u.path == '/v3/playlists': return self.send(200, json.dumps({'items': [{'snippet': {'title': 'Playlist ujian'}}]}))
         if u.path == '/v3/playlistItems': return self.send(200, json.dumps({'items': [{'contentDetails': {'videoId': i}} for i in feed()]}))
         self.send(404, '{}')

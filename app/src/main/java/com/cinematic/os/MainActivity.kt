@@ -497,7 +497,7 @@ class MainActivity : ComponentActivity() {
                 "touch" -> say("Touch and voice", "Sentuhan dan suara"); "saver" -> "Screensaver"; "backup" -> say("Backup and language", "Sandaran dan bahasa")
                 "system" -> say("System", "Sistem"); else -> tr("Settings")
             }
-            val parent = when (menu) { "main" -> null; "eq" -> "sound"; "bt" -> "connect"; else -> "main" }
+            val parent = when (menu) { "main" -> null; "kids" -> if (tab == "Kids") null else "main"; "eq" -> "sound"; "bt" -> "connect"; else -> "main" }
             // Leaves the panel before another screen or a file picker opens
             fun leave(then: () -> Unit) { menu = ""; then() }
             SidePanel(menu, title, parent?.let { p -> { menu = p } }, { menu = "" }) { page ->
