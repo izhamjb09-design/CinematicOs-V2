@@ -152,7 +152,12 @@ private fun TrailerPlayer(id: String, active: Boolean, quiet: Boolean, modifier:
                     val p = title.orEmpty().split('|')
                     if (p.size != 3) return
                     if (p[0] == "ready") { ready = true; PlayerGuard.end(c) }
+                    android.util.Log.i("CineTrailer", "$id ${p[0]} ${p[1]}")
                     send(p[0], p[1].toIntOrNull() ?: 0)
+                }
+                override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                    if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) android.util.Log.i("CineTrailer", m.message().take(200))
+                    return true
                 }
             }
             loadDataWithBaseURL("$ORIGIN/", playerPage(id), "text/html", "utf-8", null)

@@ -43,7 +43,7 @@ adb shell input swipe 1200 1500 1200 700 900; shot s_low1 8; adb shell input swi
 adb shell cmd uimode night yes >/dev/null; try Tetapan; sleep 2; try "Trailer filem"; shot s_set 2; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
 adb shell settings put system user_rotation 1; shot s_port 10; adb shell settings put system user_rotation 0; sleep 4
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
-adb shell dumpsys package com.google.android.webview | grep -m1 versionName
+adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = film ]; then
 try Filem; shot film_a 14; shot film_b 5; shot film_c 8; shot film_d 11; shot film_e 11; try Butiran; shot film_info 3; try Tutup; adb shell input swipe 1200 1500 1200 700 900; shot film_low 3
