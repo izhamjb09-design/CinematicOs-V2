@@ -410,7 +410,7 @@ class MainActivity : ComponentActivity() {
             when (picker) {
                 "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { vm.setVideo(it.pkg, !prefs.isVideo(it)) }) { picker = "" }
                 "game" -> AppPicker(tr("Games"), shown, prefs::isGame, { vm.setGame(it.pkg, !prefs.isGame(it)) }) { picker = "" }
-                "tube" -> AppPicker(say("App for YouTube", "App untuk YouTube"), remember(shown) { tubeApps(this@MainActivity, shown) }, { it.pkg == prefs.youtube }, { app ->
+                "tube" -> AppPicker(say("App for YouTube · those that open videos come first", "App untuk YouTube · yang boleh buka video di atas sekali"), remember(shown) { tubeApps(this@MainActivity, shown) }, { it.pkg == prefs.youtube }, { app ->
                     vm.update(YOUTUBE_APP) { app.pkg }; picker = ""
                     if (tubeUrl != null) openTube(this@MainActivity, app, tubeUrl.orEmpty())
                 }) { picker = "" }

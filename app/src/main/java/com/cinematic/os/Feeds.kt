@@ -143,8 +143,12 @@ object Feeds {
         try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", 72 * HOUR)) }
         catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     }).distinctBy { it.id }.sortedByDescending { it.weight }
-    /** Public feed of a YouTube channel. */
-    suspend fun channel(c: Context, id: String) = fetch(c, "yt-$id", "https://www.youtube.com/feeds/videos.xml?channel_id=$id", 3 * HOUR, false)
+    /** Public feed of a YouTube channel. [long] reads the list of its ordinary videos, so short upright clips do not push the trailers out. A busy server gets one second try. */
+    suspend fun channel(c: Context, id: String, long: Boolean): String {
+        suspend fun read() = if (long) fetch(c, "yt-long-$id", "https://www.youtube.com/feeds/videos.xml?playlist_id=UULF${id.drop(2)}", 3 * HOUR, false)
+            else fetch(c, "yt-$id", "https://www.youtube.com/feeds/videos.xml?channel_id=$id", 3 * HOUR, false)
+        return try { read() } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { delay(1200); read() }
+    }
     suspend fun movies(c: Context, genre: Int? = null): List<Film> = chart(fetch(c, "chart-movies-$genre", "$STORE/my/rss/topmovies/limit=20/" + (genre?.let { "genre=$it/" } ?: "") + "json", 12 * HOUR)).mapNotNull { m ->
         val link = (m.optJSONArray("link")?.objects() ?: listOfNotNull(m.optJSONObject("link"))).mapNotNull { it.optJSONObject("attributes")?.optString("href") }.firstOrNull { it.startsWith("https://") && "/movie/" in it } ?: return@mapNotNull null
         Film(m.label("im:name"), m.cover(), m.optJSONObject("category")?.optJSONObject("attributes")?.optString("label").orEmpty(), m.label("im:releaseDate"), m.label("summary"), link)

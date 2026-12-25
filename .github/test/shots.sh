@@ -18,6 +18,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell svc wifi disable; adb shell svc data disable
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell cmd notification allow_listener $P/$P.MediaListener
 adb shell "cmd notification post -S bigtext -t 'Mesej ujian' t1 'Ini notifikasi ujian'"
@@ -35,8 +36,8 @@ tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 try(){ for t in 1 2 3 4 5; do r=$(tap "$1" "${2:-0}"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
 if [ "$FOCUS" = stream ]; then
-shot s_home 3; try Filem; shot s_viu 16; shot s_viu2 14; try iQIYI 1; shot s_iq 14; try YouTube 1; shot s_yt 16; try "Buka suara"; shot s_sound 3; try "Trailer seterusnya"; shot s_next 14; try "Trailer sebelumnya"; shot s_prev 6
-try "Butiran lanjut"; shot s_info 3; adb shell input keyevent BACK; sleep 1; try "Buka iQIYI"; try YouTube 1; sleep 8; try "Tonton sekarang"; shot s_pick 3; try TubeUji; sleep 4
+shot s_home 3; try Filem; shot s_viu 16; shot s_viu2 14; try iQIYI 1; shot s_iq 14; try "Buka iQIYI"; sleep 3; echo "TUBE0 $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-200)"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try YouTube 1; shot s_yt 16; try "Buka suara"; shot s_sound 3; try "Trailer seterusnya"; shot s_next 14; try "Trailer sebelumnya"; shot s_prev 6
+try "Butiran lanjut"; shot s_info 3; adb shell input keyevent BACK; sleep 1; try "Tonton sekarang"; shot s_pick 3; try TubeUji; sleep 4
 echo "TUBE1 $(adb shell dumpsys activity activities | grep -m3 -E 'youtube|topResumedActivity|mResumedActivity' | tr '\n' ' ' | cut -c1-500)"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; shot s_tube 2; try "Tonton sekarang"; sleep 4
 echo "TUBE2 $(adb shell dumpsys activity activities | grep -m3 -E 'youtube|topResumedActivity|mResumedActivity' | tr '\n' ' ' | cut -c1-500)"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3
 adb shell input swipe 1200 1500 1200 700 900; shot s_low1 8; adb shell input swipe 1200 1500 1200 800 900; shot s_low2 6; try "Drama Korea"; shot s_kor 8; try Anime; shot s_anime 6

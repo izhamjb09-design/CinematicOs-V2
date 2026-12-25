@@ -301,7 +301,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                     }
                     if (t != null) Row(Modifier.heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         Text(when {
-                            t.video in state.broken -> say("The owner does not allow this video in other apps. Watch it in YouTube.", "Pemilik tidak benarkan video ini dalam app lain. Tonton di YouTube.")
+                            t.video in state.broken -> say("YouTube does not allow this video to play here. Tap Watch now.", "YouTube tidak benarkan video ini main di sini. Ketik Tonton sekarang.")
                             state.trouble -> say("The preview could not load.", "Preview tidak dapat dimuatkan.")
                             t.official -> say("Official trailer · ", "Trailer rasmi · ") + t.channel + say(" on YouTube", " di YouTube")
                             else -> say("Official video · ", "Video rasmi · ") + t.channel + say(" on YouTube", " di YouTube")

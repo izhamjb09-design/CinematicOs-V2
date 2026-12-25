@@ -7,6 +7,9 @@ import android.util.Xml
 import androidx.compose.runtime.*
 import java.time.OffsetDateTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
@@ -81,9 +84,14 @@ private object Shelf {
 
 suspend fun loadTrailers(c: Context, source: Source): List<Trailer> {
     var problem: Exception? = null
-    val all = source.channels.flatMap { ch ->
-        try { Shelf.merge(c, ch, parseTrailers(Feeds.channel(c, ch.id), ch.name)) }
-        catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e; Shelf.read(c, ch) }
+    suspend fun read(ch: Channel, long: Boolean) = try { parseTrailers(Feeds.channel(c, ch.id, long), ch.name) }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e; null }
+    // All channels at once; each has two public lists and either one is enough
+    val all = coroutineScope {
+        source.channels.map { ch -> async {
+            val lists = listOf(true, false).map { async { read(ch, it) } }.awaitAll().filterNotNull()
+            if (lists.isEmpty()) Shelf.read(c, ch) else Shelf.merge(c, ch, lists.flatten())
+        } }.awaitAll().flatten()
     }
     if (all.isEmpty()) problem?.let { throw it }
     // Channels that post few trailers are filled up with their other official videos, which keep their own label
