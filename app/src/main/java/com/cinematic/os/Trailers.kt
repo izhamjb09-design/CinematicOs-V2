@@ -31,10 +31,6 @@ val sources = listOf(
 /** [trailer] is false for an ordinary official video, which is only shown while a channel has no trailer. */
 class Trailer(val id: String, val title: String, val channel: String, val about: String, val time: Long, val views: Long, val trailer: Boolean) {
     val link get() = "https://www.youtube.com/watch?v=$id"
-    fun picture(small: Boolean) = "https://i.ytimg.com/vi/$id/" + if (small) "mqdefault.jpg" else "hq720.jpg"
-    val spare get() = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
-    /** First real sentence of the description, without links and hashtags. */
-    val short get() = about.lineSequence().map { it.trim() }.firstOrNull { it.length > 25 && "http" !in it && !it.startsWith("#") }.orEmpty()
     fun line() = listOfNotNull(count(views), if (time > 0) ago(time) else null).joinToString(" · ")
 }
 private fun count(n: Long): String? = when {
@@ -46,18 +42,19 @@ private fun count(n: Long): String? = when {
 private val WORDS = Regex("trailer|teaser|treler|first look|sneak peek|preview|promo|预告|預告", RegexOption.IGNORE_CASE)
 
 fun parseTrailers(text: String, channel: String): List<Trailer> {
+    // Android's reader gives names without their prefix: "yt:videoId" arrives as "videoId"
     val x = Xml.newPullParser().apply { setInput(text.reader()) }
     val out = mutableListOf<Trailer>()
     var entry = false; var id = ""; var title = ""; var about = ""; var time = 0L; var views = 0L; var short = false
     while (x.next() != XmlPullParser.END_DOCUMENT) {
         if (x.eventType == XmlPullParser.START_TAG) when (x.name) {
             "entry" -> { entry = true; id = ""; title = ""; about = ""; time = 0; views = 0; short = false }
-            "yt:videoId" -> id = x.nextText()
-            "title" -> { val t = x.nextText(); if (entry) title = t }
+            "videoId" -> id = x.nextText()
+            "title" -> { val t = x.nextText(); if (entry && title.isEmpty()) title = t }
             "link" -> if (entry && "/shorts/" in x.getAttributeValue(null, "href").orEmpty()) short = true
             "published" -> { val t = x.nextText(); if (entry) time = runCatching { OffsetDateTime.parse(t).toInstant().toEpochMilli() }.getOrDefault(0L) }
-            "media:description" -> about = x.nextText()
-            "media:statistics" -> views = x.getAttributeValue(null, "views")?.toLongOrNull() ?: 0L
+            "description" -> about = x.nextText()
+            "statistics" -> views = x.getAttributeValue(null, "views")?.toLongOrNull() ?: 0L
         } else if (x.eventType == XmlPullParser.END_TAG && x.name == "entry") {
             entry = false
             // Upright clips do not fit a wide screen
@@ -95,37 +92,165 @@ suspend fun loadTrailers(c: Context, source: Source): List<Trailer> {
 /** A movie of the Malaysian iTunes chart. */
 class Film(val title: String, val art: String, val genre: String, val date: String, val about: String, val link: String)
 
-fun metered(c: Context) = c.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+/**
+ * One title in the Movies tab, from whichever source: a trailer, a TVmaze show or an iTunes movie.
+ * [video] is the number of an official YouTube video, empty when there is none for this title.
+ */
+data class Content(val key: String, val title: String, val source: String, val channel: String, val facts: List<String>, val about: String,
+                   val wide: String, val poster: String, val video: String, val official: Boolean, val link: String, val views: Long = 0, val show: Int = 0) {
+    fun picture(quality: Int) = when { video.isEmpty() -> wide.ifEmpty { poster }; quality == 2 -> "https://i.ytimg.com/vi/$video/mqdefault.jpg"; quality == 1 -> "https://i.ytimg.com/vi/$video/maxresdefault.jpg"; else -> "https://i.ytimg.com/vi/$video/hq720.jpg" }
+    val spare get() = if (video.isEmpty()) poster else "https://i.ytimg.com/vi/$video/hqdefault.jpg"
+    /** First real sentence, without links and hashtags. */
+    val short get() = about.lineSequence().map { it.trim() }.firstOrNull { it.length > 25 && "http" !in it && !it.startsWith("#") }.orEmpty()
+    fun save(): JSONObject = JSONObject().put("k", key).put("t", title).put("s", source).put("c", channel).put("f", JSONArray(facts)).put("a", about.take(600)).put("w", wide).put("p", poster).put("v", video).put("o", official).put("l", link).put("i", show)
+}
+private fun content(j: JSONObject) = Content(j.getString("k"), j.getString("t"), j.getString("s"), j.getString("c"), j.getJSONArray("f").let { f -> List(f.length()) { f.getString(it) } },
+    j.getString("a"), j.getString("w"), j.getString("p"), j.getString("v"), j.getBoolean("o"), j.getString("l"), 0, j.optInt("i"))
 
-/** [mode] 0 plays by itself, 1 only when asked, 2 pictures only. */
-data class StreamConfig(val mode: Int = 0, val mobile: Boolean = false, val saver: Boolean = false)
+fun Trailer.content(source: String) = Content("v$id", title, source, channel, listOf(line()).filter { it.isNotEmpty() }, about, "", "", id, trailer, link, views)
+
+private fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+/** An official trailer whose name really holds this title. Short names match too easily and are left alone. */
+private fun List<Trailer>.of(title: String): Trailer? = plain(title.substringBefore(" (")).let { t -> if (t.length < 5) null else firstOrNull { it.trailer && t in plain(it.title) } }
+fun Show.content(trailers: List<Trailer>, scene: String = "") = trailers.of(title).let { v -> Content("s$id", title, channel, v?.channel.orEmpty(), facts().take(5) + detail, about, scene, image, v?.id.orEmpty(), v != null, "https://www.tvmaze.com/shows/$id", 0, id) }
+fun Film.content(trailers: List<Trailer>) = trailers.of(title).let { v -> Content("f$link", title, "iTunes", v?.channel.orEmpty(), listOf(genre, date.take(4)).filter { it.isNotEmpty() }, about, "", art, v?.id.orEmpty(), v != null, link) }
+
+/** What the person chose, played and liked in this launcher. It stays on the tablet and says nothing about progress inside Viu or iQIYI. */
+object Library {
+    var played by mutableStateOf<List<Content>>(emptyList())
+        private set
+    var picked by mutableStateOf<List<Content>>(emptyList())
+        private set
+    var liked by mutableStateOf<List<Content>>(emptyList())
+        private set
+    private var ready = false
+    private fun file(c: Context) = c.getSharedPreferences("library", Context.MODE_PRIVATE)
+    fun open(c: Context) {
+        if (ready) return
+        ready = true
+        fun read(key: String) = runCatching { val a = JSONArray(file(c).getString(key, "[]")); List(a.length()) { content(a.getJSONObject(it)) } }.getOrDefault(emptyList())
+        played = read("played"); picked = read("picked"); liked = read("liked")
+    }
+    private fun save(c: Context, key: String, list: List<Content>) = file(c).edit().putString(key, JSONArray(list.map { it.save() }).toString()).apply()
+    private fun front(list: List<Content>, item: Content) = (listOf(item) + list.filter { it.key != item.key }).take(30)
+    fun play(c: Context, item: Content) { played = front(played, item); save(c, "played", played) }
+    fun pick(c: Context, item: Content) { picked = front(picked, item); save(c, "picked", picked) }
+    fun like(c: Context, item: Content) { liked = if (liked.any { it.key == item.key }) liked.filter { it.key != item.key } else front(liked, item); save(c, "liked", liked) }
+    fun forget(c: Context) { played = emptyList(); picked = emptyList(); file(c).edit().remove("played").remove("picked").apply() }
+}
+
+fun metered(c: Context) = c.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+fun online(c: Context) = c.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+
+/** [mode] 0 plays by itself, 1 only when asked, 2 pictures only. [seconds] 0 shows each trailer to its end. [picture] 0 automatic, 1 sharpest, 2 small. */
+data class StreamConfig(val mode: Int = 0, val mobile: Boolean = false, val saver: Boolean = false, val rotate: Boolean = true, val seconds: Int = 30,
+                        val muted: Boolean = true, val resume: Boolean = true, val picture: Int = 0) {
+    val quality get() = if (saver) 2 else picture
+}
 
 class StreamState {
     var source by mutableIntStateOf(0)
-    var list by mutableStateOf<List<Trailer>?>(null)
+    var list by mutableStateOf<List<Content>?>(null)
     var failed by mutableStateOf(false)
     var again by mutableIntStateOf(0)
-    var now by mutableStateOf<Trailer?>(null)
+    var now by mutableStateOf<Content?>(null)
     /** The one video that may play. Only one player ever exists. */
     var wanted by mutableStateOf("")
+    var playing by mutableStateOf(false)
+    /** Videos YouTube does not allow here, and a passing problem such as a lost connection. */
     var broken by mutableStateOf(setOf<String>())
+    var trouble by mutableStateOf(false)
     var quiet by mutableStateOf(true)
-    /** Previews that started by themselves since the last touch. */
-    var row = 0
-    fun show(t: Trailer) { if (t.id != now?.id) wanted = ""; now = t }
-    fun next() { val l = list.orEmpty(); if (l.isNotEmpty()) show(l[(l.indexOfFirst { it.id == now?.id } + 1) % l.size]) }
+    /** Changes made without a touch; after a while the page rests to save battery and data. */
+    var alone = 0
+    /** How far the page is scrolled, in pixels. Read while drawing only. */
+    var scroll: () -> Float = { 0f }
+    private val back = ArrayDeque<Content>()
+
+    fun show(c: Content, remember: Boolean = true) {
+        if (c.key == now?.key) return
+        if (remember) now?.let { back.addLast(it); if (back.size > 30) back.removeFirst() }
+        wanted = ""; playing = false; trouble = false; now = c
+    }
+    val hasBack get() = back.isNotEmpty()
+    fun previous() { back.removeLastOrNull()?.let { show(it, false) } }
+    /** The next title that was not on lately; when all were, the one shown longest ago. */
+    fun next() {
+        val l = list.orEmpty()
+        if (l.size < 2) return
+        val seen = (back.map { it.key }.reversed() + Library.played.map { it.key }).distinct().take(l.size / 2)
+        val from = l.indexOfFirst { it.key == now?.key }
+        val order = (1..l.size).map { l[(from + it).mod(l.size)] }.filter { it.key != now?.key && it.video !in broken }
+        (order.firstOrNull { it.key !in seen } ?: order.maxByOrNull { seen.indexOf(it.key) } ?: return).let { show(it) }
+    }
+    fun reset() { back.clear(); now = null; wanted = ""; playing = false; trouble = false }
+}
+
+/** Trailers of the chosen source with its current shows in between, so moving scenes and videos take turns. */
+private suspend fun loadContents(c: Context, index: Int, apps: List<App>): List<Content> {
+    val source = sources[index]
+    var problem: Exception? = null
+    suspend fun <T> attempt(load: suspend () -> T): T? = try { load() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e; null }
+    val trailers = attempt { loadTrailers(c, source) }.orEmpty()
+    val names = if (index == 2) apps.mapNotNull { channels[it.pkg] }.toSet() - setOf("Viu", "iQIYI") else setOf(source.name)
+    val shows = attempt { Feeds.week(c) }.orEmpty().filter { it.channel in names }.take(4).map { s -> s.content(trailers, attempt { Feeds.scene(c, s.id) }.orEmpty()) }
+    val videos = trailers.take(16).map { it.content(source.name) }
+    val mixed = videos.chunked(2).flatMapIndexed { i, pair -> pair + listOfNotNull(shows.getOrNull(i)) } + shows.drop((videos.size + 1) / 2)
+    if (mixed.isEmpty()) problem?.let { throw it }
+    return mixed.distinctBy { it.key }
 }
 
 @Composable
-fun rememberStreams(context: Context, on: Boolean, start: Int): StreamState {
+fun rememberStreams(context: Context, on: Boolean, start: Int, apps: List<App>): StreamState {
     val state = remember { StreamState().apply { source = start.coerceIn(sources.indices) } }
     LaunchedEffect(start) { state.source = start.coerceIn(sources.indices) }
+    val latest by rememberUpdatedState(apps)
     if (on) LaunchedEffect(state.source, state.again) {
-        state.failed = false; state.list = null; state.now = null; state.wanted = ""
-        try { state.list = loadTrailers(context, sources[state.source]); state.now = state.list?.firstOrNull() }
+        Library.open(context)
+        state.failed = false; state.list = null; state.reset()
+        try { state.list = loadContents(context, state.source, latest); state.now = state.list?.firstOrNull() }
         catch (e: CancellationException) { throw e } catch (e: Exception) { state.failed = true }
     }
     return state
+}
+
+val categories get() = listOf(say("Trending movies", "Filem sohor kini"), say("Popular drama", "Drama popular"), say("Korean drama", "Drama Korea"), "Anime", say("Action movies", "Filem aksi"),
+    say("Romance", "Romantik"), say("Comedy", "Komedi"), say("Documentary", "Dokumentari"), say("Latest trailers", "Trailer terbaharu"), say("Recommended", "Dicadangkan"))
+
+/** One category, read only when it is opened. Movies: iTunes charts. Shows: this week's TVmaze schedule. */
+suspend fun loadCategory(c: Context, index: Int, watch: Set<String>): List<Content> {
+    val trailers = sources.flatMap { s -> try { loadTrailers(c, s).map { s to it } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() } }
+    if (index == 8) return trailers.filter { it.second.trailer }.sortedByDescending { it.second.time }.take(24).map { (s, t) -> t.content(s.name) }
+    val only = trailers.map { it.second }
+    suspend fun movies(genre: Int?) = Feeds.movies(c, genre).map { it.content(only) }
+    suspend fun shows(test: (Show) -> Boolean) = Feeds.week(c).filter(test).take(20).map { it.content(only) }
+    fun mix(a: List<Content>, b: List<Content>) = (0 until maxOf(a.size, b.size)).flatMap { listOfNotNull(a.getOrNull(it), b.getOrNull(it)) }.take(24)
+    return when (index) {
+        0 -> movies(null)
+        1 -> shows { "Drama" in it.genres }
+        2 -> shows { it.language == "Korean" }
+        3 -> shows { "Anime" in it.genres }
+        4 -> movies(4401)
+        5 -> mix(shows { "Romance" in it.genres }, movies(4412))
+        6 -> mix(movies(4404), shows { "Comedy" in it.genres })
+        7 -> movies(4405)
+        else -> {
+            val taste = watch.take(5).flatMap { t -> Feeds.shows(c, t).firstOrNull()?.genres.orEmpty() }.groupingBy { it }.eachCount()
+            if (taste.isEmpty()) emptyList() else Feeds.week(c).filter { it.title !in watch && it.genres.any(taste::containsKey) }.sortedByDescending { s -> s.genres.sumOf { taste[it] ?: 0 } }.take(20).map { it.content(only) }
+        }
+    }.distinctBy { it.key }
+}
+
+/** Removes saved feeds, trailer lists and pictures. Favourites, history and settings stay. Returns the freed bytes. */
+@OptIn(coil.annotation.ExperimentalCoilApi::class)
+fun clearPreviews(c: Context): Long {
+    var freed = 0L
+    java.io.File(c.cacheDir, "feeds").listFiles()?.filter { it.name.startsWith("yt-") || it.name.startsWith("tv-") || it.name.startsWith("chart-movies") }?.forEach { val n = it.length(); if (it.delete()) freed += n }
+    c.getSharedPreferences("trailers", Context.MODE_PRIVATE).edit().clear().apply()
+    val images = coil.Coil.imageLoader(c)
+    freed += images.diskCache?.size ?: 0L
+    images.diskCache?.clear(); images.memoryCache?.clear()
+    return freed
 }
 
 /**

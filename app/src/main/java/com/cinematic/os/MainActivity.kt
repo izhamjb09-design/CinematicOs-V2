@@ -272,9 +272,8 @@ class MainActivity : ComponentActivity() {
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { MusicTabWallpaper() }
         val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
-        val streams = rememberStreams(this@MainActivity, tab == "Home" && prefs.streamHome == 1, prefs.streamSource)
-        val film = rememberFilm(shown.filter(prefs::isVideo), tab == "Movies" && site == null)
-        AnimatedVisibility(tab == "Movies" && site == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(film) }
+        val streams = rememberStreams(this@MainActivity, tab == "Movies" && site == null, prefs.streamSource, shown)
+        AnimatedVisibility(tab == "Movies" && site == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, prefs.stream, shown) }
         EdgeGlow()
         // Sideways swipes that no row, slider or website has used move to the next tab
         val slide = remember { Animatable(0f) }
@@ -306,7 +305,7 @@ class MainActivity : ComponentActivity() {
             val grid = key(tab) { rememberLazyGridState() }
             val gridNow by rememberUpdatedState(grid)
             QuietWhile { gridNow.isScrollInProgress }
-            SideEffect { if (tab == "Movies") film.scroll = { if (grid.firstVisibleItemIndex == 0) grid.firstVisibleItemScrollOffset.toFloat() else 5000f } }
+            SideEffect { if (tab == "Movies") streams.scroll = { if (grid.firstVisibleItemIndex == 0) grid.firstVisibleItemScrollOffset.toFloat() else 5000f } }
             // Room for the dock below the lists
             val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
             if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
@@ -325,19 +324,7 @@ class MainActivity : ComponentActivity() {
                 when (tab) {
                     "Home" -> {
                         val last = prefs.recent.firstNotNullOfOrNull { p -> shown.find { it.pkg == p } }
-                        val pick = { t: Trailer ->
-                            streams.row = 0; streams.show(t)
-                            if (prefs.stream.mode == 0 && !prefs.stream.saver && (prefs.stream.mobile || !metered(this@MainActivity))) streams.wanted = t.id
-                            slides.launch { grid.animateScrollToItem(0) }; Unit
-                        }
-                        if (prefs.streamHome == 1) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                // In view means: more than half of the banner is on the screen and nothing lies over it
-                                val near by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 170 * resources.displayMetrics.density } }
-                                StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty() && widget < 0, { i -> vm.set(STREAM_SOURCE, i) }, ::open) { menu = "stream" }
-                            }
-                            item(span = { GridItemSpan(maxLineSpan) }) { TrendingTrailers(streams, prefs.stream.saver, pick) }
-                        } else item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             val chosen = shown.filter { it.pkg in prefs.hero }.ifEmpty { shown.filter(prefs::isVideo).take(4) }.ifEmpty { listOfNotNull(last) }
                             LivePreview(chosen, { it.pkg in music || it.category == ApplicationInfo.CATEGORY_AUDIO }, ::open,
                                 { app -> vm.update(MOVIE) { app.pkg }; if (!prefs.isVideo(app)) vm.setVideo(app.pkg, true); tab = "Movies" }) { picker = "hero" }
@@ -350,7 +337,6 @@ class MainActivity : ComponentActivity() {
                         if (recent.isNotEmpty()) section("Recently opened", recent, "")
                         val top = shown.filter { (facts.apps[it.pkg]?.today ?: 0L) >= 60_000 }.sortedByDescending { facts.apps[it.pkg]?.today }.take(8)
                         if (top.isNotEmpty()) section(say("Most used today", "Paling kerap hari ini"), top, "")
-                        if (prefs.streamHome == 1) item(span = { GridItemSpan(maxLineSpan) }) { StreamRows(streams, prefs.stream.saver, prefs.watch, shown, ::open, { vm.toggle(WATCH, it) }, pick) }
                         if (fav.isEmpty() && recent.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(say("Tip: long-press an app in Apps to pin it or add a favourite.",
                                 "Petua: tekan lama aplikasi di tab Aplikasi untuk semat atau jadikan kegemaran."),
@@ -358,8 +344,21 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     "Movies" -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) { FilmWords(film, prefs.watch, ::open) { vm.toggle(WATCH, it) } }
-                        item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(shown.filter(prefs::isVideo), film.now?.app, ::open) { picker = "video" } }
+                        val keep = { title: String -> vm.toggle(WATCH, title); Unit }
+                        // A chosen card moves into the hero and plays there, when the settings allow it
+                        val pick = { c: Content ->
+                            streams.alone = 0; Library.pick(this@MainActivity, c); streams.show(c)
+                            slides.launch { grid.animateScrollToItem(0) }; Unit
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            // In view means: more than half of the player is on the screen and nothing lies over it
+                            val near by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 170 * resources.displayMetrics.density } }
+                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), prefs.watch, keep, { i -> vm.set(STREAM_SOURCE, i) }, ::open) { menu = "stream" }
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) { TrendingTrailers(streams, prefs.stream.quality, prefs.watch, keep, pick) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(shown.filter(prefs::isVideo), streams.now?.source, ::open) { picker = "video" } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { CategoryRow(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { LibraryRows(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, ::open) { vm.toggle(WATCH, it) } }
                     }
                     "Music" -> {
@@ -466,7 +465,7 @@ class MainActivity : ComponentActivity() {
         if (gallery.isNotEmpty()) PanelTheme { WidgetGallery(gallery, prefs.city, { saveWidgets(widgets + it) }) { gallery = "" } }
         if (menu.isNotEmpty()) PanelTheme {
             val title = when (menu) {
-                "look" -> say("Display and theme", "Paparan dan tema"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Streaming previews", "Preview strim")
+                "look" -> say("Display and theme", "Paparan dan tema"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Movie trailers", "Trailer filem")
                 "connect" -> say("Connection", "Sambungan"); "sound" -> say("Sound", "Bunyi"); "eq" -> "Equalizer"; "display" -> say("Screen", "Skrin tablet"); "bt" -> "Bluetooth"
                 "touch" -> say("Touch and voice", "Sentuhan dan suara"); "saver" -> "Screensaver"; "backup" -> say("Backup and language", "Sandaran dan bahasa")
                 "system" -> say("System", "Sistem"); else -> tr("Settings")
@@ -478,7 +477,7 @@ class MainActivity : ComponentActivity() {
                 when (page) {
                     "main" -> {
                         PanelRow(say("Display and theme", "Paparan dan tema"), say("Theme, icons, wallpaper, dock", "Tema, ikon, kertas dinding, dok"), "theme", Color(0xFFD8475C)) { menu = "look" }
-                        PanelRow(say("Streaming previews", "Preview strim"), "Viu, iQIYI, YouTube", "play", Color(0xFFC23B5E)) { menu = "stream" }
+                        PanelRow(say("Movie trailers", "Trailer filem"), "Viu, iQIYI, YouTube", "play", Color(0xFFC23B5E)) { menu = "stream" }
                         PanelRow("Widget", say("iOS, Pixel, Samsung and Nothing looks", "Gaya iOS, Pixel, Samsung, Nothing"), "icons", Color(0xFF8B5CF6)) { menu = "widgets" }
                         PanelRow(say("Sound", "Bunyi"), say("Volume, sound mode, equalizer", "Kelantangan, mod bunyi, equalizer"), "volume", Color(0xFFE0803A)) { menu = "sound" }
                         PanelRow(say("Screen", "Skrin tablet"), say("Brightness, rotation, sleep", "Kecerahan, pusingan, masa tidur"), "visual", Color(0xFF3F8F5F)) { menu = "display" }
@@ -512,8 +511,11 @@ class MainActivity : ComponentActivity() {
                         PanelRow(say("Restore the first set", "Pulihkan set asal"), "", "restore", Color(0xFF7A7F8A)) { vm.update(WIDGETS) { "" } }
                     }
                     "sound" -> SoundPage()
-                    "stream" -> StreamSettings(prefs.streamHome == 1, prefs.stream, { vm.set(STREAM_HOME, if (it) 1 else 0) }, { vm.set(STREAM_MODE, it) },
-                        { vm.set(STREAM_MOBILE, if (it) 1 else 0) }) { vm.set(STREAM_SAVER, if (it) 1 else 0) }
+                    "stream" -> {
+                        fun bit(on: Boolean) = if (on) 1 else 0
+                        StreamSettings(prefs.stream, StreamKeys({ vm.set(STREAM_MODE, it) }, { vm.set(STREAM_ROTATE, bit(it)) }, { vm.set(STREAM_SECONDS, it) }, { vm.set(STREAM_MUTED, bit(it)) }, { vm.set(STREAM_MOBILE, bit(!it)) },
+                            { vm.set(STREAM_SAVER, bit(it)) }, { vm.set(STREAM_RESUME, bit(it)) }, { vm.set(STREAM_PICTURE, it) }))
+                    }
                     "eq" -> EqualizerPage(eq) { next -> vm.update(EQ) { next.encode() } }
                     "display" -> { GuardHint(true); DisplayPage() }
                     "bt" -> BluetoothPage { leave { connectPage = "BLUETOOTH"; connect = true } }

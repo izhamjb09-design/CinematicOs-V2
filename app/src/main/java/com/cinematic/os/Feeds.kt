@@ -145,7 +145,7 @@ object Feeds {
     }).distinctBy { it.id }.sortedByDescending { it.weight }
     /** Public feed of a YouTube channel. */
     suspend fun channel(c: Context, id: String) = fetch(c, "yt-$id", "https://www.youtube.com/feeds/videos.xml?channel_id=$id", 3 * HOUR, false)
-    suspend fun movies(c: Context): List<Film> = chart(fetch(c, "chart-movies", "$STORE/my/rss/topmovies/limit=20/json", 12 * HOUR)).mapNotNull { m ->
+    suspend fun movies(c: Context, genre: Int? = null): List<Film> = chart(fetch(c, "chart-movies-$genre", "$STORE/my/rss/topmovies/limit=20/" + (genre?.let { "genre=$it/" } ?: "") + "json", 12 * HOUR)).mapNotNull { m ->
         val link = (m.optJSONArray("link")?.objects() ?: listOfNotNull(m.optJSONObject("link"))).mapNotNull { it.optJSONObject("attributes")?.optString("href") }.firstOrNull { it.startsWith("https://") && "/movie/" in it } ?: return@mapNotNull null
         Film(m.label("im:name"), m.cover(), m.optJSONObject("category")?.optJSONObject("attributes")?.optString("label").orEmpty(), m.label("im:releaseDate"), m.label("summary"), link)
     }.distinctBy { it.link }

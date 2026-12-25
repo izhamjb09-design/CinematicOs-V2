@@ -32,9 +32,13 @@ tap Muzik; shot ytm 25; adb shell input swipe 1900 1300 1900 700 300; shot ytm2 
 adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIYI; shot iqiyi 25; tap Viu; shot viu 25; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 try(){ for t in 1 2 3 4 5; do r=$(tap "$1"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
 if [ "$FOCUS" = stream ]; then
-shot s_home 4; shot s_play 14; try iQIYI; shot s_iq 12; try YouTube; shot s_yt 6; shot s_yt2 14; try "Butiran lanjut"; shot s_info 3; adb shell input keyevent BACK; sleep 1
-adb shell input swipe 1200 1500 1200 600 900; shot s_low1 4; adb shell input swipe 1200 1500 1200 500 900; shot s_low2 6; adb shell input swipe 1200 1500 1200 500 900; shot s_low3 6
-try Tetapan; sleep 2; try "Preview strim"; shot s_set 2; adb shell dumpsys package com.google.android.webview | grep -m1 versionName
+shot s_home 3; try Filem; shot s_viu 16; shot s_viu2 14; try iQIYI; shot s_iq 14; try YouTube; shot s_yt 16; try "Buka suara"; shot s_sound 3; try "Trailer seterusnya"; shot s_next 14; try "Trailer sebelumnya"; shot s_prev 6
+try "Butiran lanjut"; shot s_info 3; adb shell input keyevent BACK; sleep 1; try "Buka iQIYI"; try "Pasang YouTube"; shot s_store 4; adb shell am start -n $P/.MainActivity >/dev/null; sleep 3
+adb shell input swipe 1200 1500 1200 700 900; shot s_low1 8; adb shell input swipe 1200 1500 1200 800 900; shot s_low2 6; try "Drama Korea"; shot s_kor 8; try Anime; shot s_anime 6
+adb shell cmd uimode night yes >/dev/null; try Tetapan; sleep 2; try "Trailer filem"; shot s_set 2; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
+adb shell settings put system user_rotation 1; shot s_port 10; adb shell settings put system user_rotation 0; sleep 4
+adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
+adb shell dumpsys package com.google.android.webview | grep -m1 versionName
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = film ]; then
 try Filem; shot film_a 14; shot film_b 5; shot film_c 8; shot film_d 11; shot film_e 11; try Butiran; shot film_info 3; try Tutup; adb shell input swipe 1200 1500 1200 700 900; shot film_low 3
