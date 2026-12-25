@@ -153,14 +153,15 @@ private fun Watch(s: KidsState, clip: KidClip, quality: Int, clear: Boolean, wid
     val context = LocalContext.current
     val full = KidsNow.full
     var attempt by remember(clip.id) { mutableIntStateOf(0) }
-    var phase by remember(clip.id, attempt) { mutableIntStateOf(LOADING) }
-    var code by remember(clip.id, attempt) { mutableIntStateOf(0) }
+    // Decided before the web view is made: making it marks a start, which the guard would otherwise take for an earlier crash
+    val stop = remember(clip.id, attempt) { val safe = PlayerGuard.safe(context); if (WebView.getCurrentWebViewPackage() == null) -5 else if (!safe) -3 else 0 }
+    var phase by remember(clip.id, attempt) { mutableIntStateOf(if (stop == 0) LOADING else FAILED) }
+    var code by remember(clip.id, attempt) { mutableIntStateOf(stop) }
     val remote = remember { Remote() }
     BackHandler { if (KidsNow.full) KidsNow.full = false else s.watching = null }
     LaunchedEffect(phase) { KidsNow.playing = phase == PLAYING }
     val view = LocalView.current
     DisposableEffect(phase == PLAYING) { view.keepScreenOn = phase == PLAYING; onDispose { view.keepScreenOn = false } }
-    LaunchedEffect(clip.id, attempt) { if (WebView.getCurrentWebViewPackage() == null || !PlayerGuard.safe(context)) { code = if (WebView.getCurrentWebViewPackage() == null) -5 else -3; phase = FAILED } }
 
     val bar = 76.dp
     val wide = width > height

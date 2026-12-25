@@ -275,7 +275,7 @@ object PlayerGuard {
         if (!checked) { checked = true; if (file(c).getBoolean("starting", false)) file(c).edit().putBoolean("bad", true).putBoolean("starting", false).commit(); bad = file(c).getBoolean("bad", false) }
         return !bad
     }
-    fun begin(c: Context) { file(c).edit().putBoolean("starting", true).commit() }
+    fun begin(c: Context) { safe(c); file(c).edit().putBoolean("starting", true).commit() }
     fun end(c: Context) { file(c).edit().putBoolean("starting", false).apply() }
     fun reset(c: Context) { bad = false; file(c).edit().clear().apply() }
 }

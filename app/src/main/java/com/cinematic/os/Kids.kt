@@ -67,7 +67,7 @@ private class KidGroup(val en: String, val ms: String, val aboutEn: String, val 
 private val groups = listOf(
     KidGroup("Education", "Pendidikan", "Nature, friends and the world", "Alam, kawan dan dunia", Color(0xFF66DDBB), listOf(
         Channel("UCoookXUzPciGrEZEXmh4Jjg", "Sesame Street"), Channel("UCXVCgDuD_QCkI7gTKU7-tpg", "Nat Geo Kids"), Channel("UCRFIPG2u1DxKLNuE3y2SjHA", "SciShow Kids"))),
-    KidGroup("Cartoons", "Kartun", "Funny friends and adventures", "Kawan lucu dan pengembaraan", Color(0xFF7FBCFF), listOf(
+    KidGroup("Cartoons", "Kartun", "Funny friends and adventures", "Kawan-kawan lucu", Color(0xFF7FBCFF), listOf(
         Channel("UCR1c65UsjpaVgcLKa7eM1tg", "Les' Copaque · Upin & Ipin"),
         Channel("UCS7H8U-n5mINVJjJsaRtGHg", "Shaun the Sheep"), Channel("UCAOtE1V7Ots4DjM8JLlrYgg", "Peppa Pig"))),
     KidGroup("Music", "Muzik", "Songs to sing along", "Lagu untuk nyanyi bersama", Color(0xFFFF8F7A), listOf(
