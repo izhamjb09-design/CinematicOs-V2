@@ -33,7 +33,7 @@ adb shell am start -W -n $P/.MainActivity; sleep 3; tap Filem; sleep 3; tap iQIY
 try(){ for t in 1 2 3 4 5; do r=$(tap "$1"); [ -z "$r" ] && return; sleep 2; done; echo "$r"; }
 if [ "$FOCUS" = details ]; then
 adb shell appops set $P android:get_usage_stats allow; adb shell input keyevent HOME; sleep 1; adb shell am start -n $P/.MainActivity >/dev/null; shot home1 8; adb shell input swipe 1200 1500 1200 700 900; shot home2 2
-try Filem; shot film 12; adb shell input tap 200 900; shot film_info 3; try Tutup; try Muzik; shot music 8; adb shell input swipe 1200 1500 1200 600 900; shot music2 3
+try Filem; shot film 12; adb shell input tap 200 900; shot film_info 3; try Tutup; try Muzik; shot music 8; adb shell cmd media_session dispatch next; shot music_next 4; adb shell input swipe 1200 1500 1200 600 900; shot music2 3
 try Permainan; shot game 10; adb shell input swipe 1200 1500 1200 700 900; shot game2 2; try Aplikasi; shot apps 5
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = wall ]; then

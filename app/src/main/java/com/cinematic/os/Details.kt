@@ -160,7 +160,7 @@ fun HomeDetails(apps: List<App>, notifications: () -> Unit, system: () -> Unit) 
             Fact("files", say("Storage", "Storan"), formatBytes(space.free) + say(" free", " kosong"), say("of ", "daripada ") + formatBytes(space.total), 1f - space.free / space.total.coerceAtLeast(1).toFloat()) { open(c, Settings.ACTION_INTERNAL_STORAGE_SETTINGS) },
             memory(c, system), network(c),
             if (MediaListener.service == null) Fact("bell", say("Notifications", "Notifikasi"), say("Allow", "Beri izin"), say("Needs notification access", "Perlu akses notifikasi")) { open(c, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
-            else Fact("bell", say("Notifications", "Notifikasi"), "${alerts.size}", alerts.map { it.packageName }.distinct().mapNotNull { p -> apps.find { it.pkg == p }?.name }.take(3).joinToString(", ").ifEmpty { say("Nothing new", "Tiada yang baharu") }, click = notifications),
+            else Fact("bell", say("Notifications", "Notifikasi"), "${alerts.size}", alerts.map { it.packageName }.distinct().mapNotNull { p -> apps.find { it.pkg == p }?.name }.take(3).joinToString(", ").ifEmpty { if (alerts.isEmpty()) say("Nothing new", "Tiada yang baharu") else say("From the system", "Daripada sistem") }, click = notifications),
             usage(c, facts, apps))
     })
 }
