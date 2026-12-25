@@ -46,6 +46,11 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+if [ "$FOCUS" = lyrics ]; then
+try Muzik; shot l_in1 7; shot l_in2 4; try Lirik; shot l_full1 3; shot l_full2 4; try Awalkan; shot l_shift 1; adb shell settings put system user_rotation 1; shot l_port 6; adb shell settings put system user_rotation 0; sleep 4
+try "Tutup lirik"; shot l_closed 2; try Seterusnya; shot l_web1 12; shot l_web2 6; try Lirik; shot l_web3 3; adb shell input keyevent BACK; shot l_back 2; try Seterusnya; shot l_none 12
+adb shell svc wifi disable; adb shell svc data disable; try Seterusnya; shot l_off 12; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|percentile" | head -6 | sed "s/^/GFX /"
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 if [ "$FOCUS" = film ]; then
 try Filem; shot film_a 14; shot film_b 5; shot film_c 8; shot film_d 11; shot film_e 11; try Butiran; shot film_info 3; try Tutup; adb shell input swipe 1200 1500 1200 700 900; shot film_low 3
 try Muzik; shot after 3; logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi

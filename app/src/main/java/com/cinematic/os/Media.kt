@@ -131,7 +131,7 @@ private fun WaveBar(part: Float, playing: Boolean, enabled: Boolean, seek: (Floa
 }
 
 @Composable
-fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, openApp: (App) -> Unit) {
+fun MediaControls(apps: List<App>, selected: String, lyrics: Boolean, select: (String) -> Unit, openApp: (App) -> Unit) {
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
     var tick by remember { mutableIntStateOf(0) }
@@ -151,7 +151,13 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
     val one by animateColorAsState2(colours.first)
     val two by animateColorAsState2(colours.second)
     val songId = remember(title, art) { songKey(title, art) }
-    LaunchedEffect(songId, playing) { SongNow.key = songId; SongNow.art = art; SongNow.playing = playing }
+    val artist = data?.run { getString(MediaMetadata.METADATA_KEY_ARTIST) ?: getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }.orEmpty()
+    LaunchedEffect(songId, playing, title, artist) { SongNow.key = songId; SongNow.art = art; SongNow.playing = playing; SongNow.title = title.orEmpty(); SongNow.artist = artist }
+    val words = rememberLyrics(lyrics, title, artist, length, if (lyrics) ownWords(data) else null, apps.find { it.pkg == player?.packageName }?.name.orEmpty())
+    val songName = "$title|$artist"
+    var shift by remember(songName) { mutableLongStateOf(LyricBook.shift(context, songName)) }
+    val line = words.lyrics?.takeIf { it.timed }?.let { rememberLine(it, state, shift) } ?: -1
+    SideEffect { SongNow.words = words; SongNow.line = line; SongNow.shift = shift; SongNow.move = { by -> shift = (shift + by).coerceIn(-15_000L, 15_000L); LyricBook.shift(context, songName, shift) } }
     fun custom(word: String) = state?.customActions?.firstOrNull { it.name.toString().contains(word, true) || it.action.contains(word, true) }
     val position = (if (state == null) 0L else state.position + if (playing) ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong() else 0L).coerceIn(0L, maxOf(length, 0L))
     var drag by remember { mutableStateOf<Float?>(null) }
@@ -169,7 +175,7 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
         }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(one, two)))) {
-            if (LocalSongWall.current > 0) SongWallpaper(songId, art, playing, Modifier.matchParentSize())
+            if (LocalSongWall.current > 0) SongWallpaper(songId, art, playing && !SongNow.full, Modifier.matchParentSize())
             BoxWithConstraints(Modifier.fillMaxWidth().padding(24.dp)) {
                 val wide = maxWidth > 560.dp
                 val scale by animateFloatAsState(if (playing) 1f else .93f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "cover")
@@ -195,6 +201,7 @@ fun MediaControls(apps: List<App>, selected: String, select: (String) -> Unit, o
                                 queue.getOrNull(at + 1)?.takeIf { at >= 0 }?.description?.title?.let { say("Next: ", "Seterusnya: ") + it }).joinToString(" · ")
                         }
                         if (more.isNotEmpty()) Text(more, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .68f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (lyrics && !title.isNullOrBlank()) LyricStrip(words, line)
                         WaveBar(drag ?: if (length > 0) position / length.toFloat() else 0f, playing, length > 0) { p, done -> if (done) { player?.transportControls?.seekTo((p * length).toLong()); drag = null } else drag = p }
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(time(drag?.let { (it * length).toLong() } ?: position)); Text(time(maxOf(length, 0L))) }
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {

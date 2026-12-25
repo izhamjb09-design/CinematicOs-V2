@@ -32,6 +32,15 @@ object SongNow {
     var key by mutableStateOf("")
     var art by mutableStateOf<Bitmap?>(null)
     var playing by mutableStateOf(false)
+    var title by mutableStateOf("")
+    var artist by mutableStateOf("")
+    /** Words of the song, the line being sung, and the person's own correction of the timing. */
+    var words by mutableStateOf<LyricState?>(null)
+    var line by mutableIntStateOf(-1)
+    var shift by mutableLongStateOf(0L)
+    var move: (Long) -> Unit = {}
+    /** The words fill the screen. */
+    var full by mutableStateOf(false)
 }
 
 /** Every reading of the player gives a new copy of the picture, so a few points tell whether it is really another one. */
@@ -137,7 +146,7 @@ private inline fun DrawScope.clipped(block: DrawScope.() -> Unit) { drawContext.
 fun MusicTabWallpaper() {
     if (SongNow.key.isEmpty() || LocalSongWall.current == 0) return
     Box(Modifier.fillMaxSize()) {
-        SongWallpaper(SongNow.key, SongNow.art, SongNow.playing, Modifier.fillMaxSize())
+        SongWallpaper(SongNow.key, SongNow.art, SongNow.playing && !SongNow.full, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = .5f)))
     }
 }
