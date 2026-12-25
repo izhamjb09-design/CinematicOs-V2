@@ -149,7 +149,7 @@ fun KidsScreen(s: KidsState, quality: Int, foot: Dp, clear: Boolean, guard: () -
 }
 
 @Composable
-private fun Watch(s: KidsState, clip: Clip, quality: Int, clear: Boolean, width: Dp, height: Dp) {
+private fun Watch(s: KidsState, clip: KidClip, quality: Int, clear: Boolean, width: Dp, height: Dp) {
     val context = LocalContext.current
     val full = KidsNow.full
     var attempt by remember(clip.id) { mutableIntStateOf(0) }

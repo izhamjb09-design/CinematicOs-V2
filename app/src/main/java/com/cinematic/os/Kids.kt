@@ -101,7 +101,7 @@ fun kidsOutside(c: Context, s: KidsState, id: String?) {
 }
 
 /** One video of the list. [ok] is true once YouTube has confirmed that it is made for kids and may play in other apps. */
-class Clip(val id: String, val title: String, val channel: String, val ok: Boolean) { fun content() = Content("k$id", title, "Kids Zone", channel, emptyList(), "", "", "", id, true, "") }
+class KidClip(val id: String, val title: String, val channel: String, val ok: Boolean) { fun content() = Content("k$id", title, "Kids Zone", channel, emptyList(), "", "", "", id, true, "") }
 private const val OWN = "own"
 
 class KidsState(group: MutableIntState) {
@@ -110,43 +110,43 @@ class KidsState(group: MutableIntState) {
     /** YouTube Kids is on this tablet and can open. */
     var app by mutableStateOf(false)
     /** Videos per channel. A channel that could not be read is present with null. */
-    val lists = mutableStateMapOf<String, List<Clip>?>()
+    val lists = mutableStateMapOf<String, List<KidClip>?>()
     var madeWith = ""
     /** Why the marks could not be looked up, or empty. */
     var refused by mutableStateOf("")
-    var watching by mutableStateOf<Clip?>(null)
-    var queue by mutableStateOf(listOf<Clip>())
+    var watching by mutableStateOf<KidClip?>(null)
+    var queue by mutableStateOf(listOf<KidClip>())
     /** Open questions: a video that cannot play here yet, one to hide, and a link that leads out of Kids Zone. */
-    var ask by mutableStateOf<Clip?>(null)
-    var hide by mutableStateOf<Clip?>(null)
+    var ask by mutableStateOf<KidClip?>(null)
+    var hide by mutableStateOf<KidClip?>(null)
     var leave by mutableStateOf<String?>(null)
-    fun watch(c: Clip, list: List<Clip>) { queue = list; watching = c }
-    fun tap(c: Clip, list: List<Clip>) { if (KidsGuard.ready && c.ok) watch(c, list.filter { it.ok }) else ask = c }
+    fun watch(c: KidClip, list: List<KidClip>) { queue = list; watching = c }
+    fun tap(c: KidClip, list: List<KidClip>) { if (KidsGuard.ready && c.ok) watch(c, list.filter { it.ok }) else ask = c }
     fun next() { val l = queue.filter { it.id !in KidsGuard.hidden }; if (l.isNotEmpty()) watching = l[(l.indexOfFirst { it.id == watching?.id } + 1) % l.size] }
 }
 
 /** Without a key the pictures can be looked at. With one, only videos marked Made for Kids that may be embedded are left. */
-private suspend fun marked(c: Context, s: KidsState, list: List<Clip>): List<Clip> {
+private suspend fun marked(c: Context, s: KidsState, list: List<KidClip>): List<KidClip> {
     val key = KidsGuard.key
     if (key.isEmpty() || list.isEmpty()) return list
     return try {
         val marks = KidsApi.status(c, key, list.map { it.id })
         s.refused = ""
-        list.mapNotNull { v -> marks[v.id]?.takeIf { it.allowed }?.let { Clip(v.id, v.title.ifEmpty { it.title }, v.channel.ifEmpty { it.channel }, true) } }
+        list.mapNotNull { v -> marks[v.id]?.takeIf { it.allowed }?.let { KidClip(v.id, v.title.ifEmpty { it.title }, v.channel.ifEmpty { it.channel }, true) } }
     } catch (e: CancellationException) { throw e } catch (e: Exception) { s.refused = refusal(e); list }
 }
-private suspend fun loadOwn(c: Context, s: KidsState): List<Clip>? {
+private suspend fun loadOwn(c: Context, s: KidsState): List<KidClip>? {
     val ids = KidsGuard.own.flatMap { o ->
         if (!o.list) listOf(o.id) else try { KidsApi.playlist(KidsGuard.key, o.id)?.second.orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) { s.refused = refusal(e); return null }
     }.distinct()
-    return marked(c, s, ids.map { id -> Clip(id, KidsGuard.own.find { it.id == id }?.title.orEmpty(), "", false) }).filter { it.title.isNotEmpty() }
+    return marked(c, s, ids.map { id -> KidClip(id, KidsGuard.own.find { it.id == id }?.title.orEmpty(), "", false) }).filter { it.title.isNotEmpty() }
 }
 
-private suspend fun loadKids(c: Context, s: KidsState, ch: Channel): List<Clip>? {
+private suspend fun loadKids(c: Context, s: KidsState, ch: Channel): List<KidClip>? {
     // The first list holds ordinary videos only, without upright clips; the second is the plain channel list
     for (long in listOf(true, false)) try {
         val list = parseTrailers(Feeds.channel(c, ch.id, long), ch.name).filter { !ADVERT.containsMatchIn(it.title) }
-        if (list.isNotEmpty()) return marked(c, s, list.map { Clip(it.id, it.title, ch.name, false) })
+        if (list.isNotEmpty()) return marked(c, s, list.map { KidClip(it.id, it.title, ch.name, false) })
     } catch (e: CancellationException) { throw e } catch (e: Exception) { }
     return null
 }
@@ -313,7 +313,7 @@ private fun DrawScope.sign(kind: Int, badge: Color, line: Color) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun KidsRow(title: String, color: Color, list: List<Clip>?, loaded: Boolean, note: String, quality: Int, now: String?, again: () -> Unit, hide: (Clip) -> Unit, tap: (Clip) -> Unit) = Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
+fun KidsRow(title: String, color: Color, list: List<KidClip>?, loaded: Boolean, note: String, quality: Int, now: String?, again: () -> Unit, hide: (KidClip) -> Unit, tap: (KidClip) -> Unit) = Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
     val ground = MaterialTheme.colorScheme.onBackground
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).background(color, CircleShape))
