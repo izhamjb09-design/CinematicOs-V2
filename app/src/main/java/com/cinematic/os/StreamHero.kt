@@ -380,8 +380,8 @@ private fun ContentRow(title: String, list: List<Content>, tall: Boolean, qualit
 fun TrendingTrailers(state: StreamState, quality: Int, watch: Set<String>, toggle: (String) -> Unit, pick: (Content) -> Unit) {
     var info by remember { mutableStateOf<Content?>(null) }
     info?.let { ContentDetails(it, quality, it.title in watch, { toggle(it.title) }) { info = null } }
-    val videos = remember(state.list) { state.list.orEmpty().filter { it.key.startsWith("v") }.sortedByDescending { it.views } }
-    ContentRow((if (videos.none { it.official }) say("Latest official videos", "Video rasmi terbaharu") else say("Trending trailers", "Trailer sohor kini")) + " · " + sources[state.source].name, videos, false, quality, state.now?.key, { info = it }, pick)
+    val videos = remember(state.list) { state.list.orEmpty().filter { it.key.startsWith("v") }.sortedWith(compareByDescending<Content> { it.official }.thenByDescending { it.views }) }
+    ContentRow((if (videos.all { it.official }) say("Trending trailers", "Trailer sohor kini") else if (videos.none { it.official }) say("Latest official videos", "Video rasmi terbaharu") else say("Trailers and official videos", "Trailer dan video rasmi")) + " · " + sources[state.source].name, videos, false, quality, state.now?.key, { info = it }, pick)
 }
 
 /** Ten categories in one row of names; only the opened one is loaded. */

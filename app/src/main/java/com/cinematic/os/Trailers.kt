@@ -86,7 +86,9 @@ suspend fun loadTrailers(c: Context, source: Source): List<Trailer> {
         catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e; Shelf.read(c, ch) }
     }
     if (all.isEmpty()) problem?.let { throw it }
-    return all.filter { it.trailer }.ifEmpty { all }.sortedByDescending { it.time }
+    // Channels that post few trailers are filled up with their other official videos, which keep their own label
+    val (trailers, rest) = all.sortedByDescending { it.time }.partition { it.trailer }
+    return if (trailers.size >= 8) trailers else trailers + rest.take(8 - trailers.size)
 }
 
 /** A movie of the Malaysian iTunes chart. */
