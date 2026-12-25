@@ -214,6 +214,11 @@ class MainActivity : ComponentActivity() {
         DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; onDispose { edgeSwipe = null } }
         val openPanel = remember { { page: String -> controls = false; menu = page } }
         val shown = remember(apps, prefs.hidden) { apps.filter { it.pkg !in prefs.hidden } }
+        // YouTube opens in the app chosen for it. The address waits here while the person chooses.
+        var tubeUrl by remember { mutableStateOf<String?>(null) }
+        val tubeApp = apps.find { it.pkg == prefs.youtube }
+        val tube = Tube(tubeApp?.name, { url -> if (tubeApp != null) openTube(this@MainActivity, tubeApp, url) else { tubeUrl = url; menu = ""; picker = "tube" } }, { tubeUrl = null; menu = ""; picker = "tube" })
+        val openFilm = { app: App -> if (app.pkg == "com.google.android.youtube" && tubeApp != null) openTube(this@MainActivity, tubeApp, "") else open(app) }
         LaunchedEffect(spoken) {
             if (spoken.isEmpty()) return@LaunchedEffect
             val words = spoken.trim()
@@ -250,7 +255,7 @@ class MainActivity : ComponentActivity() {
         val scene = weatherScene(vp)
         // Banner pictures are only loaded for the one icon pack that shows them
         LaunchedEffect(prefs.icons) { vm.setBanners(prefs.icons == 8) }
-        CompositionLocalProvider(LocalPerf provides perf, LocalOpenPanel provides openPanel,
+        CompositionLocalProvider(LocalPerf provides perf, LocalOpenPanel provides openPanel, LocalTube provides tube,
             LocalHomeAnim provides if (perf.level == AnimLevel.LOW || perf.reducedMotion) 0 else prefs.homeAnim) {
         // Inside, so the glow can see the performance level
         CompositionLocalProvider(LocalGlow provides rememberGlow(vp)) {
@@ -308,7 +313,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { if (tab == "Movies") streams.scroll = { if (grid.firstVisibleItemIndex == 0) grid.firstVisibleItemScrollOffset.toFloat() else 5000f } }
             // Room for the dock below the lists
             val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
-            if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, ::open) { picker = "video" }
+            if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, openFilm) { picker = "video" }
             // The chosen service fills the whole tab
             if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f).then(sliding))
             else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f), state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -353,13 +358,13 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             // In view means: more than half of the player is on the screen and nothing lies over it
                             val near by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 170 * resources.displayMetrics.density } }
-                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), prefs.watch, keep, { i -> vm.set(STREAM_SOURCE, i) }, ::open) { menu = "stream" }
+                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), prefs.watch, keep, { i -> vm.set(STREAM_SOURCE, i) }, openFilm) { menu = "stream" }
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) { TrendingTrailers(streams, prefs.stream.quality, prefs.watch, keep, pick) }
-                        item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(shown.filter(prefs::isVideo), streams.now?.source, ::open) { picker = "video" } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(shown.filter(prefs::isVideo), streams.now?.source, openFilm) { picker = "video" } }
                         item(span = { GridItemSpan(maxLineSpan) }) { CategoryRow(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { LibraryRows(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
-                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, ::open) { vm.toggle(WATCH, it) } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, openFilm) { vm.toggle(WATCH, it) } }
                     }
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -405,6 +410,10 @@ class MainActivity : ComponentActivity() {
             when (picker) {
                 "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { vm.setVideo(it.pkg, !prefs.isVideo(it)) }) { picker = "" }
                 "game" -> AppPicker(tr("Games"), shown, prefs::isGame, { vm.setGame(it.pkg, !prefs.isGame(it)) }) { picker = "" }
+                "tube" -> AppPicker(say("App for YouTube", "App untuk YouTube"), remember(shown) { tubeApps(this@MainActivity, shown) }, { it.pkg == prefs.youtube }, { app ->
+                    vm.update(YOUTUBE_APP) { app.pkg }; picker = ""
+                    if (tubeUrl != null) openTube(this@MainActivity, app, tubeUrl.orEmpty())
+                }) { picker = "" }
                 "hidden" -> AppPicker(say("Hidden apps (tap to hide or show)", "Aplikasi tersembunyi (ketik untuk sorok atau tunjuk)"), apps, { it.pkg in prefs.hidden }, { vm.toggle(HIDDEN, it.pkg) }) { picker = "" }
                 "dock" -> AppPicker(tr("Dock") + say(" (up to $DOCK_LIMIT apps)", " (maksimum $DOCK_LIMIT aplikasi)"), shown, { it.pkg in prefs.pinned }, { pin(it) }) { picker = "" }
                 else -> AppPicker(say("Home preview", "Preview di Utama"), shown, { it.pkg in prefs.hero }, { vm.toggle(HERO, it.pkg) }) { picker = "" }

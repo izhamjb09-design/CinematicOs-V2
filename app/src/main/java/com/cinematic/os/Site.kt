@@ -33,7 +33,6 @@ val sites = mapOf(
     "com.vuclip.viu" to site("https://www.viu.com/ott/my/", "viu.com", "/(vod|playlist)/"),
     "com.iqiyi.i18n" to site("https://www.iq.com/?lang=ms_my", "iq.com", "^/(play|album)/"),
     "com.netflix.mediaclient" to site("https://www.netflix.com/browse", "netflix.com", "/(title|watch)/"),
-    "com.google.android.youtube" to site("https://m.youtube.com/", "youtube.com", "^/(watch|shorts/)"),
     "com.disney.disneyplus" to site("https://www.disneyplus.com/", "disneyplus.com", "/(play|video)/"),
     "com.amazon.avod.thirdpartyclient" to site("https://www.primevideo.com/", "primevideo.com", "/detail/"))
 
@@ -57,6 +56,9 @@ fun SourceBar(apps: List<App>, chosen: String, choose: (String) -> Unit, open: (
                 leadingIcon = { Image(app.icon, null, Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))) },
                 trailingIcon = if (app.pkg in sites) null else ({ LineIcon("right", size = 14.dp) }))
         }
+        // YouTube always opens in the chosen app, also when Google's own app is not on this device
+        val tube = LocalTube.current
+        if (apps.none { it.pkg == "com.google.android.youtube" }) FilterChip(false, { tube.open("") }, { Text("YouTube") }, leadingIcon = { LineIcon("play", size = 14.dp) }, trailingIcon = { LineIcon("right", size = 14.dp) })
         AssistChip(add, { Text(say("Add app", "Tambah aplikasi")) }, leadingIcon = { LineIcon("plus", size = 16.dp) })
     }
 }

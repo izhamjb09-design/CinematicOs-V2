@@ -2,12 +2,13 @@
 plugins { id("com.android.application") version "8.5.2" }
 android {
     namespace = "test.stub"; compileSdk = 34
-    defaultConfig { minSdk = 29; targetSdk = 34 }
+    defaultConfig { minSdk = 29; targetSdk = 34; manifestPlaceholders["host"] = "none.invalid" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     flavorDimensions += "app"
     productFlavors {
         create("viu") { dimension = "app"; applicationId = "com.vuclip.viu"; manifestPlaceholders["label"] = "Viu" }
         create("ytmusic") { dimension = "app"; applicationId = "com.google.android.apps.youtube.music"; manifestPlaceholders["label"] = "YT Music" }
+        create("tube") { dimension = "app"; applicationId = "test.tube"; manifestPlaceholders["label"] = "TubeUji"; manifestPlaceholders["host"] = "www.youtube.com" }
         create("iqiyi") { dimension = "app"; applicationId = "com.iqiyi.i18n"; manifestPlaceholders["label"] = "iQIYI" }
     }
 }

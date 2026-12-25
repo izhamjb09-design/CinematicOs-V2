@@ -69,6 +69,32 @@ private fun view(c: Context, url: String, pkg: String? = null) {
         Toast.makeText(c, say("Can't open this on this device", "Tidak boleh dibuka pada peranti ini"), Toast.LENGTH_SHORT).show()
 }
 
+/** The app the person chose for YouTube. [name] is null until one is chosen; [open] then asks first. YouTube is never opened in a browser. */
+class Tube(val name: String?, val open: (String) -> Unit, val choose: () -> Unit)
+val LocalTube = staticCompositionLocalOf { Tube(null, {}, {}) }
+
+private fun takers(c: Context, url: String) = runCatching { c.packageManager.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE), android.content.pm.PackageManager.MATCH_ALL) }.getOrDefault(emptyList()).map { it.activityInfo }
+/** Apps to choose from: those that take a YouTube link first, browsers left out. */
+fun tubeApps(c: Context, apps: List<App>): List<App> {
+    val browsers = takers(c, "https://example.com/").map { it.packageName }.toSet()
+    val direct = takers(c, "https://www.youtube.com/watch?v=x").map { it.packageName }.toSet()
+    return apps.filter { it.pkg !in browsers && it.pkg != c.packageName }.sortedByDescending { it.pkg in direct }
+}
+/** Opens [url] in [app]. An app that does not take YouTube links simply opens, and the person is told. */
+fun openTube(c: Context, app: App, url: String) {
+    fun start(i: Intent?) = i != null && runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    if (url.isNotEmpty()) {
+        val uri = Uri.parse(url)
+        val id = runCatching { uri.getQueryParameter("v") }.getOrNull()
+        val part = takers(c, url).firstOrNull { it.packageName == app.pkg }
+        if (start(Intent(Intent.ACTION_VIEW, uri).setPackage(app.pkg)) || part != null && start(Intent(Intent.ACTION_VIEW, uri).setClassName(part.packageName, part.name)) ||
+            id != null && start(Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")).setPackage(app.pkg))) return
+    }
+    val opened = start(c.packageManager.getLaunchIntentForPackage(app.pkg))
+    if (!opened) Toast.makeText(c, say("${app.name} could not be opened", "${app.name} tidak dapat dibuka"), Toast.LENGTH_SHORT).show()
+    else if (url.isNotEmpty()) Toast.makeText(c, say("${app.name} does not take video links, so only the app was opened", "${app.name} tidak menerima link video, jadi hanya app dibuka"), Toast.LENGTH_LONG).show()
+}
+
 private const val ORIGIN = "https://com.cinematic.os"
 /** The page around YouTube's own player. It reports through its title, so no code of the launcher is open to the web. */
 private fun playerPage(id: String) = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin">
@@ -86,6 +112,7 @@ function quiet(q){if(p&&p.mute){if(q)p.mute();else{p.unMute();p.setVolume(100)}}
 private fun TrailerPlayer(id: String, active: Boolean, quiet: Boolean, modifier: Modifier, event: (String, Int) -> Unit) {
     val context = LocalContext.current
     val send by rememberUpdatedState(event)
+    val tube by rememberUpdatedState(LocalTube.current)
     var web by remember { mutableStateOf<WebView?>(null) }
     var ready by remember { mutableStateOf(false) }
     val lifecycle = (context as androidx.activity.ComponentActivity).lifecycle
@@ -114,8 +141,8 @@ private fun TrailerPlayer(id: String, active: Boolean, quiet: Boolean, modifier:
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (!request.isForMainFrame && !request.hasGesture()) return false
-                    // The player's own links open in YouTube
-                    if (request.hasGesture() && request.url.scheme == "https") view(c, request.url.toString())
+                    // The player's own links open in the chosen YouTube app
+                    if (request.hasGesture() && request.url.scheme == "https") { if (request.url.host.orEmpty().endsWith("youtube.com")) tube.open(request.url.toString()) else view(c, request.url.toString()) }
                     return true
                 }
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { web = null; send("error", -3); return true }
@@ -199,6 +226,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
     // Left alone for a while, the player gives its memory back
     LaunchedEffect(active) { if (!active) { delay(20_000); state.wanted = ""; state.playing = false } }
 
+    val tube = LocalTube.current
     val home = t?.let { homeOf(it.source) }
     val app = home?.let { h -> apps.firstOrNull { it.pkg == h.pkg } }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -230,11 +258,14 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                     if (state.failed) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Glassy({ state.again++ }) { Text(say("Try again", "Cuba lagi")) } }
                     if (t != null) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            Surface({ if (t.video.isNotEmpty()) view(context, "https://www.youtube.com/watch?v=${t.video}", "com.google.android.youtube") else if (app != null) openApp(app) else view(context, t.link) },
+                            Surface({ if (t.video.isNotEmpty()) tube.open("https://www.youtube.com/watch?v=${t.video}") else if (app != null) openApp(app) else view(context, t.link) },
                                 shape = CircleShape, color = Color.White, contentColor = Color(0xFF10141B)) {
                                 Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LineIcon("play", Color(0xFF10141B), 16.dp); Text(say("Watch now", "Tonton sekarang")) }
                             }
-                            if (home != null) Glassy({ if (app != null) openApp(app) else install(context, home.pkg, home.web) }) { Text((if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name) }
+                            if (home?.name == "YouTube") {
+                                Glassy({ if (tube.name != null) tube.open("") else tube.choose() }) { Text(tube.name?.let { say("Open ", "Buka ") + it } ?: say("Choose YouTube app", "Pilih app YouTube")) }
+                                if (tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
+                            } else if (home != null) Glassy({ if (app != null) openApp(app) else install(context, home.pkg, home.web) }) { Text((if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name) }
                             Glassy({ details = t }) { Text(say("More details", "Butiran lanjut")) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -284,6 +315,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
 @Composable
 private fun ContentDetails(t: Content, quality: Int, saved: Boolean, keep: () -> Unit, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
     val context = LocalContext.current
+    val tube = LocalTube.current
     KeepFullScreen()
     Surface(Modifier.padding(24.dp).widthIn(max = 860.dp).fillMaxWidth(), shape = RoundedCornerShape(Radius.large), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground) {
         Row(Modifier.height(400.dp)) {
@@ -294,7 +326,7 @@ private fun ContentDetails(t: Content, quality: Int, saved: Boolean, keep: () ->
                 Text((listOf(t.source, t.channel).distinct() + t.facts).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                 Column(Modifier.weight(1f).smoothScroll()) { Text(t.about.ifBlank { say("The source gave no description.", "Sumber ini tidak memberi sinopsis.") }) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                    if (t.video.isNotEmpty()) Button({ view(context, "https://www.youtube.com/watch?v=${t.video}", "com.google.android.youtube") }) { Text(say("Watch on YouTube", "Tonton di YouTube")) }
+                    if (t.video.isNotEmpty()) Button({ tube.open("https://www.youtube.com/watch?v=${t.video}") }) { Text(tube.name?.let { say("Watch in ", "Tonton di ") + it } ?: say("Watch on YouTube", "Tonton di YouTube")) }
                     FilledTonalButton(keep) { Text(if (saved) say("In watchlist", "Dalam senarai tonton") else say("Add to watchlist", "Tambah ke senarai tonton")) }
                     if (t.video.isEmpty() || t.poster.isNotEmpty()) TextButton({ view(context, t.link) }) { Text(if (t.source == "iTunes") "iTunes" else "TVmaze") }
                     TextButton(close) { Text(say("Close", "Tutup")) }
@@ -387,6 +419,8 @@ class StreamKeys(val mode: (Int) -> Unit, val rotate: (Boolean) -> Unit, val sec
 fun ColumnScope.StreamSettings(config: StreamConfig, set: StreamKeys) {
     val context = LocalContext.current
     PanelChoice(say("Trailers in the Movies tab", "Trailer dalam tab Filem"), listOf(say("Play automatically", "Main automatik"), say("Only when I tap", "Bila saya ketik sahaja"), say("Posters only", "Poster sahaja")), config.mode) { if (it == 0) PlayerGuard.reset(context); set.mode(it) }
+    val tube = LocalTube.current
+    PanelRow(say("App for YouTube", "App untuk YouTube"), tube.name ?: say("Not chosen yet", "Belum dipilih"), "play", Color(0xFFD8475C)) { tube.choose() }
     PanelSwitch(say("Automatic rotation", "Tukar automatik"), say("Moves to another title after a while", "Bertukar ke tajuk lain selepas seketika"), config.rotate, set.rotate)
     if (config.rotate) { val times = listOf(15, 30, 60, 0); PanelChoice(say("Preview time", "Tempoh preview"), listOf("15s", "30s", "60s", say("To the end", "Hingga tamat")), times.indexOf(config.seconds)) { set.seconds(times[it]) } }
     PanelSwitch(say("Start muted", "Mula tanpa suara"), say("Sound can be turned on for each trailer", "Suara boleh dibuka pada setiap trailer"), config.muted, set.muted)
