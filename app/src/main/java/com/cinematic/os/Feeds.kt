@@ -31,7 +31,7 @@ private const val HOUR = 3_600_000L
 private const val STORE = "https://itunes.apple.com"
 
 /** Small text cache. An older copy is used when the internet is not available. */
-private suspend fun fetch(context: Context, key: String, url: String, maxAge: Long): String = withContext(Dispatchers.IO) {
+private suspend fun fetch(context: Context, key: String, url: String, maxAge: Long, json: Boolean = true): String = withContext(Dispatchers.IO) {
     require(url.startsWith("https://"))
     val folder = File(context.cacheDir, "feeds").apply { mkdirs() }
     val file = File(folder, key.replace(Regex("[^A-Za-z0-9._-]"), "_").take(100))
@@ -42,7 +42,7 @@ private suspend fun fetch(context: Context, key: String, url: String, maxAge: Lo
         connection.readTimeout = 15_000
         try {
             connection.inputStream.use { it.readBytes().decodeToString() }.also { text ->
-                runCatching { JSONObject(text) }.recoverCatching { JSONArray(text) }.getOrThrow()
+                if (!json) check(text.contains("<feed")) else runCatching { JSONObject(text) }.recoverCatching { JSONArray(text) }.getOrThrow()
                 file.writeText(text)
                 folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(120)?.forEach { it.delete() }
             }
@@ -143,6 +143,12 @@ object Feeds {
         try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", 72 * HOUR)) }
         catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
     }).distinctBy { it.id }.sortedByDescending { it.weight }
+    /** Public feed of a YouTube channel. */
+    suspend fun channel(c: Context, id: String) = fetch(c, "yt-$id", "https://www.youtube.com/feeds/videos.xml?channel_id=$id", 3 * HOUR, false)
+    suspend fun movies(c: Context): List<Film> = chart(fetch(c, "chart-movies", "$STORE/my/rss/topmovies/limit=20/json", 12 * HOUR)).mapNotNull { m ->
+        val link = (m.optJSONArray("link")?.objects() ?: listOfNotNull(m.optJSONObject("link"))).mapNotNull { it.optJSONObject("attributes")?.optString("href") }.firstOrNull { it.startsWith("https://") && "/movie/" in it } ?: return@mapNotNull null
+        Film(m.label("im:name"), m.cover(), m.optJSONObject("category")?.optJSONObject("attributes")?.optString("label").orEmpty(), m.label("im:releaseDate"), m.label("summary"), link)
+    }.distinctBy { it.link }
     /** A wide scene from the show, empty when TVmaze has none. */
     suspend fun scene(c: Context, id: Int): String {
         val wide = JSONArray(fetch(c, "tv-scene-$id", "https://api.tvmaze.com/shows/$id/images", 168 * HOUR)).objects().filter { it.optString("type") == "background" }
