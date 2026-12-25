@@ -56,7 +56,8 @@ import kotlinx.coroutines.launch
 /*
  * Kids Zone: a doorway to the official YouTube Kids app or website, never a player of its own. YouTube Kids has no player
  * for other apps, so nothing plays here. Its parental controls, accounts and Google services are left exactly as they are.
- * The cards come from the public video lists of the makers' own channels; every channel below was checked by name.
+ * The cards come from the public video lists of the makers' own channels; every channel below was checked by name and by
+ * its newest videos. Channels that also post scary series or adverts for grown-ups are left out.
  */
 
 private const val KIDS = "com.google.android.apps.youtube.kids"
@@ -73,7 +74,7 @@ private val groups = listOf(
         Channel("UCPlwvN0w4qFSP1FllALB92w", "Numberblocks"), Channel("UC_qs3c0ehDvZkbiEbOj6Drg", "Alphablocks"),
         Channel("UCoookXUzPciGrEZEXmh4Jjg", "Sesame Street"), Channel("UCXVCgDuD_QCkI7gTKU7-tpg", "Nat Geo Kids"))),
     KidGroup("Cartoons", "Kartun", "Funny friends and adventures", "Kawan lucu dan pengembaraan", Color(0xFF7FBCFF), listOf(
-        Channel("UCR1c65UsjpaVgcLKa7eM1tg", "Les' Copaque · Upin & Ipin"), Channel("UCfqDvjXc2jbAzaeqlIggkkg", "Monsta"),
+        Channel("UCR1c65UsjpaVgcLKa7eM1tg", "Les' Copaque · Upin & Ipin"),
         Channel("UCS7H8U-n5mINVJjJsaRtGHg", "Shaun the Sheep"), Channel("UCAOtE1V7Ots4DjM8JLlrYgg", "Peppa Pig"))))
 private val INK = Color(0xFF10182F)
 private val SUN = Color(0xFFFFD27A)
@@ -170,7 +171,7 @@ private fun KidsHero(s: KidsState) {
     s.ask?.let { v -> AskWhere(v, app) { s.ask = null } }
     Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(32.dp))) {
         KidsSky(Modifier.fillMaxSize())
-        Column(Modifier.fillMaxHeight().fillMaxWidth(.62f).padding(start = 32.dp, top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+        Column(Modifier.fillMaxHeight().fillMaxWidth(.57f).padding(start = 32.dp, top = 20.dp, bottom = 20.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
             Text("Kids Zone", color = Color.White, fontSize = 46.sp, lineHeight = 50.sp, fontWeight = FontWeight.ExtraBold)
             Text(when {
                 app == null -> ""
@@ -213,7 +214,7 @@ private fun KidsSky(modifier: Modifier) {
         }
         // Moon
         val r = h * .29f; val m = Offset(w * .8f, h * .5f + sin(t * .7f) * 5.dp.toPx())
-        drawCircle(SUN.copy(alpha = .1f), r * 1.34f, m); drawCircle(SUN, r, m)
+        drawCircle(Brush.radialGradient(0f to SUN.copy(alpha = .34f), .62f to SUN.copy(alpha = .26f), 1f to Color.Transparent, center = m, radius = r * 1.6f), r * 1.6f, m); drawCircle(SUN, r, m)
         drawCircle(Color(0xFFF2BC5E), r * .13f, m + Offset(-r * .52f, -r * .5f)); drawCircle(Color(0xFFF2BC5E), r * .09f, m + Offset(r * .6f, -r * .38f))
         val lid = if (t % 5.2f < .16f) .12f else 1f
         for (side in listOf(-1f, 1f)) {
@@ -300,7 +301,7 @@ private fun KidsRow(s: KidsState, ch: Channel, color: Color, quality: Int) = Col
             val touch = remember { MutableInteractionSource() }
             val down = touch.collectIsPressedAsState().value
             val size by animateFloatAsState(if (down) .96f else 1f, spring(.5f, 500f), label = "card")
-            Column(Modifier.width(256.dp).graphicsLayer { scaleX = size; scaleY = size }.clip(shape).clickable(touch, null) {
+            Column(Modifier.width(256.dp).graphicsLayer { scaleX = size; scaleY = size }.clickable(touch, null) {
                 if (s.app?.state != READY || !openKids(context, v.id)) s.ask = v
             }, Arrangement.spacedBy(6.dp)) {
                 ContentPicture(remember(v.id) { v.content("YouTube Kids") }, if (quality == 1) 0 else quality, Modifier.fillMaxWidth().height(144.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).border(if (down) 3.dp else 0.dp, if (down) color else Color.Transparent, shape))

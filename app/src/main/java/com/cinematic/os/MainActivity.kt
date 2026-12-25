@@ -305,7 +305,7 @@ class MainActivity : ComponentActivity() {
                 slide.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
             }
         }
-        val swipeTabs = Modifier.pointerInput(widget >= 0) {
+        val swipeTabs = Modifier.pointerInput(widget >= 0, tabs) {
             if (widget >= 0) return@pointerInput
             val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
             var moved = 0f
