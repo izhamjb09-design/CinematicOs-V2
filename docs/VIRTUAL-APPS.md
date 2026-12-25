@@ -1,4 +1,4 @@
-# Virtual App Bridge (v61)
+# Virtual App Bridge (v61, v62)
 
 One list and one way to open for apps of Android and for apps inside GBox and GSpace, plus the Kids tab that opens the real YouTube Kids app.
 
@@ -48,6 +48,22 @@ Changed: `AndroidManifest.xml`, `AppRepository.kt`, `LauncherViewModel.kt`, `Mai
 
 Push to GitHub: `.github/workflows/build.yml` runs `gradle assembleRelease` (JDK 17, Gradle 8.7) and uploads the artifact **CinematicOS**.
 With Android SDK 34 on a computer: `gradle assembleRelease`, then `app/build/outputs/apk/release/app-release.apk`.
+
+## Compatibility report
+
+Checked on the Android 10 emulator with pretend apps. **Nothing below was checked on a MatePad 11, on HarmonyOS, or with the real GBox, GSpace, YouTube Kids or YouTube Music.**
+
+| Case | Code | Emulator with pretend apps | Real tablet |
+|---|---|---|---|
+| YouTube Kids on Android | done | opens | Not tested |
+| YouTube Kids in GBox | done | shortcut accepted, opens, also after a restart | Not tested |
+| YouTube Kids in GSpace | done | shortcut accepted, opens | Not tested |
+| YouTube Kids missing | done | message and "Open GBox"; no website was started | Not tested |
+| Shortcut switched off, container removed | done | entry leaves the Kids tab and the app list | Not tested |
+| YouTube Music in GBox | done | title, artist, picture, time, lyrics, play, pause, next; Control Center too | Not tested |
+| YouTube Music in GSpace | done, same path as GBox | not run | Not tested |
+| Media session missing | done | the notification's title, text, picture and buttons are used | Not tested |
+| Own LRC file | done | added through the file picker, follows the song | Not tested |
 
 ## Tests
 

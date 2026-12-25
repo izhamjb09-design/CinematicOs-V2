@@ -86,7 +86,10 @@ private fun checks(c: Context, apps: List<App>, kids: App?): List<Check> {
     fun app(name: String, a: App?): Check {
         val t = a?.let { VirtualAppBridge.trial(c, it.pkg) }
         val where = a?.let { hosts.find { h -> h.pkg == ownerOf(it.pkg) }?.name ?: "Android" }.orEmpty()
-        return Check(name, gradeApp(a != null, t?.opened, hosts.isNotEmpty(), true), when {
+        // An app the person pointed at is used, but nothing proves that it is the one named here
+        val sure = a == null || a.real == if (name == "YouTube Kids") YT_KIDS else YT_MUSIC
+        val grade = gradeApp(a != null, t?.opened, hosts.isNotEmpty(), true)
+        return Check(name, if (!sure && grade == Grade.SUPPORTED) Grade.PARTLY else grade, (if (sure) "" else say("Your own choice: ${a?.name}. The launcher cannot confirm that it is $name. ", "Pilihan anda sendiri: ${a?.name}. Launcher tidak dapat mengesahkan ia $name. ")) + when {
             a == null && hosts.isEmpty() -> say("Not on this tablet, and there is no GBox or GSpace.", "Tiada dalam tablet, dan tiada GBox atau GSpace.")
             a == null -> say("No shortcut received yet. Whether it is inside ${hosts.joinToString { it.name }} cannot be seen from outside.", "Belum menerima shortcut. Sama ada ia di dalam ${hosts.joinToString { it.name }} tidak dapat dilihat dari luar.")
             t == null -> say("Found in $where, not opened from here yet.", "Dijumpai di $where, belum pernah dibuka dari sini.")
