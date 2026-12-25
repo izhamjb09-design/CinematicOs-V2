@@ -57,7 +57,7 @@ fun rememberNoteMedia(sessions: List<MediaController>?, selected: String): NoteM
     val context = LocalContext.current
     if (sessions == null) return null
     val heard = sessions.map { it.packageName }
-    val n = hostNotes().firstOrNull { it.packageName !in heard && (selected.isEmpty() || ownerOf(selected) == it.packageName) } ?: return null
+    val n = hostNotes().firstOrNull { it.packageName !in heard && (selected.isEmpty() || VirtualAppBridge.belongs(it.packageName, selected)) } ?: return null
     return remember(n.key, n.postTime) {
         val x = n.notification.extras
         NoteMedia(n.packageName, x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(), x.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),

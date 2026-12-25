@@ -79,7 +79,11 @@ object VirtualAppBridge {
     private fun allowed(l: LauncherApps) = runCatching { l.hasShortcutHostPermission() }.getOrDefault(false)
     fun changed() = changes.update { it + 1 }
     fun trim() = pictures.clear()
-    fun isHost(pkg: String) = pkg == GBOX || pkg == GSPACE || hosts.any { it.pkg == pkg }
+    fun isHost(pkg: String) = placeOf(pkg) != null
+    private fun placeOf(pkg: String): Place? = hosts.find { it.pkg == pkg }?.place ?: containerOf(pkg, "")
+    /** Whether something Android reports under [pkg], such as a media session, can come from the entry [key]. */
+    fun belongs(pkg: String, key: String) = ownerOf(key).let { it == pkg || isShortcut(key) && placeOf(pkg) != null && placeOf(pkg) == placeOf(it) }
+    private fun mainOf(pkg: String) = placeOf(pkg)?.let { p -> hosts.find { it.place == p }?.pkg } ?: pkg
     /** Whether becoming or losing the default launcher has changed what may be read. */
     fun rightsChanged(c: Context) = allowed(apps(c)) != home
 
@@ -216,7 +220,8 @@ object VirtualAppBridge {
     fun uncovered(c: Context) {
         val r = running?.takeIf { it.left > 0L } ?: return
         running = null
-        if (SystemClock.elapsedRealtime() - r.left < 1500) trial(c, r.key)?.let { save(c, Trial(it.key, it.name, it.time, it.state, false, "window closed at once")) }
+        // Counted from the start: Android may tell the launcher quite late that it is covered
+        if (SystemClock.elapsedRealtime() - r.at < 1800) trial(c, r.key)?.let { save(c, Trial(it.key, it.name, it.time, it.state, false, "window closed at once")) }
     }
     private fun save(c: Context, t: Trial) = file(c).edit().putString("trial|${t.key}", JSONObject().put("n", t.name).put("t", t.time).put("s", t.state).put("d", t.detail).put("v", code(c, ownerOf(t.key))).apply { t.opened?.let { put("o", it) } }.toString()).apply()
     /** Null when never tried, or when the app or container was updated since. */
@@ -230,8 +235,8 @@ object VirtualAppBridge {
     private val asked = HashMap<String, Long>()
     /** Remembers which parts of the playing song an app really hands over. Only the kinds are kept, never the song. */
     fun hear(c: Context, m: MediaController) {
-        val pkg = m.packageName
-        if (!isHost(pkg) && pkg != YT_MUSIC) return
+        if (!isHost(m.packageName) && m.packageName != YT_MUSIC) return
+        val pkg = mainOf(m.packageName)
         val before = heard[pkg] ?: parts(c, pkg)
         // Asked at most every eight seconds, and no more once everything has been seen
         val at = SystemClock.elapsedRealtime()
@@ -257,8 +262,8 @@ object VirtualAppBridge {
     fun player(apps: List<App>, pkg: String?, selected: String): App? {
         if (pkg == null) return apps.find { it.pkg == selected }
         if (!isHost(pkg)) return apps.find { it.pkg == pkg }
-        return apps.find { it.pkg == selected && isShortcut(it.pkg) && ownerOf(it.pkg) == pkg }
-            ?: apps.filter { isShortcut(it.pkg) && ownerOf(it.pkg) == pkg && it.inner.isNotEmpty() }.singleOrNull()
+        return apps.find { it.pkg == selected && isShortcut(it.pkg) && belongs(pkg, it.pkg) }
+            ?: apps.filter { isShortcut(it.pkg) && belongs(pkg, it.pkg) && it.inner.isNotEmpty() }.singleOrNull()
     }
 }
 

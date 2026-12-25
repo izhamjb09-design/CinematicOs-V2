@@ -49,7 +49,7 @@ fun rememberNowPlaying(selected: String): NowPlaying? {
     var now by remember(selected) { mutableStateOf<NowPlaying?>(null) }
     WhileVisible(selected) {
         while (true) {
-            val c = musicSessions(context)?.firstOrNull { selected.isEmpty() || it.packageName == ownerOf(selected) }
+            val c = musicSessions(context)?.firstOrNull { selected.isEmpty() || VirtualAppBridge.belongs(it.packageName, selected) }
             val next = c?.let {
                 NowPlaying(it.packageName, it.metadata?.run { getString(MediaMetadata.METADATA_KEY_ARTIST) ?: getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }.orEmpty(),
                     near(runCatching { it.queue }.getOrNull().orEmpty(), it.playbackState?.activeQueueItemId ?: -1L), it.playbackState?.activeQueueItemId ?: -1L, it)

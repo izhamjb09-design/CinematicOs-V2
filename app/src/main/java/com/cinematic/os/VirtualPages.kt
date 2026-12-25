@@ -41,7 +41,7 @@ fun ColumnScope.VirtualPage(apps: List<App>, open: (App) -> Unit, refresh: () ->
     if (!VirtualAppBridge.home) PanelRow(say("Make CinematicOS the default launcher", "Jadikan CinematicOS launcher utama"), say("Android sends shortcuts only to the default launcher", "Android hanya menghantar shortcut kepada launcher utama"), "home", Color(0xFFE0803A)) { openHomeSetting(context) }
     listOf(Place.GBOX to GBOX, Place.GSPACE to GSPACE).forEach { (place, pkg) ->
         val h = hosts.find { it.place == place }
-        PanelRow(place.label, if (h != null) say("Installed · version ", "Dipasang · versi ") + h.version else say("Not installed. Opens AppGallery.", "Belum dipasang. Membuka AppGallery."), "icons", if (h != null) Color(0xFF3F8F5F) else Color(0xFF7A7F8A)) {
+        PanelRow(place.label, if (h != null) say("Installed", "Dipasang") + (if (h.version.isEmpty()) "" else say(" · version ", " · versi ") + h.version) else say("Not installed. Opens AppGallery.", "Belum dipasang. Membuka AppGallery."), "icons", if (h != null) Color(0xFF3F8F5F) else Color(0xFF7A7F8A)) {
             if (h != null) VirtualAppBridge.open(context, h.pkg, h.name) else openStore(context, pkg)
         }
     }
@@ -114,7 +114,7 @@ private fun checks(c: Context, apps: List<App>, kids: App?): List<Check> {
     return buildList {
         listOf(Place.GBOX, Place.GSPACE).forEach { p ->
             val h = hosts.find { it.place == p }
-            add(Check(say("${p.label} on this tablet", "${p.label} dalam tablet ini"), if (h != null) Grade.SUPPORTED else Grade.NOT_SUPPORTED, if (h != null) say("Installed, version ", "Dipasang, versi ") + h.version else say("Not installed.", "Belum dipasang.")))
+            add(Check(say("${p.label} on this tablet", "${p.label} dalam tablet ini"), if (h != null) Grade.SUPPORTED else Grade.NOT_SUPPORTED, if (h != null) say("Installed", "Dipasang") + (if (h.version.isEmpty()) "." else say(", version ", ", versi ") + h.version + ".") else say("Not installed.", "Belum dipasang.")))
         }
         add(Check(say("Finding Android apps", "Mengesan app Android"), if (native > 0) Grade.SUPPORTED else Grade.NOT_SUPPORTED, say("$native apps found.", "$native app dijumpai.")))
         add(Check(say("Finding apps in GBox and GSpace", "Mengesan app dalam GBox dan GSpace"), gradeFinding(hosts.isNotEmpty(), home, inside.size), when {
@@ -143,7 +143,7 @@ private fun report(c: Context, list: List<Check>, apps: List<App>): String = bui
     appendLine("home=${VirtualAppBridge.home} hosts=" + VirtualAppBridge.hosts.joinToString { "${it.pkg}/${it.version}" })
     apps.filter { isShortcut(it.pkg) }.forEach { appendLine("shortcut ${ownerOf(it.pkg)} id=${shortcutId(it.pkg)} name=${it.name} app=${it.inner.ifEmpty { "?" }}") }
     VirtualAppBridge.offers.forEach { appendLine("offer ${it.owner} id=${it.id} name=${it.name}") }
-    musicSessions(c)?.forEach { m -> appendLine("session ${m.packageName}" + (if (Build.VERSION.SDK_INT >= 29) " tag=${m.tag}" else "") + " parts=${mediaParts(m).joinToString("+")}") } ?: appendLine("sessions: no access")
+    musicSessions(c)?.forEach { m -> appendLine("session ${m.packageName}" + (runCatching { " tag=${m.tag}" }.getOrDefault("")) + " parts=${mediaParts(m).joinToString("+")}") } ?: appendLine("sessions: no access")
     hostNotes().forEach { n -> appendLine("note ${n.packageName} buttons=${n.notification.actions?.size ?: 0} token=${n.notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION)}") }
 }
 
@@ -168,7 +168,9 @@ fun ColumnScope.CompatPage(apps: List<App>, kids: App?, open: (App) -> Unit) {
     if (kids != null) PanelRow(say("Test YouTube Kids", "Uji YouTube Kids"), say("Opens the app. Come back here to see the result.", "Membuka app itu. Kembali ke sini untuk melihat keputusan."), "play", Color(0xFFE0A93A)) { open(kids) }
     if (musicSessions(context) == null) PanelRow(say("Allow notification access", "Benarkan akses notifikasi"), say("Needed for songs and their controls", "Diperlukan untuk lagu dan kawalannya"), "music", Color(0xFF2F8FD8)) { runCatching { context.startActivity(android.content.Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
     PanelRow(say("Copy the report", "Salin laporan"), say("App names and versions, no songs or accounts", "Nama dan versi app, tanpa lagu atau akaun"), "clipboard", Color(0xFF4C9A4F)) {
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("CinematicOS", report(context, list, apps)))
-        note(context, say("Copied", "Sudah disalin"))
+        context.getSystemService(ClipboardManager::class.java).let { board ->
+            val text = runCatching { report(context, list, apps) }.getOrElse { "CinematicOS: $it" }
+            note(context, if (runCatching { board.setPrimaryClip(ClipData.newPlainText("CinematicOS", text)) }.isSuccess) say("Copied", "Sudah disalin") else say("Could not copy", "Tidak dapat menyalin"))
+        }
     }
 }

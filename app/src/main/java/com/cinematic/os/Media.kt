@@ -69,7 +69,7 @@ suspend fun sendSong(context: Context, app: String, title: String, artist: Strin
     fun tell(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
     val wanted = plain(title.substringBefore("(").substringBefore(" - ")).ifEmpty { plain(title) }
-    val player = musicSessions(context)?.firstOrNull { it.packageName == ownerOf(app) }
+    val player = musicSessions(context)?.firstOrNull { VirtualAppBridge.belongs(it.packageName, app) }
     if (player != null && ((player.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH) != 0L) {
         val before = player.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
         runCatching { player.transportControls.playFromSearch(query, Bundle()) }
@@ -139,7 +139,7 @@ fun MediaControls(apps: List<App>, selected: String, lyrics: Boolean, select: (S
     WhileVisible(Unit) { while (true) { sessions = musicSessions(context); tick++; delay(if (sessions?.any { it.playbackState?.state == PlaybackState.STATE_PLAYING } == true) 700 else 1500) } }
     val sources = remember(apps) { musicApps(context, apps) }
     tick
-    val player = sessions?.firstOrNull { selected.isEmpty() || it.packageName == ownerOf(selected) }
+    val player = sessions?.firstOrNull { selected.isEmpty() || VirtualAppBridge.belongs(it.packageName, selected) }
     val state = player?.playbackState
     val playing = state?.state == PlaybackState.STATE_PLAYING
     val data = player?.metadata
@@ -174,7 +174,8 @@ fun MediaControls(apps: List<App>, selected: String, lyrics: Boolean, select: (S
             Button({ runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text(tr("Allow access")) }
         }
         // A player that hands over no session may still show a media notification
-        if (player == null) rememberNoteMedia(sessions, selected)?.let { NoteCard(it) }
+        val note = if (player == null) rememberNoteMedia(sessions, selected) else null
+        if (note != null) { NoteCard(note); return@Column }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(one, two)))) {
             if (LocalSongWall.current > 0) SongWallpaper(songId, art, playing && !SongNow.full, Modifier.matchParentSize())

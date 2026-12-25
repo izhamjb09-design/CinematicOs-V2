@@ -24,8 +24,9 @@ private fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
 /** GBox or GSpace, by package, or by its exact name for an edition with another package. Anything else is null. */
 fun containerOf(pkg: String, name: String): Place? = when {
-    pkg == GBOX -> Place.GBOX
-    pkg == GSPACE -> Place.GSPACE
+    // Helper packages of the same maker, such as a 32-bit part, begin with the same name
+    pkg == GBOX || pkg.startsWith("com.gbox.") -> Place.GBOX
+    pkg == GSPACE || pkg.startsWith("com.gspace.") -> Place.GSPACE
     plain(name) == "gbox" -> Place.GBOX
     plain(name) == "gspace" -> Place.GSPACE
     else -> null
