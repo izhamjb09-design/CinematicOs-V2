@@ -139,6 +139,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(state)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
+        // After a turn of the tablet the new window can miss the first request, so it is asked again once it is drawn
+        if (state != null) listOf(350L, 1200L).forEach(::endRevealIn)
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }

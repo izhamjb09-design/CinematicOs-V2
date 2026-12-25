@@ -269,9 +269,9 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                             }
                             if (home?.name == "YouTube") {
                                 Glassy({ if (tube.name != null) tube.open("") else tube.choose() }) { Text(tube.name?.let { say("Open ", "Buka ") + it } ?: say("Choose YouTube app", "Pilih app YouTube")) }
-                                if (tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
                             } else if (home != null) Glassy({ if (app != null) openApp(app) else install(context, home.pkg, home.web) }) { Text((if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name) }
                             Glassy({ details = t }) { Text(say("More details", "Butiran lanjut")) }
+                            if (home?.name == "YouTube" && tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Glassy({ state.alone = 0; state.previous() }, say("Previous trailer", "Trailer sebelumnya")) { LineIcon("prev", Color.White.copy(alpha = if (state.hasBack) 1f else .35f), 18.dp) }
