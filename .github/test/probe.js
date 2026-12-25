@@ -1,14 +1,17 @@
-// Checks which official videos YouTube lets other apps play, with the same page the launcher uses
-const ch = { viu: 'UCHCwqz2P5b8MMCx1z8N96fg', iqiyi: 'UChb0JSDGfsffclCj_VfgyMA', netflix: 'UCWOA1ZGywLbqmigxE4Qlvuw', wb: 'UCjmJDM5pRKbUlVIzDYYWb6g', sony: 'UCz97F7dMxBNOfGYu3rx8aCw', uni: 'UCq0OueAsdxH6b8nyAspwViw' };
-const O = 'https://com.cinematic.os';
-const page = id => `<!doctype html><meta name="referrer" content="strict-origin-when-cross-origin"><div id=p style="width:900px;height:506px"></div><script>
-var log=[];function onYouTubeIframeAPIReady(){new YT.Player('p',{width:900,height:506,videoId:'${id}',host:'https://www.youtube.com',playerVars:{playsinline:1,rel:0,fs:0,mute:1,autoplay:1,origin:'${O}'},events:{onReady:e=>{log.push('ready');e.target.mute();e.target.playVideo()},onStateChange:e=>log.push('s'+e.data),onError:e=>log.push('ERR'+e.data)}})}</script><script src="https://www.youtube.com/iframe_api"></script>`;
-(async () => {
-  const W = /trailer|teaser|treler|first look|sneak peek|preview|promo|预告|預告/i;
-  for (const [n, c] of Object.entries(ch)) for (const u of ['playlist_id=UULF' + c.slice(2), 'channel_id=' + c]) for (let i = 0; i < 8; i++) {
-    const r = await fetch('https://www.youtube.com/feeds/videos.xml?' + u); const x = await r.text();
-    const list = [...x.matchAll(/<entry>[\s\S]*?<yt:videoId>(.*?)<[\s\S]*?<title>(.*?)<[\s\S]*?<link rel="alternate" href="(.*?)"[\s\S]*?<published>(.*?)</g)];
-    if (list.length || i == 7) { console.log('FEED', n, u.slice(0, 16), 'try', i, r.status, list.length, 'shorts', list.filter(m => m[3].includes('/shorts/')).length, 'trailers', list.filter(m => W.test(m[2])).length, 'oldest', (list.at(-1) || [])[4]); if (u[0] == 'p') for (const m of list) console.log('VID', n, W.test(m[2]) ? 'T' : '-', m[2].slice(0, 90)); }
-    if (list.length) break; await new Promise(r => setTimeout(r, 2000));
-  }
+// Finds the channel number behind an official handle and shows the name, size and newest videos YouTube itself reports.
+const H = { hiburan: ['omarhana','DidiandFriends','SuperSimpleSongs','Pinkfong','CoComelon'],
+  pendidikan: ['SciShowKids','NatGeoKids','sesamestreet','PBSKIDS','Numberblocks','officialalphablocks','TEDEd'],
+  kartun: ['LesCopaqueProduction','monsta','PeppaPigOfficial','shaunthesheep','OfficialPocoyo','wauanimation','Bluey','DidiAndFriendsOfficial','upinipin'] };
+const get = async (u) => { for (let i = 0; i < 4; i++) { try { const r = await fetch(u, { headers: { 'accept-language': 'en', cookie: 'SOCS=CAI' } }); if (r.status < 500) return [r.status, await r.text()]; } catch (e) {} await new Promise(f => setTimeout(f, 1500)); } return [0, '']; };
+(async () => { for (const [k, list] of Object.entries(H)) for (const h of list) {
+  const [s, t] = await get('https://www.youtube.com/@' + h);
+  const id = (t.match(/"externalId":"(UC[\w-]{22})"/) || t.match(/channel_id=(UC[\w-]{22})/) || [])[1] || '';
+  const safe = (t.match(/"isFamilySafe":(\w+)/) || [])[1], subs = (t.match(/([\d.]+[KMB]?) subscribers/) || [])[1];
+  const [fs, f] = id ? await get('https://www.youtube.com/feeds/videos.xml?playlist_id=UULF' + id.slice(2)) : [0, ''];
+  const names = [...f.matchAll(/<entry>[\s\S]*?<title>(.*?)<\/title>[\s\S]*?<published>(.{10})/g)].slice(0, 3).map(m => m[2] + ' ' + m[1].slice(0, 60));
+  const author = (f.match(/<author>\s*<name>(.*?)<\/name>/) || [])[1];
+  console.log('KID ' + [k, '@' + h, s, id, author, 'subs ' + subs, 'safe ' + safe, 'verified ' + /"(CHECK_CIRCLE_FILLED|BADGE_STYLE_TYPE_VERIFIED)/.test(t), 'feed ' + fs, names.join(' ; ')].join(' | '));
+}
+for (const u of ['https://www.youtubekids.com/','https://www.youtubekids.com/watch?v=XqZsoesa55w']) for (const [n, a] of [['android', 'Mozilla/5.0 (Linux; Android 12; DBY-W09) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'], ['desktop', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36']]) {
+  try { const r = await fetch(u, { headers: { 'user-agent': a } }); const t = await r.text(); console.log('SITE ' + [n, u, r.status, r.url, (t.match(/<title>(.*?)<\/title>/) || [])[1], t.length].join(' | ')); } catch (e) { console.log('SITE ' + n + ' ' + e); } }
 })();
