@@ -12,6 +12,9 @@ android {
         create("kids") { dimension = "app"; applicationId = "com.google.android.apps.youtube.kids"; manifestPlaceholders["label"] = "KidsUji"; manifestPlaceholders["host"] = "www.youtubekids.com" }
         create("gbox") { dimension = "app"; applicationId = "com.gbox.android"; manifestPlaceholders["label"] = "GBox"; manifestPlaceholders["library"] = "false" }
         create("gspace") { dimension = "app"; applicationId = "com.gspace.android"; manifestPlaceholders["label"] = "Gspace"; manifestPlaceholders["library"] = "false" }
+        create("netflix") { dimension = "app"; applicationId = "com.netflix.mediaclient"; manifestPlaceholders["label"] = "Netflix" }
+        create("bstar") { dimension = "app"; applicationId = "com.bstar.intl"; manifestPlaceholders["label"] = "bilibili" }
+        create("film") { dimension = "app"; applicationId = "test.filem"; manifestPlaceholders["label"] = "FilemUji" }
         create("iqiyi") { dimension = "app"; applicationId = "com.iqiyi.i18n"; manifestPlaceholders["label"] = "iQIYI" }
     }
 }

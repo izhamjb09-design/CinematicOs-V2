@@ -196,6 +196,7 @@ private fun homeOf(source: String, apps: List<App>): Home? = knownSource(source)
  * Hero of the Movies tab: words on the left, YouTube's player on the right, the title's own colours or scene behind both.
  * [active] is false when it is scrolled away, covered or another tab is open.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, watch: Set<String>, toggle: (String) -> Unit, choose: (Source) -> Unit, add: () -> Unit, openApp: (App) -> Unit, settings: () -> Unit) {
     val context = LocalContext.current
@@ -242,7 +243,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
             val panel = if (wide) minOf(maxWidth * .55f, 700.dp) else maxWidth
             val words: @Composable (Modifier) -> Unit = { m ->
                 Column(m, Arrangement.spacedBy(13.dp)) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.sources.forEach { s ->
                             val own = s.app ?: apps.firstOrNull { it.real in s.pkgs }
                             val on = s.name == state.source.name

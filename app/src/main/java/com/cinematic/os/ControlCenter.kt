@@ -178,7 +178,8 @@ fun tileName(id: String) = when (id) {
 @Composable
 private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp, u: Dp, gap: Dp, press: (String) -> Unit, long: (String) -> Unit, keep: (CcLayout) -> Unit) {
     val moves = LocalMoves.current
-    // The touch code below lives as long as the tile; it must call what belongs to the state of now, or a second press would repeat the first
+    // The touch code below lives as long as the tile, so it calls through these. Never pass ::act here: two references to one local function
+    // count as equal, and the first one, with its old values, would stay
     val act by rememberUpdatedState(press); val hold by rememberUpdatedState(long); val save by rememberUpdatedState(keep)
     val ids = tiles.map { it.first }
     var dragId by remember { mutableStateOf<String?>(null) }
@@ -345,7 +346,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
     fun light(v: Float, done: Boolean) {
         val b = v.coerceIn(.02f, 1f)
         lightDrag = if (done) null else b
-        if (canWrite) runCatching {
+        if (Settings.System.canWrite(context)) runCatching {
             Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
             Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, (b * 255).roundToInt().coerceAtLeast(1))
         } else activity.window.attributes = activity.window.attributes.apply { screenBrightness = b }
@@ -412,7 +413,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             "plane" -> go(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
             "location" -> go(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             "hotspot" -> hotspot()
-            "rotate" -> if (canWrite) Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, if (rotate) 0 else 1) else { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }
+            "rotate" -> if (Settings.System.canWrite(context)) Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, if (Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1) 0 else 1) else { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }
             "cast" -> go(Settings.ACTION_CAST_SETTINGS)
             "torch" -> if (flashId == null) toast(context, say("This tablet has no flashlight", "Tablet ini tiada lampu suluh")) else if (runCatching { camera.setTorchMode(flashId, !torch) }.isFailure) toast(context, say("The camera is in use", "Kamera sedang digunakan"))
             "camera" -> if (!go(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))) toast(context, unknown)
@@ -421,7 +422,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             "record" -> if (ScreenRecorder.running) ScreenRecorder.stop(context)
                 else runCatching { record.launch(context.getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent()) }.onFailure { toast(context, unknown) }
             "screenshot" -> { close(); Handler(Looper.getMainLooper()).postDelayed({ captureLauncher(activity) }, 600) }
-            "focus" -> if (alerts.isNotificationPolicyAccessGranted) alerts.setInterruptionFilter(if (dnd) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+            "focus" -> if (alerts.isNotificationPolicyAccessGranted) alerts.setInterruptionFilter(if (alerts.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
                 else { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) }
             "battery" -> go(Settings.ACTION_BATTERY_SAVER_SETTINGS)
             else -> openPanel("eq")
@@ -501,7 +502,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                         var seek by remember { mutableStateOf<Float?>(null) }
                         val part = seek ?: if (length > 0) position / length.toFloat() else 0f
                         fun send() { seek?.let { player?.transportControls?.seekTo((it * length).toLong()) }; seek = null; tick++ }
-                        val latestSend by rememberUpdatedState(::send)
+                        val latestSend by rememberUpdatedState<() -> Unit>({ send() })
                         Box(Modifier.fillMaxWidth().height(u * .3f).pointerInput(length > 0) { if (length > 0) detectTapGestures { seek = (it.x / size.width).coerceIn(0f, 1f); latestSend() } }
                             .pointerInput(length > 0) { if (length > 0) detectHorizontalDragGestures(onDragEnd = { latestSend() }, onDragCancel = { seek = null }) { c, _ -> c.consume(); seek = (c.position.x / size.width).coerceIn(0f, 1f) } }, Alignment.CenterStart) {
                             Box(Modifier.fillMaxWidth().height(u * .08f).clip(CircleShape).background(Color.White.copy(alpha = .22f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).background(Color.White)) }
@@ -511,7 +512,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                     }
                     if (layout.grid) {
                         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, false, Modifier.size(full - u * .95f - gap, u * .95f), { openPanel("display") }, change = ::light)
+                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, false, Modifier.size(full - u * .95f - gap, u * .95f), { openPanel("display") }, change = { v, done -> light(v, done) })
                             Key("auto", say("Automatic brightness ", "Kecerahan automatik ") + onOff(autoLight), u * .95f, BLUE.takeIf { autoLight }, pane = true, hold = { openPanel("display") }) {
                                 tap(); if (canWrite) Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, if (autoLight) 0 else 1) else go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true); tick++
                             }
@@ -520,10 +521,10 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                             Words(say("Only the launcher's brightness changes. Press to allow it for the whole tablet.", "Hanya kecerahan launcher berubah. Ketik untuk benarkan bagi seluruh tablet."), .15f, Modifier.weight(1f), lines = 2); GlassIcon("right", u * .2f)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            GlassSlider(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, false, Modifier.size(full - u * .95f - gap, u * .95f), { page = "volume" }, change = ::loud)
+                            GlassSlider(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, false, Modifier.size(full - u * .95f - gap, u * .95f), { page = "volume" }, change = { v, done -> loud(v, done) })
                             Key("sliders", say("All volumes", "Semua kelantangan"), u * .95f, pane = true) { page = "volume" }
                         }
-                        TileGrid(shown.map { it to tool(it) }, layout, full, u, gap, ::act, ::hold, save)
+                        TileGrid(shown.map { it to tool(it) }, layout, full, u, gap, { act(it) }, { hold(it) }, save)
                         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                             val half = (full - gap) / 2
                             listOf(Triple("globe", say("Connections", "Sambungan"), "net"), Triple(if (wireless) "headphones" else "speaker", output.ifEmpty { say("Sound output", "Output bunyi") }, "device")).forEach { (icon, name, target) ->
@@ -580,9 +581,9 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                                     }
                                 }
                             }
-                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, false, Modifier.size(four, u), { openPanel("display") }, change = ::light)
+                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, false, Modifier.size(four, u), { openPanel("display") }, change = { v, done -> light(v, done) })
                         }
-                        GlassSlider(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, true, Modifier.size(u, u * 4 + gap * 3), { page = "volume" }, change = ::loud)
+                        GlassSlider(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, true, Modifier.size(u, u * 4 + gap * 3), { page = "volume" }, change = { v, done -> loud(v, done) })
                     }
                     Row(Modifier.glassPane(u * .25f).clickable { page = "edit" }.padding(horizontal = u * .22f, vertical = u * .12f), Arrangement.spacedBy(u * .1f), Alignment.CenterVertically) {
                         GlassIcon("sliders", u * .2f); Words(say("Customise", "Ubah suai"), .16f)
