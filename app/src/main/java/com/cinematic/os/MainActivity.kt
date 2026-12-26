@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
             android.view.MotionEvent.ACTION_MOVE -> {
                 // Opened here, while the finger moves: Android may cancel the gesture once its own bar is involved
                 val d = resources.displayMetrics.density
-                if (edgeOpen) EdgeRule.side(edgeLevel, edgeX / d, edgeStart / d, (event.rawX - edgeX) / d, (event.rawY - edgeStart) / d, window.decorView.width / d, event.pointerCount)?.let { edgeOpen = false; edgeSwipe?.invoke(it == Side.LEFT) }
+                if (edgeOpen) EdgeRule.side(edgeLevel, edgeX / d, edgeStart / d, (event.rawX - edgeX) / d, (event.rawY - edgeStart) / d, window.decorView.width / d, event.pointerCount)?.let { edgeOpen = false; android.util.Log.i("CineEdge", "swipe $it"); edgeSwipe?.invoke(it == Side.LEFT) }
                 if (edgeTouch && event.rawY - edgeStart > 16 * resources.displayMetrics.density) {
                 edgeTouch = false
                 edgeAt = android.os.SystemClock.uptimeMillis()
@@ -231,9 +231,10 @@ class MainActivity : ComponentActivity() {
         var settled by remember { mutableStateOf(false) }
         val sys = LocalSys.current
         fun openControls(wait: Long = 0) {
+            android.util.Log.i("CineEdge", "controls=$controls opening=$opening alerts=$alerts menu=$menu")
             if (controls || opening) return
             opening = true
-            window.decorView.postDelayed({ blurredScreen(this@MainActivity, cc.quality, sys.blur) { screen = it; if (opening) { alerts = false; controls = true; opening = false; timerOpen = false } } }, wait)
+            window.decorView.postDelayed({ blurredScreen(this@MainActivity, cc.quality, sys.blur) { screen = it; android.util.Log.i("CineEdge", "picture ${it != null} opening=$opening"); if (opening) { alerts = false; controls = true; opening = false; timerOpen = false } } }, wait)
         }
         fun openAlerts() {
             if (alerts || opening) return
@@ -621,7 +622,7 @@ class MainActivity : ComponentActivity() {
         val moves = LocalMoves.current
         AnimatedVisibility(controls, enter = moves.open(Side.RIGHT), exit = moves.close(Side.RIGHT)) {
             PanelTheme { ControlCenter(cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true },
-                { openAlerts() }, { connect = true }, { timerOpen = true }) { controls = false } }
+                { openAlerts() }, { connect = true }, { timerOpen = true }) { android.util.Log.i("CineEdge", "closed", Throwable()); controls = false } }
         }
         AnimatedVisibility(alerts, enter = moves.open(Side.LEFT), exit = moves.close(Side.LEFT)) {
             PanelTheme { NotificationShade(cc, screen, { c -> vm.update(SYS) { c.encode() } }, { alerts = false; controls = true }, ::openSettings) { alerts = false } }

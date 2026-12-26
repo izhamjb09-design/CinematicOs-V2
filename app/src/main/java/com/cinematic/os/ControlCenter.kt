@@ -234,6 +234,21 @@ private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp
     }
 }
 
+/** Everything the panel shows that can change outside the launcher, in one line of text. */
+private fun panelPrint(c: Context): String {
+    fun <T> read(f: () -> T): Any? = runCatching(f).getOrNull()
+    val audio = c.getSystemService(AudioManager::class.java); val notes = c.getSystemService(NotificationManager::class.java); val r = c.contentResolver
+    val net = read { c.getSystemService(ConnectivityManager::class.java).let { m -> m.getNetworkCapabilities(m.activeNetwork)?.let { "${it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}${it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)}" } } }
+    val song = read { val m = c.getSystemService(android.media.session.MediaSessionManager::class.java).getActiveSessions(android.content.ComponentName(c, MediaListener::class.java)); (m + noteSessions(c, m)).joinToString { p -> val st = p.playbackState; val on = st?.state == android.media.session.PlaybackState.STATE_PLAYING
+        "${p.packageName}|${p.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)}|${p.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)}|${st?.state}|${st?.position}|${if (on) android.os.SystemClock.elapsedRealtime() / 700 else 0}" } }
+    return listOf(read { c.applicationContext.getSystemService(WifiManager::class.java).isWifiEnabled }, read { c.getSystemService(BluetoothManager::class.java).adapter?.isEnabled }, net,
+        read { c.getSystemService(TelephonyManager::class.java).simState }, read { Settings.Global.getInt(r, Settings.Global.AIRPLANE_MODE_ON, 0) }, read { Settings.System.getInt(r, Settings.System.ACCELEROMETER_ROTATION, 0) },
+        read { Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) }, read { Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 0) }, read { Settings.System.canWrite(c) }, notes.currentInterruptionFilter, notes.isNotificationPolicyAccessGranted,
+        read { c.getSystemService(PowerManager::class.java).isPowerSaveMode }, read { c.getSystemService(android.location.LocationManager::class.java).isLocationEnabled }, read { Settings.Secure.getString(r, "enabled_notification_listeners") },
+        listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_ALARM, AudioManager.STREAM_RING).map { read { audio.getStreamVolume(it) } }, read { audio.isStreamMute(AudioManager.STREAM_MUSIC) },
+        read { audioOutputs(c).joinToString { it.name } }, read { audio.isBluetoothA2dpOn }, ToolClock.timerEnd > 0, song).joinToString(";")
+}
+
 /** Saves a picture of the launcher window only. Android does not let an app capture other apps this way. */
 private fun captureLauncher(activity: ComponentActivity) {
     val view = activity.window.decorView
@@ -274,7 +289,15 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
     // "" is the panel itself; otherwise the pane that is opened wide
     var page by rememberSaveable { mutableStateOf("") }
     BackHandler { if (page.isEmpty()) close() else page = "" }
-    WhileVisible(perf.updateFactor) { while (true) { delay(800L * perf.updateFactor); tick++ } }
+    // Looks at the tablet away from the drawing thread, and draws again only when something on this panel changed
+    WhileVisible(perf.updateFactor) {
+        var last = ""
+        while (true) {
+            val now = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { panelPrint(context) }
+            if (now != last) { last = now; tick++ }
+            delay(800L * perf.updateFactor)
+        }
+    }
 
     fun go(intent: Intent) = runCatching { context.startActivity(intent) }.isSuccess
     fun go(action: String, own: Boolean = false) {

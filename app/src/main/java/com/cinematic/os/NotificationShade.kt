@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.text.format.DateFormat
-import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -214,7 +213,7 @@ private fun NoteItem(n: StatusBarNotification, sys: SysConfig, locked: Boolean, 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 from.icon?.let { Image(it, null, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))) }
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                    Text(from.name + " · " + DateUtils.getRelativeTimeSpanString(n.postTime), color = SOFT, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                    Text(from.name + " · " + ago(n.postTime), color = SOFT, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                     if (hidden) Text(say("Text hidden", "Kandungan disorok") + if (locked) "" else say(" · press to show", " · ketik untuk lihat"), style = MaterialTheme.typography.bodyMedium)
                     else {
                         if (title.isNotEmpty()) Text(title, fontWeight = FontWeight.SemiBold, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
@@ -247,7 +246,7 @@ fun ColumnScope.PastPage(sys: SysConfig) {
     if (!sys.past) Text(say("The history is off. It can be switched on under Notifications.", "Sejarah dimatikan. Ia boleh dihidupkan di bawah Notifikasi."), Modifier.padding(14.dp))
     else if (list.isEmpty()) Text(say("Nothing yet. Cleared messages appear here until the tablet restarts.", "Belum ada. Mesej yang dibuang akan keluar di sini sehingga tablet dimulakan semula."), Modifier.padding(14.dp))
     androidHistory(context)?.let { i -> PanelRow(say("Android's own history", "Sejarah Android sendiri"), "", "restore", Color(0xFF2F8FD8)) { go(context, i) } }
-    list.forEach { p -> PanelRow(p.from.name + " · " + DateUtils.getRelativeTimeSpanString(p.time), if (sys.hide == 2) say("Text hidden", "Kandungan disorok") else listOf(p.title, p.text).filter { it.isNotEmpty() }.joinToString(" · "), end = {}) {} }
+    list.forEach { p -> PanelRow(p.from.name + " · " + ago(p.time), if (sys.hide == 2) say("Text hidden", "Kandungan disorok") else listOf(p.title, p.text).filter { it.isNotEmpty() }.joinToString(" · "), end = {}) {} }
 }
 
 /** Messages that went away since the launcher started listening. */
@@ -263,7 +262,7 @@ fun PastList(sys: SysConfig, settings: (String) -> Unit) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .07f)).padding(10.dp), Arrangement.spacedBy(10.dp)) {
                 p.from.icon?.let { Image(it, null, Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))) }
                 Column(Modifier.weight(1f)) {
-                    Text(p.from.name + " · " + DateUtils.getRelativeTimeSpanString(p.time), color = SOFT, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    Text(p.from.name + " · " + ago(p.time), color = SOFT, maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     if (sys.hide == 2) Text(say("Text hidden", "Kandungan disorok"), style = MaterialTheme.typography.bodyMedium)
                     else Text(listOf(p.title, p.text).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 }

@@ -271,7 +271,7 @@ fun LinksPage(h: SetHost) {
     val t = poll(3000); val quick = rememberQuick()
     SetGroup(say("Android's own switches", "Suis Android sendiri"), SetKind.ANDROID, say("Android lets only the system itself switch Wi-Fi and airplane mode, so these open its small panel.", "Android hanya membenarkan sistem sendiri menukar Wi-Fi dan mod pesawat, jadi butang ini membuka panel kecilnya.")) {
         PanelRow("Wi-Fi", if (quick.wifi.on) say("On", "Hidup") else say("Off", "Mati"), "wifi", BLUE) { quick.wifi.click() }
-        PanelRow("Bluetooth", if (quick.bluetooth.on) say("On", "Hidup") else say("Off", "Mati"), "bluetooth", Color(0xFF3B6FE0)) { h.go("bt") }
+        PanelRow("Bluetooth", if (runCatching { context.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter }.getOrNull() == null) notAvailable() else if (quick.bluetooth.on) say("On", "Hidup") else say("Off", "Mati"), "bluetooth", Color(0xFF3B6FE0)) { h.go("bt") }
         PanelRow("Hotspot", say("Opens Android's page", "Membuka halaman Android"), "hub", GREEN) { if (runCatching { context.startActivity(Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")) }.isFailure) to(context, Settings.ACTION_WIRELESS_SETTINGS) }
         PanelRow(say("Airplane mode", "Mod pesawat"), if (Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1) say("On", "Hidup") else say("Off", "Mati"), "plane", AMBER) { to(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }
     }
