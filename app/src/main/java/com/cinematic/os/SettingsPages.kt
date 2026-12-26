@@ -103,9 +103,12 @@ fun PersonalPage(h: SetHost) {
         PanelRow("Screensaver", say("Time, style, charging clock", "Masa, gaya, jam mengecas"), "focus", Color(0xFF5B6EE1)) { h.go("saver") }
         PanelRow(say("Visual and productivity", "Visual dan produktiviti"), say("Notes, tools, clipboard, effects", "Nota, alatan, papan klip, kesan"), "sliders", RED) { h.leave("center") }
     }
-    SetGroup(say("Animation", "Animasi"), SetKind.OWN) { MotionChoices(h) }
+    SetGroup(say("Animation", "Animasi"), SetKind.OWN) {
+        PanelChoice(say("Mark of the chosen tab", "Kesan pilihan tab"), TAB_EFFECTS, sys.tabs) { h.sys(sys.copy(tabs = it)) }
+        MotionChoices(h)
+    }
     ResetRow(say("Theme, accent, glass, corners, density and animation go back to how they were first. Wallpaper and icons stay.", "Tema, aksen, kaca, bucu, kerapatan dan animasi kembali seperti asal. Kertas dinding dan ikon kekal.")) {
-        val d = SysConfig(); h.reset(THEME, HOME_ANIM); h.sys(sys.copy(accent = d.accent, radius = d.radius, space = d.space, motion = d.motion, blur = d.blur)); h.cc(h.cc.copy(quality = GlassQuality.HIGH, opacity = CcLayout().opacity))
+        val d = SysConfig(); h.reset(THEME, HOME_ANIM); h.sys(sys.copy(accent = d.accent, radius = d.radius, space = d.space, motion = d.motion, blur = d.blur, tabs = d.tabs)); h.cc(h.cc.copy(quality = GlassQuality.HIGH, opacity = CcLayout().opacity))
     }
 }
 

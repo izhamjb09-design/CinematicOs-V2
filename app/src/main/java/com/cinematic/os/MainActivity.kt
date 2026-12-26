@@ -262,7 +262,12 @@ class MainActivity : ComponentActivity() {
         val tabs = if (prefs.kids == 1) allTabs else allTabs - "Kids"
         // The Kids tab shows a preview of YouTube Kids. A parent may choose that a press opens the app at once.
         val kidsApp = remember(apps, prefs.kidsApp, VirtualAppBridge.off) { findKids(apps, prefs.kidsApp) }
-        val goTo: (String) -> Unit = { name -> tab = name; if (name == "Kids" && prefs.kidsDirect == 1 && kidsApp != null) open(kidsApp) }
+        val slide = remember { Animatable(0f) }
+        val slides = rememberCoroutineScope()
+        // The new page comes in from the side its tab lies on
+        val calm = LocalMoves.current.let { it.still || !it.travels }
+        fun enter(from: String, to: String) { if (calm || from == to) return; val way = if (tabs.indexOf(to) > tabs.indexOf(from)) 1f else -1f; slides.launch { slide.snapTo(way * resources.displayMetrics.widthPixels * .11f); slide.animateTo(0f, spring(.86f, 340f)) } }
+        val goTo: (String) -> Unit = { name -> enter(tab, name); tab = name; if (name == "Kids" && prefs.kidsDirect == 1 && kidsApp != null) open(kidsApp) }
         LaunchedEffect(tabs) { if (tab !in tabs) tab = "Home" }
         LaunchedEffect(spoken) {
             if (spoken.isEmpty()) return@LaunchedEffect
@@ -329,8 +334,6 @@ class MainActivity : ComponentActivity() {
         // Off unless the parent switched it on, or had already set up its player
         EdgeGlow()
         // Sideways swipes that no row, slider or website has used move to the next tab
-        val slide = remember { Animatable(0f) }
-        val slides = rememberCoroutineScope()
         val turn: (Int, Float) -> Unit = { dir, width ->
             val next = if (dir == 0) null else tabs.getOrNull(tabs.indexOf(tab) + dir)
             slides.launch {

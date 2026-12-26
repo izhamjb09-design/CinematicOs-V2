@@ -45,18 +45,7 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
         detectVerticalDragGestures(onDragStart = { pull = 0f; startX = it.x }, onDragEnd = { when (EdgeRule.side(level, startX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> notifications(); Side.RIGHT -> controls(); null -> {} } }) { _, dy -> pull += dy }
     }.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            Surface(shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
-                border = BorderStroke(1.dp, colors.outlineVariant)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(4.dp), Arrangement.spacedBy(2.dp)) {
-                    tabs.forEach {
-                        val on = tab == it
-                        Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) colors.primary else Color.Transparent)
-                            .clickable { select(it) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            Text(tr(it), color = if (on) colors.onPrimary else colors.onBackground, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
+            TabStrip(tabs, tab, select)
         }
         StatusText()
         val names = mapOf("search" to tr("Search apps"), "settings" to tr("Settings"), "bell" to tr("Notifications"), "sliders" to tr("Control Center"))

@@ -23,10 +23,12 @@ data class SysConfig(
     /** Notification text: 0 shown, 1 hidden when its app calls it private, 2 always hidden until pressed. */
     val hide: Int = 0,
     val past: Boolean = true, val shadeMedia: Boolean = true, val muted: Set<String> = emptySet(),
-    val haptic: Boolean = false, val coverGlow: Boolean = true
+    val haptic: Boolean = false, val coverGlow: Boolean = true,
+    /** How the chosen tab is marked: 0 gliding drop, 1 glow, 2 line. */
+    val tabs: Int = 0
 ) {
     fun encode() = listOf("accent" to accent, "radius" to radius, "space" to space, "zoom" to zoom, "motion" to motion.name, "blur" to blur, "edge" to edge, "keys" to bit(edgeKeys),
-        "group" to bit(group), "hide" to hide, "past" to bit(past), "media" to bit(shadeMedia), "muted" to muted.sorted().joinToString(","), "haptic" to bit(haptic), "glow" to bit(coverGlow)).joinToString(";") { "${it.first}=${it.second}" }
+        "group" to bit(group), "hide" to hide, "past" to bit(past), "media" to bit(shadeMedia), "muted" to muted.sorted().joinToString(","), "haptic" to bit(haptic), "glow" to bit(coverGlow), "tabs" to tabs).joinToString(";") { "${it.first}=${it.second}" }
 
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -37,7 +39,7 @@ data class SysConfig(
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
             return SysConfig(num("accent", d.accent, 0..ACCENTS.size), num("radius", d.radius, 50..150), num("space", d.space, 80..125), num("zoom", d.zoom, 85..120),
                 Moving.entries.find { it.name == v["motion"] } ?: d.motion, num("blur", d.blur, 0..3), num("edge", d.edge, 0..3), on("keys", d.edgeKeys), on("group", d.group), num("hide", d.hide, 0..2),
-                on("past", d.past), on("media", d.shadeMedia), v["muted"].orEmpty().split(",").filter { it.isNotEmpty() }.toSet(), on("haptic", d.haptic), on("glow", d.coverGlow))
+                on("past", d.past), on("media", d.shadeMedia), v["muted"].orEmpty().split(",").filter { it.isNotEmpty() }.toSet(), on("haptic", d.haptic), on("glow", d.coverGlow), num("tabs", d.tabs, 0..2))
         }
     }
 }
