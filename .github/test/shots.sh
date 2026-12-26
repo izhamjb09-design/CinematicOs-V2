@@ -193,14 +193,25 @@ press "Giliran ujian 7" 0 3; echo "LQ note a pressed song plays: $(Q 'descriptio
 press "Lirik penuh skrin" 0 4; shot m_full 0; adb shell input keyevent BACK; sleep 2; look; has "back closes the full lyrics only" "Masa lagu"
 press "YT Music"; shot m_choose 0; look; has "choice of the music app" "Auto: app yang sedang main"; press "YT Music" 1; adb shell settings put system user_rotation 1; sleep 7; shot m_port 0; adb shell settings put system user_rotation 0; sleep 5
 elif [ "$FOCUS" = v66nav ]; then
-echo "LQ 50 tabs"; for t in Filem Kids Muzik Permainan Aplikasi Utama; do tab $t; look; grep -oE '<node[^>]*selected="true"[^>]*>' /tmp/u.xml | grep -q "$t"; say $? "tab $t"; done; shot n_ikon 0
-for s in Kaca "Tulisan besar" Neon Ikon; do press Tetapan 0 3; side Personalisasi; seek "$s"; shut; tab Filem; shot "n_$(echo $s | cut -c1-6 | tr ' ' '_')" 0; tab Permainan; tab Utama; look; grep -oE '<node[^>]*selected="true"[^>]*>' /tmp/u.xml | grep -q "Utama"; say $? "style $s changes tabs"; done
+# The name of the chosen tab: the words that lie inside the node marked as selected
+on(){ python3 - <<'PP'
+import re,html
+N=[(n,list(map(int,re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups()))) for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read())]
+for n,b in N:
+    if 'selected="true"' in n and b[1]<90:
+        for m,c in N:
+            t=html.unescape(re.search(r' text="([^"]*)"',m).group(1))
+            if t and c[0]>=b[0]-2 and c[2]<=b[2]+2 and c[1]>=b[1]-2 and c[3]<=b[3]+2: print(t); raise SystemExit
+PP
+}
+echo "LQ 50 tabs"; for T in Filem Kids Muzik Permainan Aplikasi Utama; do tab $T; look; is "tab $T" "$(on)" "$T"; done; shot n_ikon 0
+for Y in Kaca "Tulisan besar" Neon Ikon; do press Tetapan 0 3; side Personalisasi; seek "$Y"; N=$(echo $Y | cut -c1-6 | tr ' ' '_'); shot n_set_$N 0; shut; tab Filem; shot n_$N 0; tab Permainan; tab Utama; look; is "style $Y changes tabs" "$(on)" Utama; done
 echo "LQ 51 store"; tab Permainan; sleep 5; shot n_store 0; look; has "both stores: one is chosen" "Dikesan sendiri"; has "and the other can be used" "Guna (AppGallery|Google Play)"; press "Guna AppGallery"; look; has "changed by hand" 'text="Buka AppGallery"'; adb logcat -c; press "Cari di AppGallery" 0 3; echo "LQ search goes to $(top) $(adb logcat -d | grep 'START u0' | grep -oE 'dat=[^ ]*' | tail -1)"; adb shell input keyevent BACK; sleep 1
 for w in com.huawei.appmarket com.android.vending; do adb uninstall $w >/dev/null; adb shell am force-stop $P; back; tab Permainan; sleep 4; look; echo "LQ note without $w: $(grep -oE 'text="[^"]*(AppGallery|Google Play|gedung app)[^"]*"' /tmp/u.xml | sort -u | tr '\n' ' ')"; shot n_store_$(echo $w | cut -d. -f2) 0; done
-echo "LQ 52 Home key"; G5(){ look; grep -oE '<node[^>]*selected="true"[^>]*>' /tmp/u.xml | grep -q "Utama" && ! grep -qE "Cari tetapan|Semua kelantangan|Tetapan notifikasi|Aplikasi strim" /tmp/u.xml; say $? "$1"; }
+echo "LQ 52 Home key"; G5(){ look; [ "$(on)" = Utama ] && ! grep -qE "Cari tetapan|Semua kelantangan|Tetapan notifikasi|Aplikasi strim|Lagi sambungan" /tmp/u.xml; say $? "$1 ($(on))"; }
 tab Muzik; adb shell input keyevent HOME; sleep 2; G5 "Home from Music"; tab Filem; press Tetapan 0 3; adb shell input keyevent HOME; sleep 2; G5 "Home closes the settings"; tab Kids; down 1100; adb shell input keyevent HOME; sleep 2; G5 "Home closes the Control Center"; down 200; adb shell input keyevent HOME; sleep 2; G5 "Home closes the notifications"; tab Filem; sleep 6; press "Tambah app"; adb shell input keyevent HOME; sleep 2; G5 "Home closes the app list"
 tab Aplikasi; press Calendar 0 4; echo "LQ note in $(top)"; adb shell input keyevent HOME; sleep 3; G5 "Home from another app"; echo "LQ note in $(top)"
-echo "LQ 53 Back"; tab Muzik; adb shell input keyevent BACK; sleep 1; G5 "Back leads to Home"; adb shell input keyevent BACK; sleep 2; echo "LQ note Back on Home stays in $(top)"; tab Aplikasi; press Calendar 0 4; adb shell input keyevent BACK; sleep 3; look; grep -oE '<node[^>]*selected="true"[^>]*>' /tmp/u.xml | grep -q "Aplikasi"; say $? "Back from another app returns to the same tab"
+echo "LQ 53 Back"; tab Muzik; adb shell input keyevent BACK; sleep 1; G5 "Back leads to Home"; adb shell input keyevent BACK; sleep 2; echo "LQ note Back on Home stays in $(top)"; tab Aplikasi; press Calendar 0 4; adb shell input keyevent BACK; sleep 3; look; is "Back from another app returns to the same tab" "$(on)" Aplikasi
 echo "LQ 54 real gestures"; adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 8; echo "LQ note navigation mode $(get secure navigation_mode)"; back; sleep 3; shot n_gest 0
 tab Muzik; adb shell input swipe 1278 400 1000 405 180; sleep 2; G5 "one swipe from the right edge is Back"; tab Filem; adb shell input swipe 2 400 280 405 180; sleep 2; G5 "one swipe from the left edge is Back"
 tab Aplikasi; press Tetapan 0 3; adb shell input swipe 2 400 280 405 180; sleep 2; look; hasnt "Back gesture closes the settings" "Cari tetapan"
