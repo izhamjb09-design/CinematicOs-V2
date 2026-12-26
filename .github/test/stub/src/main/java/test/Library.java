@@ -20,9 +20,14 @@ public class Library extends MediaBrowserService {
             @Override public void onPause() { st = 2; put(at); } @Override public void onPlay() { st = 3; put(at); } @Override public void onSeekTo(long p) { put(p); } });
         if (false) s.setMetadata(new android.media.MediaMetadata.Builder().putString("android.media.metadata.TITLE", "Giliran ujian 4").putString("android.media.metadata.ARTIST", "Artis 4").putLong("android.media.metadata.DURATION", 200000).build());
         s.setPlaybackState(new android.media.session.PlaybackState.Builder().setState(3, 60000, 1f).setActiveQueueItemId(4).setActions(823).build());
-        s.setActive(true); }
+        s.setActive(true);
+        // As real players do: the same song is reported again and again, each time with a new copy of its picture, now and then without one
+        final android.os.Handler h = new android.os.Handler();
+        h.postDelayed(new Runnable() { int k = 0; @Override public void run() { again = ++k % 4 == 0; show(s, now); again = false; h.postDelayed(this, 1500); } }, 1500); }
+    static int now = 4; static boolean again;
     /** A made-up cover: three coloured fields. */
     static void show(MediaSession s, int n) {
+        now = n;
         android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas c = new android.graphics.Canvas(b); android.graphics.Paint p = new android.graphics.Paint();
         c.drawColor(android.graphics.Color.HSVToColor(new float[]{n * 85 % 360, .8f, .85f}));
@@ -31,7 +36,7 @@ public class Library extends MediaBrowserService {
         // Song 4 brings its own made-up words. Song 5 is an old carol whose words are looked up. The others have none.
         StringBuilder w = new StringBuilder(); String[] t = {"Baris ujian pertama", "Lampu malam di jalan kota", "Ini baris yang sedikit lebih panjang untuk ujian", "Pelan-pelan lagu berjalan", ""};
         for (int i = 0; i < 40; i++) w.append(String.format(Locale.US, "[%02d:%02d.00]%s\n", i * 5 / 60, i * 5 % 60, t[i % 5]));
-        android.media.MediaMetadata.Builder m = new android.media.MediaMetadata.Builder().putString("android.media.metadata.TITLE", n == 5 ? "Silent Night" : "Giliran ujian " + n).putString("android.media.metadata.ARTIST", n == 5 ? "Bing Crosby" : "Artis " + n).putLong("android.media.metadata.DURATION", n == 5 ? 157000 : 200000).putBitmap("android.media.metadata.ALBUM_ART", b);
+        android.media.MediaMetadata.Builder m = new android.media.MediaMetadata.Builder().putString("android.media.metadata.TITLE", n == 5 ? "Silent Night" : "Giliran ujian " + n).putString("android.media.metadata.ARTIST", n == 5 ? "Bing Crosby" : "Artis " + n).putLong("android.media.metadata.DURATION", n == 5 ? 157000 : 200000); if (!again) m.putBitmap("android.media.metadata.ALBUM_ART", b);
         if (n == 4) m.putString("android.media.metadata.LYRIC", w.toString());
         s.setMetadata(m.build());
     }
