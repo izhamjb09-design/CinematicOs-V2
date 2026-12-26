@@ -141,7 +141,7 @@ data class Content(val key: String, val title: String, val source: String, val c
 private fun content(j: JSONObject) = Content(j.getString("k"), j.getString("t"), j.getString("s"), j.getString("c"), j.getJSONArray("f").let { f -> List(f.length()) { f.getString(it) } },
     j.getString("a"), j.getString("w"), j.getString("p"), j.getString("v"), j.getBoolean("o"), j.getString("l"), 0, j.optInt("i"))
 
-private val CLIP = Regex("[\\[(【][^\\])】]*(trailer|teaser|treler|promo|preview|预告|預告)[^\\])】]*[\\])】]", RegexOption.IGNORE_CASE)
+private val CLIP = Regex("[\\[(【][^\\])】]*(trailer|teaser|treler|promo|preview|预告|預告|会员|會員)[^\\])】]*[\\])】]", RegexOption.IGNORE_CASE)
 private val CLIP_WORD = Regex("\\b(official|rasmi|teaser|trailer|treler)\\b|预告|預告|\\((BM|ENG|EN|MY|Malay) ?Sub\\)", RegexOption.IGNORE_CASE)
 private val TAG = Regex("#(\\S+)")
 private val HUMP = Regex("(?<=\\p{Ll})(?=\\p{Lu})")

@@ -115,8 +115,8 @@ private fun homeOf(source: String, apps: List<App>): Home? = knownSource(source)
 
 /** One scene of a poster. */
 class Scene(val url: Any, val zoom: Float = 1f)
-/** Clean scenes of a video, without the writing its thumbnail carries. Those that do not exist are left out. */
-private suspend fun scenesOf(c: Context, video: String): List<Scene> = (1..3).map { "https://i.ytimg.com/vi/$video/maxres$it.jpg" }.filter { url ->
+/** Two clean scenes of a video, without the writing its thumbnail carries. The third YouTube keeps is often the closing card, so it is not used. */
+private suspend fun scenesOf(c: Context, video: String): List<Scene> = (1..2).map { "https://i.ytimg.com/vi/$video/maxres$it.jpg" }.filter { url ->
     val r = c.imageLoader.execute(ImageRequest.Builder(c).data(url).size(1280, 720).build())
     // A missing picture comes as a small grey one
     ((r as? coil.request.SuccessResult)?.drawable?.intrinsicWidth ?: 0) > 400
