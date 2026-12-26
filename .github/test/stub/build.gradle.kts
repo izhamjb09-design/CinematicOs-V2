@@ -2,7 +2,7 @@
 plugins { id("com.android.application") version "8.5.2" }
 android {
     namespace = "test.stub"; compileSdk = 34
-    defaultConfig { minSdk = 29; targetSdk = 34; manifestPlaceholders["host"] = "none.invalid"; manifestPlaceholders["library"] = "true"; manifestPlaceholders["maker"] = "false" }
+    defaultConfig { minSdk = 29; targetSdk = 34; manifestPlaceholders["host"] = "none.invalid"; manifestPlaceholders["library"] = "true"; manifestPlaceholders["maker"] = "false"; manifestPlaceholders["shop"] = "none" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     flavorDimensions += "app"
     productFlavors {
@@ -15,6 +15,8 @@ android {
         create("netflix") { dimension = "app"; applicationId = "com.netflix.mediaclient"; manifestPlaceholders["label"] = "Netflix" }
         create("bstar") { dimension = "app"; applicationId = "com.bstar.intl"; manifestPlaceholders["label"] = "bilibili" }
         create("film") { dimension = "app"; applicationId = "test.filem"; manifestPlaceholders["label"] = "FilemUji" }
+        create("play") { dimension = "app"; applicationId = "com.android.vending"; manifestPlaceholders["label"] = "PlayUji"; manifestPlaceholders["shop"] = "market"; manifestPlaceholders["library"] = "false" }
+        create("gallery") { dimension = "app"; applicationId = "com.huawei.appmarket"; manifestPlaceholders["label"] = "GalleryUji"; manifestPlaceholders["shop"] = "appmarket"; manifestPlaceholders["library"] = "false" }
         create("iqiyi") { dimension = "app"; applicationId = "com.iqiyi.i18n"; manifestPlaceholders["label"] = "iQIYI" }
     }
 }
