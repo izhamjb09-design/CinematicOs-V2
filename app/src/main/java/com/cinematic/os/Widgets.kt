@@ -345,18 +345,15 @@ fun WidgetView(w: HomeWidget, city: String, selected: Boolean = false, change: (
 
 @Composable
 private fun MusicWidget(w: HomeWidget, look: Look, body: Modifier) {
-    val context = LocalContext.current
-    var player by remember { mutableStateOf<MediaController?>(null) }
-    var tick by remember { mutableIntStateOf(0) }
-    WhileVisible(Unit) { while (true) { player = musicSessions(context)?.firstOrNull(); tick++; delay(1500) } }
-    tick
-    val data = player?.metadata
-    val playing = player?.playbackState?.state == PlaybackState.STATE_PLAYING
-    val art = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+    val told = rememberPlayers()?.firstOrNull()
+    val player = told?.player
+    val data = told?.data
+    val playing = told?.playing == true
+    val art = told?.art?.picture
     val name = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: say("Nothing playing", "Tiada lagu dimainkan")
     val artist = data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
     @Composable fun cover(modifier: Modifier) = Box(modifier.clip(if (w.style == "pixel") CircleShape else RoundedCornerShape(16.dp)).background(look.ink.copy(alpha = .15f)), Alignment.Center) {
-        if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+        if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
             colorFilter = if (w.style == "noth") ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null)
         else LineIcon("music", size = 28.dp)
     }

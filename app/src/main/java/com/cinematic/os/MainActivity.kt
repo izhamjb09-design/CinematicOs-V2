@@ -184,15 +184,20 @@ class MainActivity : ComponentActivity() {
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
     override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
-        guard() }
+        away = false; guard() }
     override fun onPause() { vm.visible = false; EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
-    /** The Home key or gesture always leads to the Home tab, with everything else closed. Android sends it here because this is the launcher. */
+    /** True from the moment another app covers the launcher until it is back in front. */
+    private var away = false
+    /**
+     * The Home key or gesture. From another app, or with the settings or a panel open, it leads back to the tab that was used before; with nothing open
+     * it leads to the Home tab. Android sends it here because this is the launcher.
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); vm.homes.intValue++ }
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); vm.homeFrom = away; vm.homes.intValue++ }
     }
     override fun onStart() { super.onStart(); VirtualAppBridge.uncovered(this) }
-    override fun onStop() { VirtualAppBridge.covered(this); super.onStop() }
+    override fun onStop() { away = true; VirtualAppBridge.covered(this); super.onStop() }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) vm.trim() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
@@ -316,9 +321,10 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(homes) {
             if (homes == homeSeen) return@LaunchedEffect
             homeSeen = homes
+            val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || performance || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full
             controls = false; alerts = false; opening = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false; performance = false
             switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
-            slide.snapTo(0f); tab = "Home"
+            slide.snapTo(0f); if (!open) tab = "Home"
         }
         fun hide(key: String) { windows = windows.split(",").filter { it != key }.joinToString(",") }
         val scene = weatherScene(vp)

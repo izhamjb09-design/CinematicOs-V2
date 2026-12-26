@@ -54,20 +54,24 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-/** One reading of the player. */
-private class Track(val player: MediaController) {
-    val data: MediaMetadata? = player.metadata
-    val state: PlaybackState? = player.playbackState
+/** What the player says now. Nothing is asked here: [Players] has heard it already. */
+private class Track(val told: Players.Told) {
+    val player: MediaController = told.player
+    val data: MediaMetadata? = told.data
+    val state: PlaybackState? = told.state
     val title = data?.getString(MediaMetadata.METADATA_KEY_TITLE)
     val artist = data?.run { getString(MediaMetadata.METADATA_KEY_ARTIST) ?: getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }.orEmpty()
-    val art: Bitmap? = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+    val art: Bitmap? = told.art?.picture
+    /** The same for every copy of the same picture, so a new copy changes nothing on the screen. */
+    val look = told.art?.id ?: 0
     val length = data?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
-    val key = songKey(title, art)
     val playing = state?.state == PlaybackState.STATE_PLAYING
-    val queue: List<MediaSession.QueueItem> = runCatching { player.queue }.getOrNull().orEmpty()
+    /** Also while the next piece loads, so nothing moves for such a short stop. */
+    val going = playing || state?.state in listOf(PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_SKIPPING_TO_NEXT, PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM)
+    val queue: List<MediaSession.QueueItem> = told.queue
     val active = state?.activeQueueItemId ?: -1L
     /** Two readings with the same print need no new drawing. */
-    val print = listOf(player.sessionToken, key, artist, length, state?.state, state?.position, state?.lastPositionUpdateTime, state?.playbackSpeed, active, state?.customActions?.map { it.action }, queue.size, queue.firstOrNull()?.queueId, queue.lastOrNull()?.queueId, queue.map { it.description.title?.toString() }.hashCode())
+    val print = listOf(player.sessionToken, title, look, art?.width, artist, length, state?.state, state?.position, state?.lastPositionUpdateTime, state?.playbackSpeed, active, state?.customActions?.map { it.action }, queue.size, queue.firstOrNull()?.queueId, queue.lastOrNull()?.queueId, queue.map { it.description.title?.toString() }.hashCode())
     fun custom(word: String) = state?.customActions?.firstOrNull { it.name.toString().contains(word, true) || it.action.contains(word, true) }
     /** The songs after this one, as the app itself lists them. */
     val next: List<MediaSession.QueueItem> by lazy {
@@ -79,17 +83,11 @@ private class Heard(val allowed: Boolean, val track: Track?, val sessions: List<
 
 @Composable
 private fun rememberHeard(selected: String): Heard {
-    val context = LocalContext.current
-    var heard by remember(selected) { mutableStateOf(Heard(true, null, emptyList())) }
-    WhileVisible(selected) {
-        while (true) {
-            val sessions = musicSessions(context)
-            val track = sessions?.firstOrNull { selected.isEmpty() || VirtualAppBridge.belongs(it.packageName, selected) }?.let { Track(it) }
-            if (heard.allowed != (sessions != null) || heard.track?.print != track?.print || heard.sessions?.size != sessions?.size) heard = Heard(sessions != null, track, sessions)
-            delay(if (track?.playing == true) 700 else 1500)
-        }
-    }
-    return heard
+    val players = rememberPlayers()
+    val last = remember(selected) { arrayOfNulls<Heard>(1) }
+    val now = Heard(players != null, players?.firstOrNull { selected.isEmpty() || VirtualAppBridge.belongs(it.player.packageName, selected) }?.let { Track(it) }, players?.map { it.player })
+    val old = last[0]
+    return if (old != null && old.allowed == now.allowed && old.track?.print == now.track?.print && old.sessions?.size == now.sessions?.size) old else now.also { last[0] = it }
 }
 
 /** Two calm colours from the album picture, for the player when no wallpaper lies behind it. */
@@ -117,7 +115,7 @@ fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open:
     // With nothing playing, the first music app stands ready
     val app = VirtualAppBridge.player(apps, track?.player?.packageName, selected) ?: if (track != null) null else remember(apps) { musicApps(context, apps) }.firstOrNull()
     val title = track?.title; val artist = track?.artist.orEmpty()
-    LaunchedEffect(track?.key, track?.playing, title, artist) { SongNow.key = track?.key.orEmpty(); SongNow.art = track?.art; SongNow.playing = track?.playing == true; SongNow.title = title.orEmpty(); SongNow.artist = artist }
+    LaunchedEffect(track == null, track?.look, track?.art, track?.going, title, artist) { SongNow.key = if (track == null) "" else "art${track.look}"; SongNow.art = track?.art; SongNow.playing = track?.going == true; SongNow.title = title.orEmpty(); SongNow.artist = artist }
     LaunchedEffect(title, artist, track?.length) { SongLengths.open(context); if (track != null && track.length > 0) { delay(1500); SongLengths.note(context, title.orEmpty(), artist, track.length) } }
     MaterialTheme(if (!bare) base else base.copy(background = Color(0xFF0B0E14), onBackground = Color.White, surface = Color(0xFF12161F), onSurface = Color.White, surfaceVariant = Color(0xFF2A3040)), AppShapes, AppType) {
         Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -148,7 +146,7 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
         SongNow.move = { by -> shift = (shift + by).coerceIn(-15_000L, 15_000L); LyricBook.shift(context, song, shift) } }
     val theme = MaterialTheme.colorScheme.primary
     val card = if (bare) Modifier else {
-        val two = remember(track?.key, theme) { coverColours(track?.art) ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)) }
+        val two = remember(track?.look, theme) { coverColours(track?.art) ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)) }
         Modifier.clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(two.first, two.second))).padding(22.dp)
     }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -177,10 +175,16 @@ private fun Cover(track: Track?, app: App?, apps: List<App>, selected: String, s
     val context = LocalContext.current
     val shape = RoundedCornerShape(28.dp)
     var choosing by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (track?.playing == true) 1f else .97f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "cover")
+    val scale by animateFloatAsState(if (track?.going == true) 1f else .97f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow), label = "cover")
     Box(Modifier.size(side).graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).background(Color.White.copy(alpha = .12f)).border(2.dp, Color.White.copy(alpha = .5f), shape).clickable(enabled = app != null && !choosing) { app?.let(openApp) }) {
-        androidx.compose.animation.Crossfade(track?.key to track?.art, Modifier.fillMaxSize(), tween(500), label = "cover picture") { (_, art) ->
-            if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize(), Alignment.Center) { LineIcon("music", Color.White, 72.dp) }
+        // Only another picture is faded in. The same one in a new copy stays as it is, and a sharper copy simply takes its place
+        val pictures = remember { HashMap<Int, Bitmap>() }
+        val look = track?.look ?: 0
+        track?.art?.let { pictures[look] = it }
+        FadeOver(look, 450, Modifier.fillMaxSize()) { id ->
+            val art = pictures[id]
+            LaunchedEffect(look) { delay(900); pictures.keys.retainAll(setOf(look)) }
+            if (id != 0 && art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xFF39404E)), Alignment.Center) { LineIcon("music", Color.White, 72.dp) }
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .74f)))).padding(start = 24.dp, end = 24.dp, top = 64.dp, bottom = 20.dp)) {
             Text(track?.title ?: say("Choose a song", "Pilih satu lagu"), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium)
@@ -375,7 +379,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     val ink = if (style == 4) COCOA else Color.White
     // Bright versions of the cover's own colours, for the neon look
     val theme = MaterialTheme.colorScheme.primary
-    val glow = remember(track?.key, theme) { (coverColours(track?.art) ?: (theme to theme)).let { (a, b) -> lit(a, .62f, 0f) to lit(b, .74f, 34f) } }
+    val glow = remember(track?.look, theme) { (coverColours(track?.art) ?: (theme to theme)).let { (a, b) -> lit(a, .62f, 0f) to lit(b, .74f, 34f) } }
     val seconds by remember(length) { derivedStateOf { drag.value?.let { (it * length).toLong() / 1000 } ?: (clock.longValue / 1000) } }
     val jump: (Long) -> Unit = { ms -> clock.longValue = ms; seek?.invoke(ms) }
 

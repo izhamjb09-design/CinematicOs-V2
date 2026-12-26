@@ -118,13 +118,6 @@ fun Modifier.posterTap(label: String, tap: () -> Unit): Modifier = composed {
     }
 }
 
-/** The words over the posters step aside with them. */
-@Composable
-fun Modifier.followReel(reel: Reel): Modifier {
-    val base = reel.base
-    return graphicsLayer { val p = base - reel.at.value; translationX = p * size.width * .22f; alpha = (1f - abs(p) * 3f).coerceIn(0f, 1f) }
-}
-
 /**
  * The poster in the middle and the two beside it. A poster that is chosen in another way, for one from the row below, fades in over the last one.
  */

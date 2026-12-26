@@ -242,8 +242,8 @@ private fun panelPrint(c: Context): String {
     fun <T> read(f: () -> T): Any? = runCatching(f).getOrNull()
     val audio = c.getSystemService(AudioManager::class.java); val notes = c.getSystemService(NotificationManager::class.java); val r = c.contentResolver
     val net = read { c.getSystemService(ConnectivityManager::class.java).let { m -> m.getNetworkCapabilities(m.activeNetwork)?.let { "${it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)}${it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)}" } } }
-    val song = read { val m = c.getSystemService(android.media.session.MediaSessionManager::class.java).getActiveSessions(android.content.ComponentName(c, MediaListener::class.java)); (m + noteSessions(c, m)).joinToString { p -> val st = p.playbackState; val on = st?.state == android.media.session.PlaybackState.STATE_PLAYING
-        "${p.packageName}|${p.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)}|${p.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)}|${st?.state}|${st?.position}|${if (on) android.os.SystemClock.elapsedRealtime() / 700 else 0}" } }
+    // Songs report their own changes; only the running time has to be drawn again
+    val song = if (Players.list.orEmpty().any { it.playing }) android.os.SystemClock.elapsedRealtime() / 700 else 0L
     return listOf(read { c.applicationContext.getSystemService(WifiManager::class.java).isWifiEnabled }, read { c.getSystemService(BluetoothManager::class.java).adapter?.isEnabled }, net,
         read { c.getSystemService(TelephonyManager::class.java).simState }, read { Settings.Global.getInt(r, Settings.Global.AIRPLANE_MODE_ON, 0) }, read { Settings.System.getInt(r, Settings.System.ACCELEROMETER_ROTATION, 0) },
         read { Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) }, read { Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 0) }, read { Settings.System.canWrite(c) }, notes.currentInterruptionFilter, notes.isNotificationPolicyAccessGranted,
@@ -469,7 +469,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         val artist = now.artist ?: if (listener) "" else say("Tap to allow access", "Ketik untuk beri akses")
         val cover: @Composable (Dp) -> Unit = { size ->
             Box(Modifier.size(size).clip(RoundedCornerShape(size * .22f)).background(Color.White.copy(alpha = .14f)), Alignment.Center) {
-                if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else GlassIcon("music", size * .42f)
+                if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else GlassIcon("music", size * .42f)
             }
         }
         val keys: @Composable (Dp) -> Unit = { size ->
@@ -491,7 +491,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                     // Media, the largest pane
                     Box(Modifier.size(full, u * if (layout.grid) 2.5f else 2.75f).glassPane(u * .58f)) {
                     // The song's own picture shines through the glass
-                    val songId = remember(song, art) { songKey(song, art) }
+                    val songId = "art${now.look}"
                     if (player != null && sys.coverGlow && LocalSongWall.current > 0) SongWallpaper(songId, art, playing, Modifier.matchParentSize().graphicsLayer { alpha = .78f }, onTop = true)
                     Column(Modifier.fillMaxSize().combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(u * .26f), Arrangement.SpaceBetween) {
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(u * .22f), Alignment.CenterVertically) {

@@ -1,8 +1,6 @@
 package com.cinematic.os
 
 import android.graphics.Bitmap
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -44,13 +42,6 @@ object SongNow {
     /** The words fill the screen. */
     var full by mutableStateOf(false)
 }
-
-/** Every reading of the player gives a new copy of the picture, so a few points tell whether it is really another one. */
-fun songKey(title: String?, art: Bitmap?): String = if (title == null) "" else title + "|" + runCatching {
-    var h = art!!.width
-    for (y in 1..4) for (x in 1..4) h = h * 31 + art.getPixel(art.width * x / 5, art.height * y / 5)
-    h
-}.getOrDefault(0)
 
 /** The prepared pictures of one song: a soft cover, the same with a fading edge, and its four main colours. */
 private class SongLook(val key: String, val full: ImageBitmap?, val blob: ImageBitmap?, val colours: List<Color>)
@@ -110,7 +101,7 @@ fun SongWallpaper(key: String, art: Bitmap?, playing: Boolean, modifier: Modifie
     val time = remember { mutableFloatStateOf(0f) }
     val alive = playing && perf.level != AnimLevel.LOW && !perf.reducedMotion && (onTop || !perf.covered)
     if (alive) WhileVisible(perf.frameMillis) { while (true) { val step = perf.pause(); delay(step); if (onTop || !scrolling) time.floatValue += step / 1000f } }
-    Crossfade(look, modifier, tween(1100), label = "song wallpaper") { l ->
+    FadeOver(look, 1100, modifier) { l ->
         if (l == null) Box(Modifier.fillMaxSize())
         else {
             val tints = remember(l) { l.colours.map { ColorFilter.tint(it) } }

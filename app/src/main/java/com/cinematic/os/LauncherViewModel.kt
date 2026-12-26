@@ -45,6 +45,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val tab = androidx.compose.runtime.mutableStateOf("Home")
     /** Goes up with every press of the Home key or gesture. */
     val homes = androidx.compose.runtime.mutableIntStateOf(0)
+    /** Whether that press came from another app. */
+    var homeFrom = false
     private var banners = false
     private var loading: Job? = null
 

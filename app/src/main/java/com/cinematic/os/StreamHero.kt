@@ -40,7 +40,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +53,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -149,7 +153,7 @@ fun MovingPoster(key: String, first: Scene, video: String, live: Boolean, modifi
     if (moving) WhileVisible(rest) { var last = android.os.SystemClock.uptimeMillis(); while (true) { delay(rest); val t = android.os.SystemClock.uptimeMillis(); if (!scrolling) time.floatValue += (t - last).coerceAtMost(100) / 1000f; last = t } }
     Box(modifier.background(Color(0xFF05070D))) {
         fallback()
-        androidx.compose.animation.Crossfade(scenes.getOrElse(at) { first }, animationSpec = tween(1300), label = "scene") { s ->
+        FadeOver(scenes.getOrElse(at) { first }, 1300, Modifier.fillMaxSize()) { s ->
             val start = remember { time.floatValue }
             val way = remember { if (s.url.hashCode() % 2 == 0) 1f else -1f }
             AsyncImage(s.url, null, Modifier.fillMaxSize().graphicsLayer {
@@ -181,7 +185,8 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
     val app = home?.let { h -> state.sources.firstOrNull { it.name == h.name }?.app ?: apps.firstOrNull { it.real == h.pkg || it.pkg == h.pkg } }
     PosterWords(reel, state.many, tall, { dir -> state.alone = 0; state.turn(dir) }, null,
         when { t == null -> ""; t.channel.isNotEmpty() && t.video.isNotEmpty() -> say("Picture: official channel of ", "Gambar: saluran rasmi ") + t.channel; t.show > 0 -> say("Picture: TVmaze", "Gambar: TVmaze"); else -> "" },
-        state.list?.size ?: 0, state.list.orEmpty().indexOfFirst { it.key == t?.key }) {
+        state.list?.size ?: 0, state.list.orEmpty().indexOfFirst { it.key == t?.key }, top = {
+        // The apps stand right below the tabs
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             state.sources.forEach { s ->
                 val own = s.app ?: apps.firstOrNull { it.real in s.pkgs }
@@ -195,9 +200,12 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
             // An added app gets posters of its own at once
             Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), CircleShape).clickable(onClick = add).semantics { contentDescription = say("Add app", "Tambah app") }, Alignment.Center) { LineIcon("plus", Color.White, 18.dp) }
         }
-        PosterTitle(reel, t?.key, t?.title ?: when { state.sources.isEmpty() -> say("Add a movie app", "Tambah app filem"); state.failed && !online(context) -> say("No internet connection", "Tiada sambungan internet"); state.failed -> say("The posters could not load", "Poster tidak dapat dimuatkan")
-            state.list?.isEmpty() == true -> say("Nothing new from this source", "Tiada yang baharu daripada sumber ini"); else -> say("Loading…", "Memuatkan…") },
-            if (t != null) (listOf(t.source) + t.facts).joinToString("  ·  ") else "", if (state.sources.isEmpty()) say("Press + and choose the apps you watch in. Only their titles are shown here.", "Tekan + dan pilih app yang awak guna. Hanya tajuk daripada app itu dipaparkan di sini.") else t?.short.orEmpty())
+    }) {
+        fun words(c: Content) = Words(c.key, c.title, (listOf(c.source) + c.facts).joinToString("  ·  "), c.short)
+        val beside = remember(t?.key, state.list) { state.before()?.let(::words) to state.after()?.let(::words) }
+        PosterTitle(reel, beside.first, if (t != null) words(t) else Words(null, when { state.sources.isEmpty() -> say("Add a movie app", "Tambah app filem"); state.failed && !online(context) -> say("No internet connection", "Tiada sambungan internet"); state.failed -> say("The posters could not load", "Poster tidak dapat dimuatkan")
+            state.list?.isEmpty() == true -> say("Nothing new from this source", "Tiada yang baharu daripada sumber ini"); else -> say("Loading…", "Memuatkan…") }, "",
+            if (state.sources.isEmpty()) say("Press + and choose the apps you watch in. Only their titles are shown here.", "Tekan + dan pilih app yang awak guna. Hanya tajuk daripada app itu dipaparkan di sini.") else ""), beside.second)
         if (state.failed) Glassy({ state.again++ }) { Text(say("Try again", "Cuba lagi")) }
         if (t != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val youtube = home?.name == "YouTube"
@@ -214,36 +222,75 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
     }
 }
 
-/** The area over a full-screen poster, used by the Movies and Kids tabs: words at the bottom left, dots at the bottom right. */
+/** The area over a full-screen poster, used by the Movies and Kids tabs: [top] below the tabs, words at the bottom left, dots at the bottom right. */
 @Composable
-fun PosterWords(reel: Reel, many: Boolean, tall: Dp, turn: (Int) -> Unit, tap: (() -> Unit)?, credit: String, count: Int, at: Int, words: @Composable ColumnScope.() -> Unit) {
+fun PosterWords(reel: Reel, many: Boolean, tall: Dp, turn: (Int) -> Unit, tap: (() -> Unit)?, credit: String, count: Int, at: Int, top: @Composable () -> Unit = {}, words: @Composable ColumnScope.() -> Unit) {
     val calm = LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = tall).posterDrag(reel, many, calm, turn).then(if (tap == null) Modifier else Modifier.posterTap(say("Open", "Buka"), tap)), Alignment.BottomStart) {
             val wide = maxWidth > 760.dp
             val room = if (wide) minOf(maxWidth * .6f, 700.dp) else maxWidth
-            Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.widthIn(max = room), Arrangement.spacedBy(16.dp), content = words)
-                Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Text(credit, Modifier.weight(1f), color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-                    ReelDots(count, at)
+            Column(Modifier.fillMaxWidth().heightIn(min = tall), Arrangement.SpaceBetween) {
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 24.dp)) { top() }
+                Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.widthIn(max = room), Arrangement.spacedBy(16.dp), content = words)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Text(credit, Modifier.weight(1f), color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                        ReelDots(count, at)
+                    }
                 }
             }
         }
     }
 }
-/** The title in large letters with a line and a few words below it. It steps aside with the poster and comes back with the next one. */
+
+/** The words of one poster. */
+class Words(val key: String?, val title: String, val line: String = "", val about: String = "")
+/**
+ * The title in large letters with a line and a few words below it. The words of the two posters beside it are there as well, outside the screen, and come in
+ * together with their poster, so there is never a moment without a title. The height goes over from one to the other on the way, and nothing jumps.
+ */
 @Composable
-fun PosterTitle(reel: Reel, key: String?, title: String, line: String, about: String) {
+fun PosterTitle(reel: Reel, before: Words?, now: Words, after: Words?) {
+    val base = reel.base
+    // Words that no slide brought, for one after a press in the row below, rise a little
+    val last = remember { arrayOfNulls<Any>(2) }
+    val slid = remember(now.key, now.title) { val s = last[0] != null && last[1] != base; last[0] = now; last[1] = base; s }
+    SideEffect { last[1] = base }
+    val rise = remember(now.key, now.title) { Animatable(if (slid) 1f else 0f) }
+    LaunchedEffect(now.key, now.title) { if (rise.value < 1f) rise.animateTo(1f, tween(260)) }
+    // With two posters the same one lies on both sides
+    val both = before != null && before.key == after?.key
+    val sides = listOf(-1 to before, 0 to now, 1 to after).filter { (place, w) -> w != null && (place == 0 || w.key != now.key) }.distinctBy { it.second!!.key }
+    Layout({ sides.forEach { (place, w) -> key(w!!.key) { TitleBlock(w, place == 0) } } }) { list, limits ->
+        val rows = list.map { it.measure(limits.copy(minWidth = 0, minHeight = 0)) }
+        val away = reel.at.value - base
+        val middle = rows[sides.indexOfFirst { it.first == 0 }].height
+        val beside = sides.indexOfFirst { it.first == if (away > 0 && !both) 1 else -1 }.takeIf { it >= 0 }?.let { rows[it].height } ?: middle
+        val high = (middle + (beside - middle) * abs(away).coerceIn(0f, 1f)).roundToInt()
+        layout(limits.maxWidth, high) {
+            rows.forEachIndexed { i, r ->
+                val place = sides[i].first
+                r.placeWithLayer(0, high - r.height) {
+                    val off = reel.at.value - reel.base
+                    val x = (if (both && place == -1 && off > 0) 1 else place) - off
+                    translationX = x * reel.step * .62f
+                    alpha = (1f - abs(x) * 1.7f).coerceIn(0f, 1f) * if (place == 0) rise.value else 1f
+                    translationY = if (place == 0) (1f - rise.value) * 16.dp.toPx() else 0f
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun TitleBlock(w: Words, seen: Boolean) {
     val shade = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = .55f), androidx.compose.ui.geometry.Offset(0f, 2f), 18f)
-    // New words begin unseen and rise; the old ones are gone at once, for they have already left with their poster
-    val rise = remember(key, title) { Animatable(0f) }
-    LaunchedEffect(key, title) { rise.animateTo(1f, tween(480, 40)) }
-    Column(Modifier.followReel(reel).graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 22.dp.toPx() }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val size = when { title.length <= 26 -> MaterialTheme.typography.displayMedium; title.length <= 52 -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineMedium }
-        Text(title, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = size.copy(shadow = shade))
-        if (line.isNotEmpty()) Text(line, color = Color.White.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(shadow = shade))
-        if (about.isNotEmpty()) Text(about, color = Color.White.copy(alpha = .86f), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(shadow = shade))
+    // The words outside the screen are not read out
+    Column(if (seen) Modifier else Modifier.clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val size = when { w.title.length <= 26 -> MaterialTheme.typography.displayMedium; w.title.length <= 52 -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineMedium }
+        Text(w.title, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = size.copy(shadow = shade))
+        if (w.line.isNotEmpty()) Text(w.line, color = Color.White.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(shadow = shade))
+        if (w.about.isNotEmpty()) Text(w.about, color = Color.White.copy(alpha = .86f), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(shadow = shade))
     }
 }
 
