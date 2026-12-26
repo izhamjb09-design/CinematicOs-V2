@@ -170,7 +170,7 @@ fun MovingPoster(key: String, first: Scene, video: String, live: Boolean, modifi
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, tall: Dp, choose: (Source) -> Unit, add: () -> Unit, openApp: (App) -> Unit, settings: () -> Unit) {
+fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, tall: Dp, choose: (Source) -> Unit, add: () -> Unit, openApp: (App) -> Unit) {
     val context = LocalContext.current
     val t = state.now
     val reel = state.reel
@@ -215,9 +215,6 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                 }
             }
             if (youtube && tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
-            val liked = FilmShelf.liked.any { it.key == t.key }
-            Glassy({ FilmShelf.like(context, t) }, if (liked) say("Remove favourite", "Buang kegemaran") else say("Add favourite", "Jadikan kegemaran")) { Text(if (liked) "♥" else "♡", style = MaterialTheme.typography.titleMedium) }
-            Glassy(settings, say("Poster settings", "Tetapan poster")) { LineIcon("sliders", size = 18.dp) }
         }
     }
 }
@@ -385,9 +382,8 @@ fun CategoryRow(sources: List<Source>, quality: Int, now: String?, watch: Set<St
 fun LibraryRows(quality: Int, now: String?, watch: Set<String>, toggle: (String) -> Unit, pick: (Content) -> Unit) {
     var info by remember { mutableStateOf<Content?>(null) }
     info?.let { ContentDetails(it, quality, it.title in watch, { toggle(it.title) }) { info = null } }
-    if (FilmShelf.liked.isEmpty() && FilmShelf.picked.isEmpty()) return
+    if (FilmShelf.picked.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(20.dp)) {
-        ContentRow(say("Your favourites", "Kegemaran anda"), FilmShelf.liked, false, quality, now, { info = it }, pick)
         ContentRow(say("Recently selected", "Baru dipilih"), FilmShelf.picked.take(15), false, quality, now, { info = it }, pick)
     }
 }

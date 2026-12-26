@@ -191,7 +191,10 @@ private fun Front(entry: KidsEntry, page: KidsPage, active: Boolean, tall: Dp, s
             }
             val clip = now?.clip
             fun words(k: KidsSlide) = Words(k.key, k.name, "", k.clip?.let { c -> listOf(c.channel, say("watched ", "ditonton ") + ago(c.time)).filter { it.isNotEmpty() }.joinToString(" · ") } ?: k.poster?.title.orEmpty())
-            val beside = remember(now?.key, page.slides) { fun side(c: Content?) = page.slides.find { it.key == c?.key }?.let(::words); side(film.before()) to side(film.after()) }
+            val beside = remember(now?.key, page.slides) {
+                fun side(c: Content?): Words? { val k = page.slides.find { it.key == c?.key } ?: return null; return words(k) }
+                Pair(side(film.before()), side(film.after()))
+            }
             PosterTitle(film.reel, beside.first, now?.let(::words) ?: Words(null, say("Watch in YouTube Kids", "Tonton di YouTube Kids"), "", say("Its profiles and parental controls stay as they are.", "Profil dan kawalan ibu bapanya kekal seperti asal.")), beside.second)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(open, Modifier.semantics { contentDescription = say("Open ", "Buka ") + app.name }, shape = CircleShape, color = KIDS_SUN, contentColor = KIDS_INK) {

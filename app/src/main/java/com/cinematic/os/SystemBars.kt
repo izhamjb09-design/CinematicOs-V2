@@ -8,13 +8,17 @@ import androidx.core.view.WindowInsetsCompat
 object SystemBars {
     var choice = 0
 
-    /** True when Android's own three buttons are used. Null when the tablet does not say. */
+    /** Height of the bar the tablet really draws, in dp. Three buttons need about 48, the gesture line a third of that. Negative while unknown. */
+    var bar = -1f
+    /** True when the tablet's own three buttons are used. Null when it does not say. */
     private fun buttons(c: Context): Boolean? {
         val r = c.contentResolver
-        // Huawei keeps its own switch for gestures
+        // Huawei keeps switches of its own for gestures
         if (runCatching { Settings.Secure.getInt(r, "secure_gesture_navigation", 0) }.getOrDefault(0) == 1) return false
-        val mode = runCatching { Settings.Secure.getInt(r, "navigation_mode", -1) }.getOrDefault(-1)
-        if (mode >= 0) return mode != 2
+        if (runCatching { Settings.Global.getInt(r, "navigationbar_is_min", 0) }.getOrDefault(0) == 1) return false
+        if (runCatching { Settings.Secure.getInt(r, "navigation_mode", -1) }.getOrDefault(-1) == 2) return false
+        // Not every tablet fills those in, so the bar itself has the last word
+        if (bar >= 0f) return bar >= 36f
         val id = c.resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
         return if (id > 0) runCatching { c.resources.getInteger(id) != 2 }.getOrNull() else null
     }

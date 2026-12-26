@@ -108,7 +108,35 @@ class MainActivity : ComponentActivity() {
         window.decorView.postDelayed(hideAgain, 32)
     }
     private fun endRevealIn(ms: Long) { window.decorView.postDelayed(endReveal, ms) }
+    /** Back by a swipe from the left or right edge, for the times the tablet leaves that swipe to the launcher. */
+    private val sideBack = SideBack()
+    private var backAt = 0L
+    private fun sideSwipe(event: android.view.MotionEvent): Boolean {
+        val d = resources.displayMetrics.density
+        val now = android.os.SystemClock.uptimeMillis()
+        val took = sideBack.took
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> sideBack.down(event.rawX / d, event.rawY / d, window.decorView.width / d, now)
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> sideBack.stop()
+            android.view.MotionEvent.ACTION_MOVE -> sideBack.move(event.rawX / d, event.rawY / d)
+            android.view.MotionEvent.ACTION_UP -> { sideBack.move(event.rawX / d, event.rawY / d); if (sideBack.up(now) && now - backAt > 500) { backAt = now; onBackPressedDispatcher.onBackPressed() } }
+            // The tablet has taken the swipe for its own Back
+            android.view.MotionEvent.ACTION_CANCEL -> sideBack.stop()
+        }
+        if (sideBack.took && !took) android.view.MotionEvent.obtain(event).let { it.action = android.view.MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(it); it.recycle() }
+        return took || sideBack.took
+    }
+    /** One Back for one swipe, whoever saw it first. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (sideBack.last > 0 && now - sideBack.last < 400) return true
+            if (event.action == android.view.KeyEvent.ACTION_UP) backAt = now
+        }
+        return super.dispatchKeyEvent(event)
+    }
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (sideSwipe(event)) return true
         when (event.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> { val d = resources.displayMetrics.density; edgeTouch = edgeLevel > 0 && event.rawY < 40 * d; edgeStart = event.rawY; edgeX = event.rawX; edgeOpen = event.rawY < EdgeRule.band(edgeLevel) * d }
             // A second finger means something else, such as a zoom
@@ -135,6 +163,8 @@ class MainActivity : ComponentActivity() {
     }
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
+        // Seen even while the bar is hidden
+        androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())?.let { SystemBars.bar = maxOf(it.bottom, it.left, it.right) / resources.displayMetrics.density }
         if (focused) hideBars()
         else if (android.os.SystemClock.uptimeMillis() - edgeAt < 2500) closeSystemPanel()
     }
@@ -436,7 +466,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             // In view means: more than half of the player is on the screen and nothing lies over it
                             val near by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 170 * resources.displayMetrics.density } }
-                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), with(LocalDensity.current) { high.toDp() }.let { h -> if (resources.configuration.screenHeightDp > resources.configuration.screenWidthDp) h * .6f else (h - 188.dp).coerceAtLeast(360.dp) }, { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, openFilm) { openSettings("stream") }
+                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), with(LocalDensity.current) { high.toDp() }.let { h -> if (resources.configuration.screenHeightDp > resources.configuration.screenWidthDp) h * .6f else (h - 188.dp).coerceAtLeast(360.dp) }, { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, openFilm)
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) { PosterRow(streams, prefs.stream.quality, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(streaming, streams.now?.source, openFilm) { picker = "video" } }
@@ -629,6 +659,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } }
+        SideArrow(sideBack)
         if (effects) TouchFxLayer(fx, if (perf.particles) fxConfig else fxConfig.copy(particles = false), Modifier.fillMaxSize())
         // Swipe down from the top edge: notifications on the left half, Control Center on the right half
         var pull by remember { mutableFloatStateOf(0f) }

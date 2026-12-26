@@ -161,20 +161,17 @@ fun Film.content(trailers: List<Trailer>) = trailers.of(title).let { v -> Conten
 object FilmShelf {
     var picked by mutableStateOf<List<Content>>(emptyList())
         private set
-    var liked by mutableStateOf<List<Content>>(emptyList())
-        private set
     private var ready = false
     private fun file(c: Context) = c.getSharedPreferences("library", Context.MODE_PRIVATE)
     fun open(c: Context) {
         if (ready) return
         ready = true
         fun read(key: String) = runCatching { val a = JSONArray(file(c).getString(key, "[]")); List(a.length()) { content(a.getJSONObject(it)) } }.getOrDefault(emptyList())
-        picked = read("picked"); liked = read("liked")
+        picked = read("picked")
     }
     private fun save(c: Context, key: String, list: List<Content>) = file(c).edit().putString(key, JSONArray(list.map { it.save() }).toString()).apply()
     private fun front(list: List<Content>, item: Content) = (listOf(item) + list.filter { it.key != item.key }).take(30)
     fun pick(c: Context, item: Content) { picked = front(picked, item); save(c, "picked", picked) }
-    fun like(c: Context, item: Content) { liked = if (liked.any { it.key == item.key }) liked.filter { it.key != item.key } else front(liked, item); save(c, "liked", liked) }
     fun forget(c: Context) { picked = emptyList(); file(c).edit().remove("played").remove("picked").apply() }
 }
 
