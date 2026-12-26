@@ -216,12 +216,15 @@ class MainActivity : ComponentActivity() {
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
     override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
-        away = false; pausedAt = 0L; guard() }
-    override fun onPause() { vm.visible = false; pausedAt = android.os.SystemClock.uptimeMillis(); EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
+        if (away || leaving) backFromApp = android.os.SystemClock.uptimeMillis(); away = false; leaving = false; guard() }
+    @Deprecated("Every way of opening something from this screen ends here") override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { leaving = true; @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
+    override fun onPause() { vm.visible = false; EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
     /** True from the moment another app covers the launcher until it is back in front. */
     private var away = false
-    /** When it last stopped being in front. Android may report the full cover seconds later, but this at once. */
-    private var pausedAt = 0L
+    /** Something was opened from here. Android may report only seconds later that it covers the launcher. */
+    private var leaving = false
+    /** When the launcher came back from another app. The press that brought it back may arrive just after that. */
+    private var backFromApp = 0L
     /**
      * The Home key or gesture. From another app, or with the settings or a panel open, it leads back to the tab that was used before; with nothing open
      * it leads to the Home tab. Android sends it here because this is the launcher.
@@ -229,8 +232,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); 
-            // With the launcher in front Android pauses it only for the moment in which it hands over this press
-            vm.homeFrom = away || pausedAt > 0 && android.os.SystemClock.uptimeMillis() - pausedAt > 250
+            vm.homeFrom = away || leaving || backFromApp > 0 && android.os.SystemClock.uptimeMillis() - backFromApp < 900
             vm.homes.intValue++ }
     }
     override fun onStart() { super.onStart(); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
@@ -242,7 +244,7 @@ class MainActivity : ComponentActivity() {
 
     private fun open(app: App) {
         // The app starts first; the list of recent apps is saved once its window is up
-        if (VirtualAppBridge.open(this, app.pkg, app.name)) window.decorView.postDelayed({ vm.opened(app.pkg) }, 700)
+        if (VirtualAppBridge.open(this, app.pkg, app.name).also { if (it) leaving = true }) window.decorView.postDelayed({ vm.opened(app.pkg) }, 700)
     }
 
     private fun pin(app: App) {

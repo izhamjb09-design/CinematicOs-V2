@@ -249,6 +249,10 @@ tab Muzik; adb shell input swipe 1278 400 1000 405 180; sleep 2; G5 "right edge 
 tab Aplikasi; press Tetapan 0 3; adb shell input swipe 2 400 280 405 180; sleep 2; look; hasnt "Back gesture closes the settings" "Cari tetapan"; shot n_back 0; shut
 tab Permainan; adb shell input swipe 640 798 640 420 220; sleep 3; G5 "one swipe up is Home"; tab Aplikasi; press Calendar 0 4; echo "LQ note in $(top)"; adb shell input swipe 640 798 640 420 220; sleep 4; G5 "swipe up in another app leads back to the tab" Aplikasi; echo "LQ note in $(top)"
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; sleep 5
+elif [ "$FOCUS" = v66dbg ]; then
+at2(){ look; echo "LQ note $1: Personalisasi $(pos Personalisasi 0 box) / $(pos Personalisasi 1 box); Gaya tab $(pos "Gaya tab" 0 box); Kaca $(pos Kaca 0 box); Neon $(pos Neon 0 box); sidebar top $(pos "Rangkaian dan internet" 0 box)"; }
+press Tetapan 0 3; at2 opened; adb shell input swipe 200 620 200 350 450; sleep 3; at2 "sidebar swiped"; shot d_1 0; Z=$(pos Personalisasi); echo "LQ note tap at $Z"; adb shell input tap $Z; sleep 2; at2 tapped; shot d_2 0
+for n in 1 2 3 4 5; do adb shell input swipe 1180 620 1180 300 450; sleep 3; at2 "pane swiped $n"; done; shot d_3 0; Z=$(pos Kaca); echo "LQ note tap at $Z"; adb shell input tap $Z; sleep 2; at2 "Kaca pressed"; shot d_4 0; adb shell input keyevent BACK; sleep 2; shot d_5 0; press Tetapan 0 3; side Personalisasi; at2 "by side"; shot d_6 0; seek "Gaya tab" no; at2 "by seek"; shot d_7 0; press Neon 0 2; shot d_8 0; shut; shot d_9 0
 elif [ "$FOCUS" = v66cost ]; then
 echo "LQ 70 costs"; press Tetapan 0 3; side Personalisasi; seek Screensaver; press Mati; shut; shut; back; tab Utama; sleep 3; cost "home, just touched" 20; sleep 25; cost "home, resting" 30; sleep 110; cost "home, untouched for 3 minutes" 30; tab Filem; sleep 12; cost "movies" 30; tab Muzik; sleep 6; rec cover 12; cost "music" 30; down 1100; cost "control center" 30; shut; tab Utama; sleep 2; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 5; cost "behind another app" 60
 elif [ "$FOCUS" = v66perf ]; then
