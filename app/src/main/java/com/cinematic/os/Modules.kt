@@ -176,6 +176,8 @@ fun RoomBackdrop() {
         val fade = if (size.height > size.width) .42f else p * .62f
         if (fade > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, ground), end - size.height * fade, end))
         if (end < size.height) drawRect(ground, Offset(0f, end), androidx.compose.ui.geometry.Size(size.width, size.height - end))
+        // Cold or warm light from the side of the aircond
+        listOf(Climate.cold * .42f to Color(0xFF9FDCFF), Climate.hot * .36f to Color(0xFFFF6A2E)).forEach { (k, c) -> if (k > 0f && p < 1f) drawRect(Brush.radialGradient(listOf(c.copy(alpha = k * (1f - p)), Color.Transparent), Offset(size.width * .88f, size.height * .3f), size.width * .68f)) }
         // The words of the tabs stay readable
         drawRect(Brush.verticalGradient(0f to ground.copy(alpha = if (light) .75f else .68f), .13f to ground.copy(alpha = .28f), .3f to Color.Transparent))
         if (light) drawRect(Brush.verticalGradient(.62f to Color.Transparent, .92f to ground.copy(alpha = .75f)))

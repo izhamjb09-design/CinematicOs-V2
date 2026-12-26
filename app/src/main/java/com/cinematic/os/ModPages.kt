@@ -27,6 +27,8 @@ fun ClimatePage() {
     }
     SetGroup(say("Temperature on your remote", "Suhu pada remote awak"), SetKind.OWN) { SetSlider(say("Lowest", "Paling rendah"), s.low, 10..30, "°C") { Climate.own(c, s.limits(a = it)) }; SetSlider(say("Highest", "Paling tinggi"), s.high, 11..35, "°C") { Climate.own(c, s.limits(b = it)) } }
     SetGroup(say("On Home", "Di Utama"), SetKind.OWN) { Many(say("Functions that are shown", "Fungsi yang dipaparkan"), AcPart.entries.map { it to partName(it) }, AcPart.entries.toSet() - s.hidden) { p -> Climate.own(c, s.copy(hidden = if (p in s.hidden) s.hidden - p else s.hidden + p)) }
+        PanelSwitch(say("Colour follows the temperature", "Warna ikut suhu"), say("From ice to red", "Dari ais hingga merah"), s.tinted) { Climate.own(c, s.copy(tinted = it)) }
+        PanelSwitch(say("Ice and warm air", "Ais dan udara panas"), say("Shows when it is set very cold or very hot", "Keluar bila suhu sangat sejuk atau sangat panas"), s.weather) { Climate.own(c, s.copy(weather = it)) }
         PanelSwitch(say("Ask before turning on", "Tanya sebelum hidupkan"), say("Power has to be pressed twice", "Butang kuasa perlu ditekan dua kali"), s.ask) { Climate.own(c, s.copy(ask = it)) } }
 }
 @Composable

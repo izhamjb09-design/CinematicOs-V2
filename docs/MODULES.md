@@ -27,3 +27,6 @@ They stay as they were. One of them takes a new design only when something is ch
 
 ## Build and test
 `bash .github/fonts.sh && gradle assembleRelease`. Emulator: workflow "Tablet screens" with focus `v68home`, `v68widget` or `v68isle`. All tests ran on an emulator with Android 10, none on a MatePad.
+
+## Version 69
+The aircond control takes the colour of its temperature, with ice below about a third of the range and warm air above two thirds (`ClimateAir.kt`; both can be switched off). The bedroom is a picture of our own, drawn by the small programs in `docs/room`. The app row in Movies is smaller.

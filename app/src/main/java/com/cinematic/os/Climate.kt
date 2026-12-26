@@ -51,6 +51,11 @@ object Climate {
     /** What happened to the last change, for a moment. */
     var note by mutableStateOf("")
         private set
+    /** The temperature under the finger, before it counts. */
+    var held by mutableStateOf<Int?>(null)
+    /** How frozen and how hot the room looks; read only while drawing. */
+    var cold by mutableFloatStateOf(0f)
+    var hot by mutableFloatStateOf(0f)
     private var loaded = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saying: kotlinx.coroutines.Job? = null
@@ -96,7 +101,13 @@ fun ClimateChip(t: Tint, modifier: Modifier = Modifier) = Row(modifier.semantics
 /** The approved control: the temperature at the top right, four modes and the panel with the functions below. */
 @Composable
 fun ClimatePanel(tone: Tone) {
-    val c = LocalContext.current; val s = Climate.state; val t = tintOf(tone)
+    val c = LocalContext.current; val s = Climate.state; val plain = tintOf(tone)
+    val share by androidx.compose.animation.core.animateFloatAsState(s.share(Climate.held ?: s.degrees), androidx.compose.animation.core.tween(420), label = "heat")
+    val t = if (s.tinted) remember(share, plain.light) { val h = heatColour(share); val icy = share < .3f; fun of(rgb: Int) = Color(rgb or (0xFF shl 24))
+        Tint(plain.light, plain.ink, of(if (plain.light) blend(h, 0x10151F, .42f) else blend(h, 0xFFFFFF, .18f)), of(blend(h, 0x0B2A5E, if (icy) .42f else .14f)), of(blend(h, 0x0B1C40, if (icy) .62f else .38f))) } else plain
+    val cold = if (s.on && s.weather) coldness(share) else 0f; val hot = if (s.on && s.weather) hotness(share) else 0f
+    SideEffect { Climate.cold = cold; Climate.hot = hot }
+    DisposableEffect(Unit) { onDispose { Climate.held = null } }
     val dim by androidx.compose.animation.core.animateFloatAsState(if (s.on) 1f else .42f, label = "power")
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 1000.dp
@@ -105,7 +116,9 @@ fun ClimatePanel(tone: Tone) {
                 Box(Modifier.height(44.dp).frost(t, 22.dp).padding(horizontal = 17.dp), Alignment.Center) { ClimateChip(t) }
                 Box(Modifier.size(52.dp).frost(t, 26.dp).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Tutup aircond") else say("Turn the aircond on", "Hidupkan aircond"); role = Role.Button }, Alignment.Center) { ModIcon("power", 26.dp, if (s.on) t.accent else t.ink, 2.2f) }
             }
-            Column(Modifier.padding(end = if (wide) 9.dp else 0.dp).size(319.dp, 280.dp).frost(t, 40.dp).padding(start = 30.dp, end = 30.dp, top = 20.dp, bottom = 18.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
+            Box(Modifier.padding(end = if (wide) 9.dp else 0.dp).size(319.dp, 280.dp).frost(t, 40.dp)) {
+            if (cold > 0f || hot > 0f) ClimateAir(cold, hot, t.light)
+            Column(Modifier.fillMaxSize().padding(start = 30.dp, end = 30.dp, top = 20.dp, bottom = 18.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
                 Row(Modifier.alpha(dim), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { if (s.on) ModIcon(modeIcon(s.mode), 37.dp, t.accent, 2f); Say(if (s.on) modeName(s.mode) else "Off", 23, t.accent) }
                 Row(Modifier.alpha(dim).padding(start = 14.dp).semantics(mergeDescendants = true) { contentDescription = say("Set to ${s.degrees} degrees", "Ditetapkan ${s.degrees} darjah") }) { Degrees(s.degrees, 94, t.ink); Say("°C", 37, t.ink, Modifier.padding(start = 9.dp, top = 4.dp), FontWeight.Normal) }
                 WarmSlider(s, t, Modifier.alpha(dim)) { v -> Climate.change(c, Climate.state.warmth(v)) }
@@ -114,6 +127,7 @@ fun ClimatePanel(tone: Tone) {
                         Box(Modifier.size(58.dp).clip(CircleShape).background(if (t.light) Color(0x99FFFFFF) else Color(0x26FFFFFF)).border(1.dp, Color(0x2EFFFFFF), CircleShape).clickable { Climate.step(c, by) }.semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 28.dp, t.ink, 2.5f) }
                     }
                 }
+            }
             }
             Spacer(Modifier.height(if (wide) 13.dp else 96.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = if (wide) 40.dp else 0.dp), Arrangement.spacedBy(if (wide) 20.dp else 12.dp, Alignment.CenterHorizontally)) {
@@ -139,13 +153,13 @@ fun Degrees(v: Int, size: Int, ink: Color) { val s = with(androidx.compose.ui.pl
 /** The change counts when the finger lifts, so that one slide is one signal. */
 @Composable
 private fun WarmSlider(s: AcState, t: Tint, modifier: Modifier, set: (Int) -> Unit) {
-    var held by remember { mutableStateOf<Int?>(null) }
+    val held = Climate.held
     val now by rememberUpdatedState(s); val done by rememberUpdatedState(set)
     val shown = held ?: s.degrees
     fun at(x: Float, w: Float, r: Float) = (now.low + ((x - r) / (w - 2 * r)).coerceIn(0f, 1f) * (now.high - now.low)).let { Math.round(it) }
     Box(modifier.fillMaxWidth().height(34.dp).semantics { contentDescription = say("Temperature", "Suhu"); progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), s.low.toFloat()..s.high.toFloat()); setProgress { v -> done(Math.round(v)); true } }
         .pointerInput(s.on, s.lock) { if (s.on && !s.lock) detectTapGestures { done(at(it.x, size.width.toFloat(), 15.dp.toPx())) } }
-        .pointerInput(s.on, s.lock) { if (s.on && !s.lock) detectHorizontalDragGestures(onDragEnd = { held?.let(done); held = null }, onDragCancel = { held = null }) { p, _ -> p.consume(); held = at(p.position.x, size.width.toFloat(), 15.dp.toPx()) } }) {
+        .pointerInput(s.on, s.lock) { if (s.on && !s.lock) detectHorizontalDragGestures(onDragEnd = { Climate.held?.let(done); Climate.held = null }, onDragCancel = { Climate.held = null }) { p, _ -> p.consume(); Climate.held = at(p.position.x, size.width.toFloat(), 15.dp.toPx()) } }) {
         Canvas(Modifier.fillMaxSize()) {
             val r = 15.dp.toPx(); val high = 13.dp.toPx(); val x = r + (size.width - 2 * r) * (shown - s.low) / (s.high - s.low).coerceAtLeast(1); val y = (size.height - high) / 2
             drawRoundRect(t.faint, Offset(0f, y), Size(size.width, high), CornerRadius(high / 2))

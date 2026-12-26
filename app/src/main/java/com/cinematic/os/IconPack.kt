@@ -86,19 +86,19 @@ fun IconShapeSettings(samples: List<App>, look: IconLook, cards: Boolean, round:
 }
 
 @Composable
-fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier) {
+fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /** A card also when it is small */ card: Boolean = false) {
     val pack = LocalIconPack.current
     val icon = app.icon
     val look = LocalIconLook.current
     // Tiny icons in lists stay plain: a card with a name would be unreadable there
-    if (isCardPack(pack) && size >= 50.dp) {
+    if (isCardPack(pack) && (card || size >= 50.dp)) {
         // Android TV card: one calm surface, the logo always at the same visual weight
         val own = remember(app.color) { calmCard(app.color) }
-        val card = when (pack) { 9 -> Color(0xFF1D2027); 10 -> Color(0xFFF3F4F6); 11 -> Color.White.copy(alpha = .15f); else -> own }
-        val ink = if (pack != 11 && card.luminance() > .45f) Color(0xFF22252B) else Color.White
+        val paper = when (pack) { 9 -> Color(0xFF1D2027); 10 -> Color(0xFFF3F4F6); 11 -> Color.White.copy(alpha = .15f); else -> own }
+        val ink = if (pack != 11 && paper.luminance() > .45f) Color(0xFF22252B) else Color.White
         val width = size * look.ratio
         val shape = look.corner(size)
-        val fill = remember(card) { if (pack == 11) SolidColor(card) else Brush.verticalGradient(listOf(lerp(card, Color.White, .1f), card, lerp(card, Color.Black, .1f))) }
+        val fill = remember(paper) { if (pack == 11) SolidColor(paper) else Brush.verticalGradient(listOf(lerp(paper, Color.White, .1f), paper, lerp(paper, Color.Black, .1f))) }
         Box(modifier.size(width, size).clip(shape).background(fill).border(1.dp, Color.White.copy(alpha = .12f), shape)
             .semantics(mergeDescendants = true) { label?.let { contentDescription = it } }, Alignment.Center) {
             val banner = app.banner

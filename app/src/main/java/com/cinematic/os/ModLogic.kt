@@ -29,7 +29,8 @@ data class AcState(
     val on: Boolean = false, val mode: AcMode = AcMode.COOL, val degrees: Int = 24, val fan: AcFan = AcFan.AUTO,
     val upDown: Boolean = true, val leftRight: Boolean = true, val eco: Boolean = false, val sleep: Boolean = false, val gentle: Boolean = false,
     val display: Boolean = true, val feel: Boolean = false, val clean: Boolean = false, val fresh: AcAir = AcAir.OFF, val timer: Int = 0, val lock: Boolean = false,
-    val low: Int = 16, val high: Int = 31, val model: Int = 1, val hidden: Set<AcPart> = emptySet(), val ask: Boolean = false, val folded: Boolean = false
+    val low: Int = 16, val high: Int = 31, val model: Int = 1, val hidden: Set<AcPart> = emptySet(), val ask: Boolean = false, val folded: Boolean = false,
+    /** The control takes the colour of the temperature; ice and warm air show in it. */ val tinted: Boolean = true, val weather: Boolean = true
 ) {
     val turbo get() = fan == AcFan.TURBO
     val quiet get() = fan == AcFan.QUIET
@@ -63,16 +64,24 @@ data class AcState(
     fun limits(a: Int = low, b: Int = high): AcState { val l = a.coerceIn(10, 30); val h = b.coerceIn(l + 1, 35); return copy(low = l, high = h, degrees = degrees.coerceIn(l, h)) }
 
     fun encode() = join("on" to on, "mode" to mode, "deg" to degrees, "fan" to fan, "ud" to upDown, "lr" to leftRight, "eco" to eco, "sleep" to sleep, "gentle" to gentle, "disp" to display, "feel" to feel, "clean" to clean, "fresh" to fresh,
-        "timer" to timer, "lock" to lock, "low" to low, "high" to high, "model" to model, "hidden" to hidden.sorted().joinToString(","), "ask" to ask, "fold" to folded)
+        "timer" to timer, "lock" to lock, "low" to low, "high" to high, "model" to model, "hidden" to hidden.sorted().joinToString(","), "ask" to ask, "fold" to folded, "tint" to tinted, "air" to weather)
     companion object {
         fun decode(text: String): AcState {
             val v = fields(text); val d = AcState()
             return AcState(v.on("on", d.on), v.one("mode", d.mode), v.num("deg", d.degrees, 10..35), v.one("fan", d.fan), v.on("ud", d.upDown), v.on("lr", d.leftRight), v.on("eco", d.eco), v.on("sleep", d.sleep), v.on("gentle", d.gentle),
                 v.on("disp", d.display), v.on("feel", d.feel), v.on("clean", d.clean), v.one("fresh", d.fresh), v["timer"]?.toIntOrNull()?.takeIf { it in AC_HOURS } ?: 0, v.on("lock", d.lock), model = v.num("model", d.model, 0..1),
-                hidden = v["hidden"].orEmpty().split(",").mapNotNull { n -> AcPart.entries.find { it.name == n } }.toSet(), ask = v.on("ask", d.ask), folded = v.on("fold", d.folded)).limits(v.num("low", d.low, 10..30), v.num("high", d.high, 11..35))
+                hidden = v["hidden"].orEmpty().split(",").mapNotNull { n -> AcPart.entries.find { it.name == n } }.toSet(), ask = v.on("ask", d.ask), folded = v.on("fold", d.folded), tinted = v.on("tint", d.tinted), weather = v.on("air", d.weather)).limits(v.num("low", d.low, 10..30), v.num("high", d.high, 11..35))
         }
     }
 }
+/** Where a temperature stands between the lowest (0) and the highest (1), and how frozen or how hot that looks. */
+fun AcState.share(v: Int = degrees) = (v - low).toFloat() / (high - low).coerceAtLeast(1)
+fun coldness(share: Float) = (1f - share / .34f).coerceIn(0f, 1f)
+fun hotness(share: Float) = ((share - .68f) / .32f).coerceIn(0f, 1f)
+private val HEAT = listOf(0f to 0xB9ECFF, .22f to 0x58B4FF, .48f to 0x3FC2B4, .72f to 0xFFB648, 1f to 0xFF5A3C)
+fun blend(a: Int, b: Int, k: Float): Int = listOf(16, 8, 0).fold(0) { all, s -> val x = a shr s and 255; val y = b shr s and 255; all or (Math.round(x + (y - x) * k.coerceIn(0f, 1f)) shl s) }
+/** Ice, blue, green blue, amber, red. */
+fun heatColour(share: Float): Int { val p = share.coerceIn(0f, 1f); val i = HEAT.indexOfFirst { it.first >= p }.coerceAtLeast(1); val (a, x) = HEAT[i - 1]; val (b, y) = HEAT[i]; return blend(x, y, (p - a) / (b - a)) }
 fun hours(half: Int) = if (half % 2 == 0) "${half / 2} h" else "${half / 2}.5 h"
 
 // ---- Settings of the modules ----
