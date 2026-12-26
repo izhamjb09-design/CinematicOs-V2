@@ -92,19 +92,20 @@ class KidsSlide(val key: String, val clip: KidsSeen.Clip?, val art: java.io.File
     /** The same poster in the form the backdrop of the Movies tab reads. */
     fun content() = Content(key, name, "YouTube Kids", poster?.show?.maker ?: clip?.channel.orEmpty(), emptyList(), poster?.title.orEmpty(), art?.let { "file://" + it.path }.orEmpty(), "", poster?.video.orEmpty(), true, "")
 }
-class KidsPage {
-    var at by mutableIntStateOf(0); var slides by mutableStateOf<List<KidsSlide>>(emptyList()); var posters by mutableStateOf<List<KidsPoster>>(emptyList())
+class KidsPage(reel: Reel) {
+    var slides by mutableStateOf<List<KidsSlide>>(emptyList()); var posters by mutableStateOf<List<KidsPoster>>(emptyList())
     var failed by mutableStateOf(false); var again by mutableIntStateOf(0)
-    fun slide(offset: Int) = slides.getOrNull((at + offset).mod(slides.size.coerceAtLeast(1)))
-    /** What the backdrop shows. */
-    val film = StreamState(Source("YouTube Kids", listOf(YT_KIDS), "", emptyList(), ""))
+    /** The posters behind the tab, handled just like those of the Movies tab. */
+    val film = StreamState(Source("YouTube Kids", listOf(YT_KIDS), "", emptyList(), ""), reel)
+    val now get() = film.now?.let { n -> slides.find { it.key == n.key } }
 }
 
 /** What the preview shows: the last videos YouTube Kids shared with Android, then posters of well-known programmes. */
 @Composable
 fun rememberKidsPage(on: Boolean, app: App?): KidsPage {
     val context = LocalContext.current
-    val page = remember { KidsPage() }
+    val reel = rememberReel()
+    val page = remember { KidsPage(reel) }
     remember { KidsSeen.open(context); true }
     SideEffect { KidsSeen.target = app?.pkg.orEmpty() }
     if (on) LaunchedEffect(page.again) {
@@ -117,9 +118,7 @@ fun rememberKidsPage(on: Boolean, app: App?): KidsPage {
     val slides = remember(seen, page.posters, app == null) {
         if (app == null) emptyList() else seen.filter { it.art.isNotEmpty() }.take(3).mapNotNull { v -> KidsSeen.picture(context, v)?.let { KidsSlide(v.key, v, it, null) } } + page.posters.map { KidsSlide(it.video, null, null, it) }
     }
-    LaunchedEffect(slides) { page.slides = slides; page.at = 0 }
-    val now = page.slide(0)
-    SideEffect { if (page.film.now?.key != now?.key) page.film.now = now?.content() }
+    LaunchedEffect(slides) { page.slides = slides; page.film.reset(); page.film.list = slides.map { it.content() }; page.film.now = page.film.list?.firstOrNull() }
     return page
 }
 
@@ -147,7 +146,7 @@ fun openKidsShow(c: Context, app: App, name: String, video: String, open: () -> 
         else say("\"$name\" is copied: paste it in the search of YouTube Kids.", "\"$name\" sudah disalin: tampal di carian YouTube Kids."), Toast.LENGTH_LONG).show()
 }
 
-/** The Kids tab in the manner of the Movies tab: living posters to slide through, the programmes, and what was watched. [active] is false while something lies over it. */
+/** The Kids tab in the manner of the Movies tab: posters over the whole screen to slide through, the programmes, and what was watched. [active] is false while something lies over it. */
 @Composable
 fun KidsFront(entry: KidsEntry, page: KidsPage, foot: Dp, active: Boolean, guard: () -> Unit, modifier: Modifier) {
     val context = LocalContext.current
@@ -155,73 +154,50 @@ fun KidsFront(entry: KidsEntry, page: KidsPage, foot: Dp, active: Boolean, guard
     QuietWhile { list.isScrollInProgress }
     SideEffect { page.film.scroll = { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 5000f } }
     val show = { name: String, video: String -> entry.target?.let { openKidsShow(context, it, name, video, entry.open) }; Unit }
-    LazyColumn(modifier, list, contentPadding = PaddingValues(top = 6.dp, bottom = foot), verticalArrangement = Arrangement.spacedBy(26.dp), flingBehavior = rememberGlide()) {
-        item(key = "front") { Front(entry, page, active, show, guard) }
-        if (entry.target == null) item(key = "steps") { KidsSteps() } else {
-            item(key = "shows") { Shows(page) { p -> show(p.show.name, p.video) } }
-            if (KidsSeen.list.isNotEmpty()) item(key = "seen") { Seen { v -> show(v.title, "") } }
+    BoxWithConstraints(modifier) {
+        val tall = if (maxHeight > maxWidth) maxHeight * .6f else (maxHeight - 188.dp).coerceAtLeast(360.dp)
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot), verticalArrangement = Arrangement.spacedBy(24.dp), flingBehavior = rememberGlide()) {
+            item(key = "front") { Front(entry, page, active, tall, show, guard) }
+            if (entry.target == null) item(key = "steps") { KidsSteps() } else {
+                item(key = "shows") { Shows(page) { p -> show(p.show.name, p.video) } }
+                if (KidsSeen.list.isNotEmpty()) item(key = "seen") { Seen { v -> show(v.title, "") } }
+            }
         }
     }
 }
 
 @Composable
-private fun Front(entry: KidsEntry, page: KidsPage, active: Boolean, show: (String, String) -> Unit, guard: () -> Unit) {
-    val reel = rememberReel()
+private fun Front(entry: KidsEntry, page: KidsPage, active: Boolean, tall: Dp, show: (String, String) -> Unit, guard: () -> Unit) {
+    val context = LocalContext.current
+    val film = page.film
     val calm = LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }
-    val now = page.slide(0)
-    val many = page.slides.size > 1 && entry.target != null
-    val turn: (Int) -> Unit = { page.at += it }
-    if (many && active && !calm) WhileVisible(Triple(page.at, page.slides, reel.held)) { if (!reel.held) { delay(12_000); reel.settle(1, calm, turn) } }
-    BoxWithConstraints(Modifier.fillMaxWidth().posterDrag(reel, many, calm, turn)) {
-        val wide = maxWidth > 760.dp
-        val panel = if (wide) minOf(maxWidth * .55f, 700.dp) else maxWidth
-        val words: @Composable (Modifier) -> Unit = { m ->
-            CompositionLocalProvider(LocalContentColor provides Color.White) { Column(m, Arrangement.spacedBy(16.dp)) {
-                val app = entry.target
-                if (app == null) Missing(entry) else {
-                    val context = LocalContext.current
-                    val icon by produceState(app.icon, app) { value = withContext(Dispatchers.IO) { VirtualAppBridge.largeIcon(context, app) } }
-                    val place = VirtualAppBridge.hosts.find { it.pkg == VirtualAppBridge.mainOf(ownerOf(app.pkg)) }?.name
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(icon, null, Modifier.size(56.dp).clip(RoundedCornerShape(15.dp)))
-                        Column {
-                            Text(app.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                            Text(if (place != null) say("In $place", "Dalam $place") else say("On this tablet", "Dalam tablet ini"), color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                    Column(Modifier.followReel(reel).widthIn(max = 620.dp), Arrangement.spacedBy(9.dp)) {
-                        val clip = now?.clip; val poster = now?.poster
-                        val head = now?.name ?: say("Watch in YouTube Kids", "Tonton di YouTube Kids")
-                        Text(head, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = if (head.length > 42) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
-                        Text(if (clip != null) listOf(clip.channel, say("watched ", "ditonton ") + ago(clip.time)).filter { it.isNotEmpty() }.joinToString(" · ") else poster?.title ?: say("Its profiles and parental controls stay as they are.", "Profil dan kawalan ibu bapanya kekal seperti asal."),
-                            color = Color.White.copy(alpha = .82f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface({ show(now?.name.orEmpty(), now?.poster?.video.orEmpty()) }, Modifier.semantics { contentDescription = say("Open ", "Buka ") + app.name }, shape = CircleShape, color = KIDS_SUN, contentColor = KIDS_INK) {
-                            Row(Modifier.height(48.dp).padding(start = 20.dp, end = 26.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("play", KIDS_INK, 17.dp); Text(say("Open", "Buka"), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
-                        }
-                        Surface(guard, Modifier.size(48.dp).semantics { contentDescription = say("Parent", "Penjaga") }, shape = CircleShape, color = Color.White.copy(alpha = .14f), contentColor = Color.White) { Box(contentAlignment = Alignment.Center) { LineIcon("lock", size = 18.dp) } }
-                    }
-                }
-            } }
-        }
-        val screen: @Composable () -> Unit = {
-            Column(Modifier.width(panel), Arrangement.spacedBy(8.dp)) {
-                val shape = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                if (now == null || entry.target == null) KidsSky(shape.clip(RoundedCornerShape(6.dp)))
-                else PosterReel(reel, if (many) page.slide(-1) else null, now, if (many) page.slide(1) else null, { it.key }, shape.posterTap(say("Open in YouTube Kids", "Buka dalam YouTube Kids")) { show(now.name, now.poster?.video.orEmpty()) }) { s, middle ->
-                    MovingPoster(s.key, Scene(s.art ?: s.poster!!.wide), s.poster?.video.orEmpty(), middle && active, Modifier.fillMaxSize()) {
-                        s.poster?.let { AsyncImage(it.small, null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.35f; scaleY = 1.35f }, contentScale = ContentScale.Crop) }
-                    }
-                }
-                if (entry.target != null) Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Text(if (now?.clip != null) say("Picture shared by YouTube Kids", "Gambar yang dikongsi oleh YouTube Kids") else now?.poster?.let { say("Picture: official channel of ", "Gambar: saluran rasmi ") + it.show.maker }.orEmpty(), Modifier.weight(1f), color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-                    ReelDots(page.slides.size, page.at.mod(page.slides.size.coerceAtLeast(1)))
+    val now = page.now
+    val app = entry.target
+    val many = film.many && app != null
+    if (many && active && !calm) WhileVisible(Triple(film.now?.key, film.list?.size, film.reel.held)) { if (!film.reel.held) { delay(13_000); film.reel.settle(1, calm, film::turn) } }
+    val open = { show(now?.name.orEmpty(), now?.poster?.video.orEmpty()) }
+    PosterWords(film.reel, many, tall, film::turn, if (app == null) null else open,
+        if (app == null) "" else if (now?.clip != null) say("Picture shared by YouTube Kids", "Gambar yang dikongsi oleh YouTube Kids") else now?.poster?.let { say("Picture: official channel of ", "Gambar: saluran rasmi ") + it.show.maker }.orEmpty(),
+        if (app == null) 0 else page.slides.size, page.slides.indexOf(now)) {
+        if (app == null) Missing(entry) else {
+            val icon by produceState(app.icon, app) { value = withContext(Dispatchers.IO) { VirtualAppBridge.largeIcon(context, app) } }
+            val place = VirtualAppBridge.hosts.find { it.pkg == VirtualAppBridge.mainOf(ownerOf(app.pkg)) }?.name
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(icon, null, Modifier.size(56.dp).clip(RoundedCornerShape(15.dp)))
+                Column {
+                    Text(app.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    Text(if (place != null) say("In $place", "Dalam $place") else say("On this tablet", "Dalam tablet ini"), color = Color.White.copy(alpha = .8f), style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            val clip = now?.clip
+            PosterTitle(film.reel, now?.key, now?.name ?: say("Watch in YouTube Kids", "Tonton di YouTube Kids"), "", if (clip != null) listOf(clip.channel, say("watched ", "ditonton ") + ago(clip.time)).filter { it.isNotEmpty() }.joinToString(" · ") else now?.poster?.title ?: say("Its profiles and parental controls stay as they are.", "Profil dan kawalan ibu bapanya kekal seperti asal."))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(open, Modifier.semantics { contentDescription = say("Open ", "Buka ") + app.name }, shape = CircleShape, color = KIDS_SUN, contentColor = KIDS_INK) {
+                    Row(Modifier.height(50.dp).padding(start = 22.dp, end = 28.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("play", KIDS_INK, 17.dp); Text(say("Open", "Buka"), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
+                }
+                Surface(guard, Modifier.size(50.dp).semantics { contentDescription = say("Parent", "Penjaga") }, shape = CircleShape, color = Color(0x8C1A2030), contentColor = Color.White) { Box(contentAlignment = Alignment.Center) { LineIcon("lock", size = 18.dp) } }
+            }
         }
-        if (wide) Row(Modifier.heightIn(min = 400.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); screen() }
-        else Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { screen(); words(Modifier.fillMaxWidth()) }
     }
 }
 
@@ -257,7 +233,7 @@ private fun Shows(page: KidsPage, open: (KidsPoster) -> Unit) = Column(verticalA
         else { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text(say("Loading…", "Memuatkan…"), color = ink) }
     }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberGlide()) {
-        items(page.posters, key = { it.show.name }) { p -> KidsCard(p.small, p.show.name, "", page.slide(0)?.poster === p) { open(p) } }
+        items(page.posters, key = { it.show.name }) { p -> KidsCard(p.small, p.show.name, "", page.now?.poster === p) { open(p) } }
     }
     if (page.posters.isNotEmpty()) Text(say("Pictures come from each programme's official channel. They are not suggestions by YouTube Kids: what can be watched follows the child's profile in the app.",
         "Gambar datang daripada saluran rasmi setiap rancangan. Ini bukan cadangan YouTube Kids: apa yang boleh ditonton ikut profil anak di dalam app itu."), color = ink.copy(alpha = .66f), style = MaterialTheme.typography.bodySmall)

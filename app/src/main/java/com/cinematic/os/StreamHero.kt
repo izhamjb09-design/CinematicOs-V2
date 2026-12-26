@@ -112,137 +112,128 @@ private fun homeOf(source: String, apps: List<App>): Home? = knownSource(source)
     ?: apps.firstOrNull { it.name == source }?.let { Home(it.name, it.pkg, "https://appgallery.huawei.com/") }
     ?: channels.entries.firstOrNull { it.value == source }?.let { Home(source, it.key, sites[it.key]?.home ?: "https://appgallery.huawei.com/") }
 
-/** A still picture that lives: it drifts slowly, and where YouTube keeps further scenes of the same video they take turns. No video is loaded. */
+/** One scene of a poster. */
 class Scene(val url: Any, val zoom: Float = 1f)
-/** Further scenes of a video, sharpest first. Those that do not exist are left out. */
-private suspend fun scenesOf(c: Context, video: String): List<Scene> = (1..3).mapNotNull { i ->
-    listOf(Scene("https://i.ytimg.com/vi/$video/maxres$i.jpg"), Scene("https://i.ytimg.com/vi/$video/sd$i.jpg", 1.35f)).firstOrNull { s ->
-        val r = c.imageLoader.execute(ImageRequest.Builder(c).data(s.url).size(1280, 960).build())
-        // A missing picture comes as a small grey one
-        ((r as? coil.request.SuccessResult)?.drawable?.intrinsicWidth ?: 0) > 400
-    }
-}
+/** Clean scenes of a video, without the writing its thumbnail carries. Those that do not exist are left out. */
+private suspend fun scenesOf(c: Context, video: String): List<Scene> = (1..3).map { "https://i.ytimg.com/vi/$video/maxres$it.jpg" }.filter { url ->
+    val r = c.imageLoader.execute(ImageRequest.Builder(c).data(url).size(1280, 720).build())
+    // A missing picture comes as a small grey one
+    ((r as? coil.request.SuccessResult)?.drawable?.intrinsicWidth ?: 0) > 400
+}.map { Scene(it) }
+
+/** A still picture that lives: it drifts slowly, and where YouTube keeps further scenes of the same video they take turns. No video is loaded. */
 @Composable
 fun MovingPoster(key: String, first: Scene, video: String, live: Boolean, modifier: Modifier, fallback: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val moving = live && LocalPerf.current.moving && LocalHomeAnim.current > 0
     var scenes by remember(key) { mutableStateOf(listOf(first)) }
     var at by remember(key) { mutableIntStateOf(0) }
+    var asked by remember(key) { mutableStateOf(false) }
     // Mobile data only loads the one picture
-    if (moving && video.isNotEmpty()) LaunchedEffect(key) { delay(900); if (scenes.size == 1 && !metered(context)) scenes = listOf(first) + scenesOf(context, video) }
-    if (moving && scenes.size > 1) WhileVisible(key to scenes.size) { while (true) { delay(3600); at = (at + 1) % scenes.size } }
+    if (moving && video.isNotEmpty() && !asked) LaunchedEffect(key) { delay(700); if (!metered(context)) scenesOf(context, video).let { if (it.isNotEmpty()) { scenes = it; at = 0 } }; asked = true }
+    if (moving && scenes.size > 1) WhileVisible(key to scenes.size) { while (true) { delay(4200); at = (at + 1) % scenes.size } }
     val time = remember(key) { mutableFloatStateOf(0f) }
     val rest = LocalPerf.current.pause()
     if (moving) WhileVisible(rest) { var last = android.os.SystemClock.uptimeMillis(); while (true) { delay(rest); val t = android.os.SystemClock.uptimeMillis(); if (!scrolling) time.floatValue += (t - last).coerceAtMost(100) / 1000f; last = t } }
-    Box(modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF05070D))) {
+    Box(modifier.background(Color(0xFF05070D))) {
         fallback()
-        androidx.compose.animation.Crossfade(scenes.getOrElse(at) { first }, animationSpec = tween(1100), label = "scene") { s ->
+        androidx.compose.animation.Crossfade(scenes.getOrElse(at) { first }, animationSpec = tween(1300), label = "scene") { s ->
             val start = remember { time.floatValue }
             val way = remember { if (s.url.hashCode() % 2 == 0) 1f else -1f }
             AsyncImage(s.url, null, Modifier.fillMaxSize().graphicsLayer {
-                val k = 1f - kotlin.math.cos((time.floatValue - start) / 9f * Math.PI.toFloat())
-                scaleX = s.zoom * (1.04f + k * .05f); scaleY = scaleX; translationX = way * (k - 1f) * size.width * .018f; translationY = -k * size.height * .012f
+                val k = 1f - kotlin.math.cos((time.floatValue - start) / 13f * Math.PI.toFloat())
+                scaleX = s.zoom * (1.05f + k * .055f); scaleY = scaleX; translationX = way * (k - 1f) * size.width * .022f; translationY = -k * size.height * .012f
             }, contentScale = ContentScale.Crop)
         }
     }
 }
 
 /**
- * Hero of the Movies tab: words on the left, a living poster on the right, the poster's own colours behind both. The finger slides from
- * poster to poster. [active] is false when it is scrolled away, covered or another tab is open.
+ * What lies over the posters of the Movies tab: the apps, the title and its buttons. The posters themselves fill the screen behind it, and the
+ * finger slides through them anywhere on this area. [active] is false when it is scrolled away, covered or another tab is open.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, choose: (Source) -> Unit, add: () -> Unit, openApp: (App) -> Unit, settings: () -> Unit) {
+fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, tall: Dp, choose: (Source) -> Unit, add: () -> Unit, openApp: (App) -> Unit, settings: () -> Unit) {
     val context = LocalContext.current
     val t = state.now
-    // The neighbours are fixed while one title is on, so the poster that slides in is the one that stays
-    val near = remember(t?.key, state.list) { state.before() to state.after() }
-    val reel = rememberReel()
+    val reel = state.reel
     val calm = LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }
-    val turn: (Int) -> Unit = { dir -> if (dir > 0) near.second?.let { state.show(it) } else near.first?.let { state.step(it) } }
-    if (active && config.rotate) WhileVisible(listOf(t?.key, config.seconds, reel.held, state.list?.size)) {
-        if (t == null || state.alone >= 40 || reel.held || near.second == null) return@WhileVisible
+    if (active && config.rotate && state.many) WhileVisible(listOf(t?.key, config.seconds, reel.held)) {
+        if (t == null || state.alone >= 40 || reel.held) return@WhileVisible
         delay(maxOf(config.seconds, 8) * 1000L)
-        state.alone++; reel.settle(1, calm, turn)
+        state.alone++; reel.settle(1, calm, state::turn)
     }
-
     val tube = LocalTube.current
     val home = t?.let { homeOf(it.source, apps) }
     val app = home?.let { h -> state.sources.firstOrNull { it.name == h.name }?.app ?: apps.firstOrNull { it.real == h.pkg || it.pkg == h.pkg } }
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 10.dp).posterDrag(reel, near.first != null || near.second != null, calm) { dir -> state.alone = 0; turn(dir) }) {
-            val wide = maxWidth > 760.dp
-            val panel = if (wide) minOf(maxWidth * .55f, 700.dp) else maxWidth
-            val words: @Composable (Modifier) -> Unit = { m ->
-                Column(m, Arrangement.spacedBy(16.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.sources.forEach { s ->
-                            val own = s.app ?: apps.firstOrNull { it.real in s.pkgs }
-                            val on = s.name == state.source.name
-                            Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = .13f)).clickable { state.alone = 0; choose(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                                if (own != null) Image(own.icon, null, Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)))
-                                Text(s.name, color = if (on) Color(0xFF10141B) else Color.White, style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                        // An added app gets posters of its own at once
-                        Row(Modifier.clip(CircleShape).border(1.dp, Color.White.copy(alpha = .45f), CircleShape).clickable(onClick = add).padding(horizontal = 14.dp, vertical = 10.dp).heightIn(min = 22.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            LineIcon("plus", Color.White, 15.dp); Text(say("Add app", "Tambah app"), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    AnimatedContent(t, transitionSpec = { (fadeIn(tween(420, 60)) + slideInVertically(tween(480, 60)) { it / 12 }) togetherWith fadeOut(tween(160)) }, contentKey = { it?.key }, modifier = Modifier.followReel(reel), label = "title") { v ->
-                        Column(Modifier.widthIn(max = 620.dp), Arrangement.spacedBy(9.dp)) {
-                            Text(v?.title ?: when { state.failed && !online(context) -> say("No internet connection", "Tiada sambungan internet"); state.failed -> say("The posters could not load", "Poster tidak dapat dimuatkan")
-                                state.list?.isEmpty() == true -> say("Nothing new from this source", "Tiada yang baharu daripada sumber ini"); else -> say("Loading…", "Memuatkan…") },
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, style = if ((v?.title?.length ?: 0) > 42) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            if (v != null) Text((listOf(v.source) + v.facts).joinToString("  ·  "), color = Color.White.copy(alpha = .85f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                            if (!v?.short.isNullOrEmpty()) Text(v!!.short, color = Color.White.copy(alpha = .76f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (state.failed) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Glassy({ state.again++ }) { Text(say("Try again", "Cuba lagi")) } }
-                    if (t != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val youtube = home?.name == "YouTube"
-                        if (home != null) Surface({ if (youtube) { if (tube.name != null) tube.open("") else tube.choose() } else if (app != null) openApp(app) else install(context, home.pkg, home.web) }, shape = CircleShape, color = Color.White, contentColor = Color(0xFF10141B)) {
-                            Box(Modifier.heightIn(min = 46.dp).padding(horizontal = 22.dp), Alignment.Center) {
-                                Text(if (youtube) tube.name?.let { say("Open ", "Buka ") + it } ?: say("Choose YouTube app", "Pilih app YouTube") else (if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
-                            }
-                        }
-                        if (youtube && tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
-                        val liked = FilmShelf.liked.any { it.key == t.key }
-                        Glassy({ FilmShelf.like(context, t) }, if (liked) say("Remove favourite", "Buang kegemaran") else say("Add favourite", "Jadikan kegemaran")) { Text(if (liked) "♥" else "♡", style = MaterialTheme.typography.titleMedium) }
-                        Glassy(settings, say("Poster settings", "Tetapan poster")) { LineIcon("sliders", size = 18.dp) }
-                    }
+    PosterWords(reel, state.many, tall, { dir -> state.alone = 0; state.turn(dir) }, null,
+        when { t == null -> ""; t.channel.isNotEmpty() && t.video.isNotEmpty() -> say("Picture: official channel of ", "Gambar: saluran rasmi ") + t.channel; t.show > 0 -> say("Picture: TVmaze", "Gambar: TVmaze"); else -> "" },
+        state.list?.size ?: 0, state.list.orEmpty().indexOfFirst { it.key == t?.key }) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.sources.forEach { s ->
+                val own = s.app ?: apps.firstOrNull { it.real in s.pkgs }
+                val on = s.name == state.source.name
+                Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color(0x8C1A2030)).clickable { state.alone = 0; choose(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    if (own != null) Image(own.icon, null, Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)))
+                    Text(s.name, color = if (on) Color(0xFF10141B) else Color.White, style = MaterialTheme.typography.labelLarge)
                 }
             }
-            val screen: @Composable () -> Unit = {
-                Column(Modifier.width(panel), Arrangement.spacedBy(8.dp)) {
-                    val shape = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                    if (t == null) Box(shape.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = .06f)))
-                    else PosterReel(reel, near.first, t, near.second, { it.key }, shape) { c, middle ->
-                        val upright = c.video.isEmpty() && c.wide.isEmpty()
-                        if (upright) Upright(c, app) else MovingPoster(c.key, Scene(c.picture(config.quality)), c.video, middle && active && !config.saver, Modifier.fillMaxSize()) { ContentPicture(c, 2, Modifier.fillMaxSize()) }
-                    }
-                    if (t != null) Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Text(when { t.channel.isNotEmpty() && t.video.isNotEmpty() -> say("Picture: official channel of ", "Gambar: saluran rasmi ") + t.channel; t.show > 0 -> say("Picture: TVmaze", "Gambar: TVmaze"); else -> "" },
-                            Modifier.weight(1f), color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-                        ReelDots(state.list?.size ?: 0, state.list.orEmpty().indexOfFirst { it.key == t.key })
-                    }
+            // An added app gets posters of its own at once
+            Row(Modifier.clip(CircleShape).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), CircleShape).clickable(onClick = add).padding(horizontal = 14.dp, vertical = 10.dp).heightIn(min = 22.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                LineIcon("plus", Color.White, 15.dp); Text(say("Add app", "Tambah app"), color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        PosterTitle(reel, t?.key, t?.title ?: when { state.failed && !online(context) -> say("No internet connection", "Tiada sambungan internet"); state.failed -> say("The posters could not load", "Poster tidak dapat dimuatkan")
+            state.list?.isEmpty() == true -> say("Nothing new from this source", "Tiada yang baharu daripada sumber ini"); else -> say("Loading…", "Memuatkan…") },
+            if (t != null) (listOf(t.source) + t.facts).joinToString("  ·  ") else "", t?.short.orEmpty())
+        if (state.failed) Glassy({ state.again++ }) { Text(say("Try again", "Cuba lagi")) }
+        if (t != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val youtube = home?.name == "YouTube"
+            if (home != null) Surface({ if (youtube) { if (tube.name != null) tube.open("") else tube.choose() } else if (app != null) openApp(app) else install(context, home.pkg, home.web) }, shape = CircleShape, color = Color.White, contentColor = Color(0xFF10141B)) {
+                Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 24.dp), Alignment.Center) {
+                    Text(if (youtube) tube.name?.let { say("Open ", "Buka ") + it } ?: say("Choose YouTube app", "Pilih app YouTube") else (if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
                 }
             }
-            if (wide) Row(Modifier.heightIn(min = 400.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); screen() }
-            else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { screen(); words(Modifier.fillMaxWidth()) }
+            if (youtube && tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
+            val liked = FilmShelf.liked.any { it.key == t.key }
+            Glassy({ FilmShelf.like(context, t) }, if (liked) say("Remove favourite", "Buang kegemaran") else say("Add favourite", "Jadikan kegemaran")) { Text(if (liked) "♥" else "♡", style = MaterialTheme.typography.titleMedium) }
+            Glassy(settings, say("Poster settings", "Tetapan poster")) { LineIcon("sliders", size = 18.dp) }
         }
     }
 }
 
-/** An upright poster stands whole before a soft copy of itself; an app without any picture shows its icon. */
+/** The area over a full-screen poster, used by the Movies and Kids tabs: words at the bottom left, dots at the bottom right. */
 @Composable
-private fun Upright(c: Content, app: App?) = Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(Brush.linearGradient(listOf(Color(0xFF1C2742), Color(0xFF0B101D)))), Alignment.Center) {
-    if (c.poster.isNotEmpty()) {
-        AsyncImage(c.poster, null, Modifier.fillMaxSize().graphicsLayer { alpha = .35f; scaleX = 1.2f; scaleY = 1.2f }, contentScale = ContentScale.Crop)
-        AsyncImage(c.poster, null, Modifier.fillMaxHeight().padding(vertical = 18.dp).aspectRatio(.68f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-    } else if (app != null) Image(app.icon, null, Modifier.size(150.dp).clip(RoundedCornerShape(36.dp)))
+fun PosterWords(reel: Reel, many: Boolean, tall: Dp, turn: (Int) -> Unit, tap: (() -> Unit)?, credit: String, count: Int, at: Int, words: @Composable ColumnScope.() -> Unit) {
+    val calm = LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = tall).posterDrag(reel, many, calm, turn).then(if (tap == null) Modifier else Modifier.posterTap(say("Open", "Buka"), tap)), Alignment.BottomStart) {
+            val wide = maxWidth > 760.dp
+            val room = if (wide) minOf(maxWidth * .6f, 700.dp) else maxWidth
+            Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.widthIn(max = room), Arrangement.spacedBy(16.dp), content = words)
+                Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Text(credit, Modifier.weight(1f), color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                    ReelDots(count, at)
+                }
+            }
+        }
+    }
+}
+/** The title in large letters with a line and a few words below it. It steps aside with the poster and comes back with the next one. */
+@Composable
+fun PosterTitle(reel: Reel, key: String?, title: String, line: String, about: String) {
+    val shade = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = .55f), androidx.compose.ui.geometry.Offset(0f, 2f), 18f)
+    AnimatedContent(listOf(key.orEmpty(), title, line, about), Modifier.followReel(reel), transitionSpec = { (fadeIn(tween(460, 80)) + slideInVertically(tween(520, 80)) { it / 12 }) togetherWith fadeOut(tween(140)) }, contentKey = { it[0] + it[1] }, label = "title") { (_, head, small, text) ->
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val size = when { head.length <= 26 -> MaterialTheme.typography.displayMedium; head.length <= 52 -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineMedium }
+            Text(head, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = size.copy(shadow = shade))
+            if (small.isNotEmpty()) Text(small, color = Color.White.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(shadow = shade))
+            if (text.isNotEmpty()) Text(text, color = Color.White.copy(alpha = .86f), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(shadow = shade))
+        }
+    }
 }
 
 @Composable

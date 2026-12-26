@@ -347,9 +347,10 @@ class MainActivity : ComponentActivity() {
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { MusicTabWallpaper() }
         val streaming = remember(shown, prefs.videoAdd, prefs.videoRemove) { shown.filter(prefs::isVideo) }
         val streams = rememberStreams(this@MainActivity, tab == "Movies", prefs.movie, streaming)
-        AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, shown) }
+        AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, prefs.stream, shown, tab == "Movies" && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty()) }
         val kids = rememberKidsPage(tab == "Kids", kidsApp)
-        AnimatedVisibility(tab == "Kids" && kidsApp != null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(kids.film, shown) }
+        AnimatedVisibility(tab == "Kids" && kidsApp != null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(kids.film, prefs.stream, shown, tab == "Kids" && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty()) }
+        AnimatedVisibility(tab == "Kids" && kidsApp == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { KidsSky(Modifier.fillMaxSize()) }
         // Off unless the parent switched it on, or had already set up its player
         EdgeGlow()
         // Sideways swipes that no row, slider or website has used move to the next tab
@@ -429,7 +430,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             // In view means: more than half of the player is on the screen and nothing lies over it
                             val near by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 170 * resources.displayMetrics.density } }
-                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, openFilm) { openSettings("stream") }
+                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), with(LocalDensity.current) { high.toDp() }.let { h -> if (resources.configuration.screenHeightDp > resources.configuration.screenWidthDp) h * .6f else (h - 188.dp).coerceAtLeast(360.dp) }, { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, openFilm) { openSettings("stream") }
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) { PosterRow(streams, prefs.stream.quality, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(streaming, streams.now?.source, openFilm) { picker = "video" } }

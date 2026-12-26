@@ -23,7 +23,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -46,7 +45,7 @@ class Reel(private val scope: CoroutineScope) {
         if (to == 0) { scope.launch { x.animateTo(0f, spring(.9f, 500f)) }; return }
         busy = true
         scope.launch {
-            try { if (!calm) x.animateTo(-to * step, tween((300 * (1f - abs(x.value) / step)).toInt().coerceIn(120, 300), easing = FastOutSlowInEasing)); turn(to) }
+            try { if (!calm) x.animateTo(-to * step, tween((430 * (1f - abs(x.value) / step)).toInt().coerceIn(160, 430), easing = FastOutSlowInEasing)); turn(to) }
             finally { busy = false; x.snapTo(0f) }
         }
     }
@@ -89,7 +88,7 @@ fun Modifier.posterDrag(reel: Reel, on: Boolean, calm: Boolean, turn: (Int) -> U
                 if (mine) {
                     reel.held = false
                     val v = speed.calculateVelocity().x
-                    val far = abs(moved) > reel.step * .18f || abs(v) > 500.dp.toPx() && v * moved > 0
+                    val far = abs(moved) > minOf(reel.step * .18f, 110.dp.toPx()) || abs(v) > 500.dp.toPx() && v * moved > 0
                     reel.settle(if (!far) 0 else if (moved < 0) 1 else -1, calm) { latest(it) }
                 }
             }
@@ -113,15 +112,14 @@ fun Modifier.posterTap(label: String, tap: () -> Unit): Modifier = composed {
 }
 
 /** The words beside the posters step aside with them. */
-fun Modifier.followReel(reel: Reel) = graphicsLayer { val p = reel.x.value / reel.step; translationX = p * size.width * .22f; alpha = (1f - abs(p) * 1.5f).coerceIn(0f, 1f) }
+fun Modifier.followReel(reel: Reel) = graphicsLayer { val p = reel.x.value / reel.step; translationX = p * size.width * .22f; alpha = (1f - abs(p) * 3f).coerceIn(0f, 1f) }
 
 /** The poster in the middle and, while it moves, the two beside it. The same picture stays alive when it becomes the middle one, so nothing blinks. */
 @Composable
 fun <T : Any> PosterReel(reel: Reel, before: T?, now: T, after: T?, id: (T) -> String, modifier: Modifier, show: @Composable (T, Boolean) -> Unit) {
-    val gap = with(LocalDensity.current) { 18.dp.toPx() }
-    // With two posters the same one lies on both sides
+        // With two posters the same one lies on both sides
     val both = before != null && after != null && id(before) == id(after)
-    Box(modifier.clipToBounds().onSizeChanged { reel.step = it.width + gap }) {
+    Box(modifier.clipToBounds().onSizeChanged { reel.step = it.width.toFloat() }) {
         listOfNotNull(before?.takeIf { !both && id(it) != id(now) }?.let { -1 to it }, 0 to now, after?.takeIf { id(it) != id(now) }?.let { 1 to it }).forEach { (place, item) ->
             key(id(item)) {
                 Box(Modifier.fillMaxSize().graphicsLayer {

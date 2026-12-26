@@ -191,7 +191,12 @@ data class StreamConfig(val saver: Boolean = false, val rotate: Boolean = true, 
     val quality get() = if (saver) 2 else picture
 }
 
-class StreamState(first: Source) {
+/** [reel] moves the posters under the finger; it lives here because the posters lie behind the whole tab and the words in its page. */
+class StreamState(first: Source, val reel: Reel) {
+    /** The posters beside the one on show, fixed while it is on. Set where they are drawn. */
+    var near: Pair<Content?, Content?> = null to null
+    fun turn(to: Int) { if (to > 0) near.second?.let { show(it) } else near.first?.let { step(it) } }
+    val many get() = (list?.size ?: 0) > 1
     var sources by mutableStateOf(listOf(first))
     var source by mutableStateOf(first)
     var list by mutableStateOf<List<Content>?>(null)
@@ -253,7 +258,8 @@ private suspend fun loadContents(c: Context, source: Source): List<Content> {
 fun rememberStreams(context: Context, on: Boolean, chosen: String, apps: List<App>): StreamState {
     val list = remember(apps) { sourcesFor(apps) }
     val now = list.firstOrNull { it.key == chosen || chosen in it.pkgs } ?: list.first()
-    val state = remember { StreamState(now) }
+    val reel = rememberReel()
+    val state = remember { StreamState(now, reel) }
     SideEffect { state.sources = list; state.source = now }
     if (on) LaunchedEffect(now.name, now.key, state.again) {
         FilmShelf.open(context)
