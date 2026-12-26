@@ -89,7 +89,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
                     drawRoundRect(Brush.verticalGradient(listOf(ink.copy(alpha = .38f), ink.copy(alpha = .12f), ink.copy(alpha = .22f))), Offset(x, 0f), Size(w, h), round)
                     // The bright rim of a piece of glass
                     val line = 1.2.dp.toPx()
-                    drawRoundRect(Brush.verticalGradient(listOf(ink.copy(alpha = .8f), ink.copy(alpha = .22f), ink.copy(alpha = .5f))), Offset(x + line / 2, line / 2), Size((w - line).coerceAtLeast(1f), h - line), round, Stroke(line))
+                    drawRoundRect(Brush.verticalGradient(listOf(ink.copy(alpha = .8f), ink.copy(alpha = .22f), ink.copy(alpha = .5f))), Offset(x + line / 2, line / 2), Size((w - line).coerceAtLeast(1f), h - line), round, style = Stroke(line))
                 }
                 2 -> {
                     val high = 4.dp.toPx(); val inset = 6.dp.toPx(); val wide = (w - inset * 2).coerceAtLeast(high)

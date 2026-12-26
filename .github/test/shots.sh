@@ -47,7 +47,7 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
-case "$FOCUS" in liquid*|v65*) LQ=1;; *) LQ=;; esac
+case "$FOCUS" in liquid*|v6*) LQ=1;; *) LQ=;; esac
 # "liquid": Control Center and notification panel against the tablet's real state. "liquidset": settings, restart, portrait, older pages
 if [ -n "$LQ" ]; then
 G=com.gbox.android; O=.github/test/stub/build/outputs/apk
@@ -75,7 +75,7 @@ press(){ look; local xy=$(pos "$1" "${2:-0}"); [ -z "$xy" ] && { echo "LQ MISSIN
 down(){ adb shell input swipe $1 30 $1 450 300; sleep 3; }
 tab(){ press "$1" 0 2; }
 # A row of the settings page on the right: scrolls until it is there, then presses it. "no" only looks for it
-seek(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); if [ -n "$xy" ] && [ "${xy#* }" -lt 735 ]; then [ "$2" = no ] || { adb shell input tap $xy; sleep 2; }; return; fi; adb shell input swipe 1180 620 1180 300 450; sleep 1; done; echo "LQ MISSING $1"; }
+seek(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); if [ -n "$xy" ] && [ "${xy#* }" -lt 700 ]; then [ "$2" = no ] || { adb shell input tap $xy; sleep 2; }; return; fi; adb shell input swipe 1180 620 1180 300 450; sleep 1; done; echo "LQ MISSING $1"; }
 # A category in the list on the left
 side(){ adb shell input swipe 200 250 200 720 200; sleep 1; for z in 1 2 3 4 5; do look; xy=$(python3 - "$1" <<'PP'
 import re,sys,html
@@ -84,7 +84,7 @@ for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
         a=list(map(int,re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups()))
         if a[0]<330: print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 PP
-); if [ -n "$xy" ] && [ "${xy#* }" -lt 735 ]; then adb shell input tap $xy; sleep 2; return; fi; adb shell input swipe 200 620 200 350 450; sleep 1; done; echo "LQ MISSING $1"; }
+); if [ -n "$xy" ] && [ "${xy#* }" -lt 700 ]; then adb shell input tap $xy; sleep 2; return; fi; adb shell input swipe 200 620 200 350 450; sleep 1; done; echo "LQ MISSING $1"; }
 cc(){ back; look; grep -q 'Semua kelantangan' /tmp/u.xml || { down 1100; look; }; }
 shut(){ for z in 1 2 3 4; do look; grep -qE "Semua kelantangan|Tetapan notifikasi|Cari tetapan|Ubah suai Control|Sedang dimainkan|Lagi sambungan" /tmp/u.xml || return; adb shell input keyevent BACK; sleep 1; done; }
 top(){ sleep 3; adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -oE '[a-z.A-Z0-9]+/[$a-z.A-Z0-9_]+'; }
