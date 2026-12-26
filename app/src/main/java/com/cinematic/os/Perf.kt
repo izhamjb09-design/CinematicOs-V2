@@ -83,7 +83,7 @@ fun rememberPerf(config: PerfConfig, reducedMotion: Boolean, covered: Boolean): 
 }
 
 /** Removes only CinematicOS's own temporary files. User files and app data are not touched. */
-private fun clearTemp(context: Context): Long {
+internal fun clearTemp(context: Context): Long {
     var freed = 0L
     context.cacheDir.walkBottomUp().forEach {
         // The connectivity server keeps partial uploads here while it runs
@@ -95,7 +95,7 @@ private fun clearTemp(context: Context): Long {
     return freed
 }
 
-private fun tempSize(context: Context) = context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+internal fun tempSize(context: Context) = context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
 @Composable
 fun PerformanceScreen(config: PerfConfig, save: (PerfConfig) -> Unit, close: () -> Unit) {

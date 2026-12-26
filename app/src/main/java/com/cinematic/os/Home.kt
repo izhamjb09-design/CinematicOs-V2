@@ -35,13 +35,14 @@ import kotlinx.coroutines.delay
 
 /** Tabs in one quiet bar on the left, search and settings on the right. */
 @Composable
-fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: () -> Unit, notifications: () -> Unit, controls: () -> Unit, settings: () -> Unit) {
+fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: () -> Unit, keys: Boolean, notifications: () -> Unit, controls: () -> Unit, settings: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var pull by remember { mutableFloatStateOf(0f) }
-    var left by remember { mutableStateOf(false) }
+    var startX by remember { mutableFloatStateOf(0f) }
+    val level by rememberUpdatedState(LocalSys.current.edge)
     // Swiping down on the left half opens notifications, on the right half the Control Center
     Row(Modifier.fillMaxWidth().pointerInput(Unit) {
-        detectVerticalDragGestures(onDragStart = { pull = 0f; left = it.x < size.width / 2 }, onDragEnd = { if (pull > 60f) { if (left) notifications() else controls() } }) { _, dy -> pull += dy }
+        detectVerticalDragGestures(onDragStart = { pull = 0f; startX = it.x }, onDragEnd = { when (EdgeRule.side(level, startX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> notifications(); Side.RIGHT -> controls(); null -> {} } }) { _, dy -> pull += dy }
     }.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             Surface(shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
@@ -58,8 +59,9 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
             }
         }
         StatusText()
-        val names = mapOf("search" to tr("Search apps"), "settings" to tr("Settings"))
-        listOf("search" to search, "settings" to settings).forEach { (icon, click) ->
+        val names = mapOf("search" to tr("Search apps"), "settings" to tr("Settings"), "bell" to tr("Notifications"), "sliders" to tr("Control Center"))
+        // Only when chosen in the settings: the other way in, for tablets that keep the swipe to themselves
+        (listOf("search" to search) + (if (keys) listOf("bell" to notifications, "sliders" to controls) else emptyList()) + listOf("settings" to settings)).forEach { (icon, click) ->
             Surface(click, Modifier.size(46.dp).semantics { contentDescription = names.getValue(icon) }, shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
                 contentColor = colors.onBackground, border = BorderStroke(1.dp, colors.outlineVariant)) {
                 Box(contentAlignment = Alignment.Center) { LineIcon(icon) }

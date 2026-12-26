@@ -28,7 +28,7 @@ data class Prefs(
     val theme: Int = 0, val side: Int = 0, val wall: String = "", val watch: Set<String> = emptySet(), val saverMin: Int = 2, val saverStyle: Int = 0, val player: String = "", val gamePosters: Set<String> = emptySet(), val chargeClock: Int = 1, val icons: Int = 8, val english: Int = 0, val city: String = "", val touch: String = "", val vp: String = "", val notes: String = "", val clips: String = "", val pins: String = "", val perf: String = "", val cc: String = "",
     val hero: Set<String> = emptySet(), val videoAdd: Set<String> = emptySet(), val videoRemove: Set<String> = emptySet(), val movie: String = "", val iconShape: Int = 1, val iconSize: Int = 1, val widgets: String = "", val eq: String = "", val homeAnim: Int = 2, val dockOn: Int = 1, val iconRound: Int = 30, val cardForm: Int = 0, val cardName: Int = 0, val songWall: Int = 2, val songWide: Int = 1, val details: Int = 1, val appSort: Int = 0,
     val stream: StreamConfig = StreamConfig(), val streamSource: Int = 0, val youtube: String = "", val lyrics: Int = 1, val kids: Int = 1,
-    val kidsApp: String = "", val kidsDirect: Int = 1, val kidsList: Int = -1
+    val kidsApp: String = "", val kidsDirect: Int = 1, val kidsList: Int = -1, val sys: String = ""
 ) {
     fun isGame(a: App) = a.pkg !in removed && (a.pkg in added || a.category == ApplicationInfo.CATEGORY_GAME)
 }
@@ -43,7 +43,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             // Older versions saved one of three shapes
             it[ICON_ROUND] ?: when (it[ICON_SHAPE]) { 0 -> 0; 2 -> 100; else -> 30 }, it[CARD_FORM] ?: 0, it[CARD_NAME] ?: 0, it[SONG_WALL] ?: 2, it[SONG_WIDE] ?: 1, it[DETAILS] ?: 1, it[APP_SORT] ?: 0,
             StreamConfig(it[STREAM_MODE] ?: 0, it[STREAM_MOBILE] == 1, it[STREAM_SAVER] == 1, it[STREAM_ROTATE] != 0, it[STREAM_SECONDS] ?: 30, it[STREAM_MUTED] != 0, it[STREAM_RESUME] != 0, it[STREAM_PICTURE] ?: 0), it[STREAM_SOURCE] ?: 0, it[YOUTUBE_APP].orEmpty(), it[LYRICS] ?: 1, it[KIDS_TAB] ?: 1,
-            it[KIDS_APP].orEmpty(), it[KIDS_DIRECT] ?: 1, it[KIDS_LIST] ?: -1)
+            it[KIDS_APP].orEmpty(), it[KIDS_DIRECT] ?: 1, it[KIDS_LIST] ?: -1, it[SYS].orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs())
 
     /** Survives rotation but not a crash, so a website that crashed is never reopened by itself. */
@@ -113,6 +113,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         it[key] = if (pkg in s) s - pkg else s + pkg
     }
     fun set(key: Preferences.Key<Int>, value: Int) = edit { it[key] = value }
+    /** Back to the first value: what is not saved has its default. */
+    fun reset(keys: List<Preferences.Key<*>>) = edit { p -> keys.forEach { p.remove(it) } }
     fun setWall(uri: String) = edit { it[WALL] = uri }
     fun setPlayer(pkg: String) = edit { it[PLAYER] = pkg }
     fun setCity(city: String) = edit { it[WX_CITY] = city }

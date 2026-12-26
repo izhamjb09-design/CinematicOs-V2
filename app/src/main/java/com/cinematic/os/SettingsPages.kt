@@ -1,0 +1,450 @@
+package com.cinematic.os
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraManager
+import android.location.LocationManager
+import android.media.AudioManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * The pages of the settings app. Every switch here changes something at once: CinematicOS's own choices are kept in its DataStore,
+ * Android's own are read from Android each time and written with Android's permission. What this tablet lacks is said, not shown as a switch.
+ */
+class SetHost(private val vm: LauncherViewModel, val prefs: Prefs, val cc: CcLayout, val perf: PerfConfig, val apps: List<App>, val kids: App?, val go: (String) -> Unit, val leave: (String) -> Unit, val open: (App) -> Unit) {
+    fun sys(c: SysConfig) = vm.update(SYS) { c.encode() }
+    fun cc(c: CcLayout) = vm.update(CC) { c.encode() }
+    fun perf(c: PerfConfig) = vm.update(PERF) { c.encode() }
+    fun set(key: Preferences.Key<Int>, value: Int) = vm.set(key, value)
+    fun reset(vararg keys: Preferences.Key<*>) = vm.reset(keys.toList())
+    fun wall(uri: String) = vm.setWall(uri)
+    fun player(pkg: String) = vm.setPlayer(pkg)
+    fun refresh() = vm.refresh()
+}
+
+private fun say(c: Context, text: String) = Toast.makeText(c, text, Toast.LENGTH_SHORT).show()
+private fun to(c: Context, action: String, own: Boolean = false) { if (runCatching { c.startActivity(Intent(action).apply { if (own) data = Uri.parse("package:${c.packageName}") }) }.isFailure) say(c, say("Not available on this device", "Tidak tersedia pada peranti ini")) }
+private val BLUE = Color(0xFF2F8FD8); private val GREEN = Color(0xFF3F8F5F); private val GREY = Color(0xFF7A7F8A); private val RED = Color(0xFFD8475C); private val VIOLET = Color(0xFF8B5CF6); private val AMBER = Color(0xFFB7791F)
+/** Read again while the page is in view, so a change made in Android shows on return. */
+@Composable
+private fun poll(ms: Long = 1500): Int { var t by remember { mutableIntStateOf(0) }; WhileVisible(Unit) { while (true) { t++; delay(ms) } }; return t }
+
+/** Puts the choices of one page back. Asks first. */
+@Composable
+private fun ResetRow(what: String, reset: () -> Unit) {
+    var ask by remember { mutableStateOf(false) }
+    PanelRow(say("Back to the original settings", "Pulihkan tetapan asal"), what, "restore", GREY) { ask = true }
+    if (ask) AlertDialog({ ask = false }, confirmButton = { TextButton({ ask = false; reset() }) { Text(say("Restore", "Pulihkan")) } }, dismissButton = { TextButton({ ask = false }) { Text(say("Cancel", "Batal")) } },
+        title = { Text(say("Back to the original settings?", "Pulihkan tetapan asal?")) }, text = { Text(what) })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PersonalPage(h: SetHost) {
+    val sys = LocalSys.current
+    SetGroup(tr("Theme"), SetKind.OWN) {
+        PanelChoice(say("Colours", "Warna"), themes.map { it.name }, h.prefs.theme) { h.set(THEME, it) }
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+            Text(say("Accent colour", "Warna aksen"), style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                (listOf(themes.getOrElse(h.prefs.theme) { themes[0] }.accent) + ACCENTS.map { Color(it) }).forEachIndexed { i, c ->
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(c).then(if (i == sys.accent) Modifier.border(3.dp, MaterialTheme.colorScheme.onBackground, CircleShape) else Modifier).clickable { h.sys(sys.copy(accent = i)) }
+                        .semantics { contentDescription = if (i == 0) say("Accent of the theme", "Aksen ikut tema") else say("Accent $i", "Aksen $i") }, Alignment.Center) { if (i == 0) Text("A", color = Color(0xFF10141C)) }
+                }
+            }
+        }
+    }
+    SetGroup(say("Liquid glass", "Kaca cecair"), SetKind.OWN, say("Used by the Control Center, the notification panel and the media card.", "Digunakan oleh Control Center, panel notifikasi dan kad media.")) { GlassChoices(h) }
+    SetGroup(say("Shape and spacing", "Bentuk dan jarak"), SetKind.OWN) {
+        SetSlider(say("Corner radius", "Bucu bulat"), sys.radius, 50..150) { h.sys(sys.copy(radius = it)) }
+        val steps = listOf(80, 100, 125)
+        PanelChoice(say("Density", "Kerapatan"), listOf(say("Compact", "Padat"), say("Normal", "Biasa"), say("Roomy", "Lapang")), steps.indexOf(sys.space)) { h.sys(sys.copy(space = steps[it])) }
+    }
+    SetGroup(say("Home screen", "Skrin Utama"), SetKind.OWN) {
+        PanelRow(tr("Wallpaper"), say("Choose a picture", "Pilih gambar"), "wallpaper", BLUE) { h.leave("wallpaper") }
+        if (h.prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", GREY) { h.wall("") }
+        PanelRow(say("Icons, home and dock", "Ikon, Utama dan dok"), say("Icon pack, shape, size, dock, banner", "Pek ikon, bentuk, saiz, dok, banner"), "icons", VIOLET) { h.go("look") }
+        PanelRow("Widget", say("iOS, Pixel, Samsung and Nothing looks", "Gaya iOS, Pixel, Samsung, Nothing"), "calendar", AMBER) { h.go("widgets") }
+        PanelRow("Screensaver", say("Time, style, charging clock", "Masa, gaya, jam mengecas"), "focus", Color(0xFF5B6EE1)) { h.go("saver") }
+        PanelRow(say("Visual and productivity", "Visual dan produktiviti"), say("Notes, tools, clipboard, effects", "Nota, alatan, papan klip, kesan"), "sliders", RED) { h.leave("center") }
+    }
+    SetGroup(say("Animation", "Animasi"), SetKind.OWN) { MotionChoices(h) }
+    ResetRow(say("Theme, accent, glass, corners, density and animation go back to how they were first. Wallpaper and icons stay.", "Tema, aksen, kaca, bucu, kerapatan dan animasi kembali seperti asal. Kertas dinding dan ikon kekal.")) {
+        val d = SysConfig(); h.reset(THEME, HOME_ANIM); h.sys(sys.copy(accent = d.accent, radius = d.radius, space = d.space, motion = d.motion, blur = d.blur)); h.cc(h.cc.copy(quality = GlassQuality.HIGH, opacity = CcLayout().opacity))
+    }
+}
+
+@Composable
+private fun GlassChoices(h: SetHost) {
+    val sys = LocalSys.current
+    val q = listOf(GlassQuality.HIGH, GlassQuality.MEDIUM, GlassQuality.LITE)
+    PanelChoice(say("Glass quality", "Kualiti kaca"), listOf(say("High", "Tinggi"), say("Medium", "Sederhana"), "Lite"), q.indexOf(h.cc.quality)) { h.cc(h.cc.copy(quality = q[it])) }
+    SetSlider(say("Glass intensity", "Kelegapan kaca"), h.cc.opacity, 4..45) { h.cc(h.cc.copy(opacity = it)) }
+    if (h.cc.quality == GlassQuality.LITE) SetValue(say("Blur", "Kabur"), say("Off in Lite", "Mati dalam Lite"))
+    else PanelChoice(say("Blur", "Kabur"), listOf(say("Off", "Mati"), say("Light", "Ringan"), say("Medium", "Sederhana"), say("Strong", "Kuat")), sys.blur) { h.sys(sys.copy(blur = it)) }
+}
+@Composable
+private fun MotionChoices(h: SetHost) {
+    val sys = LocalSys.current; val perf = LocalPerf.current
+    PanelChoice(say("Panels, tiles and pages", "Panel, jubin dan halaman"), listOf(say("Full", "Penuh"), say("Light", "Ringan"), say("Reduced", "Dikurangkan"), say("Off", "Mati")), sys.motion.ordinal) { h.sys(sys.copy(motion = Moving.entries[it])) }
+    PanelChoice(say("Home animation", "Animasi Utama"), listOf(say("Off", "Mati"), say("Calm", "Tenang"), say("Cinematic", "Sinematik")), h.prefs.homeAnim) { h.set(HOME_ANIM, it) }
+    val now = moving(sys, perf)
+    if (now != sys.motion) SetValue(say("In use now", "Digunakan sekarang"), (when (now) { Moving.REDUCED -> say("Reduced", "Dikurangkan"); Moving.LIGHT -> say("Light", "Ringan"); else -> say("Off", "Mati") }) + say(", because of the battery saver, Lite mode or Android's own setting", ", kerana penjimat bateri, mod Lite atau tetapan Android"))
+}
+
+@Composable
+fun ScreenPage(h: SetHost) {
+    val sys = LocalSys.current; val context = LocalContext.current
+    poll()
+    val can = Settings.System.canWrite(context)
+    SetGroup(say("Tablet screen", "Skrin tablet"), if (can) SetKind.ANDROID else SetKind.PERMIT, if (can) "" else say("Without the permission only the launcher's own brightness changes.", "Tanpa izin ini, hanya kecerahan launcher sendiri yang berubah.")) { DisplayPage() }
+    SetGroup(say("Tablet's own bar", "Bar asal tablet"), if (EdgeGuard.enabled(context)) SetKind.OWN else SetKind.PERMIT) { GuardHint(true) }
+    SetGroup(say("Interface size", "Saiz antara muka"), SetKind.OWN, say("Only CinematicOS. Android's own font and display size stay as they are.", "Hanya CinematicOS. Saiz teks dan paparan Android sendiri kekal.")) { SetSlider(say("Size of everything", "Saiz keseluruhan"), sys.zoom, 85..120) { h.sys(sys.copy(zoom = it)) } }
+    SetGroup(say("Animation", "Animasi"), SetKind.OWN) { MotionChoices(h) }
+    ResetRow(say("Interface size and animation go back to how they were first. Android's own settings are not changed.", "Saiz antara muka dan animasi kembali seperti asal. Tetapan Android tidak diubah.")) { h.sys(sys.copy(zoom = 100, motion = Moving.FULL)); h.reset(HOME_ANIM) }
+}
+@Composable
+fun AudioPage(h: SetHost) {
+    val sys = LocalSys.current; val context = LocalContext.current
+    val t = poll(); var local by remember { mutableIntStateOf(0) }
+    val can = Settings.System.canWrite(context)
+    SetGroup(say("Volume and output", "Kelantangan dan output"), SetKind.ANDROID) {
+        PanelRow(say("Volume and sound mode", "Kelantangan dan mod bunyi"), say("Media, ringtone, notifications, alarm", "Media, nada dering, notifikasi, penggera"), "volume", Color(0xFFE0803A)) { h.go("sound") }
+        PanelRow("Equalizer", say("Bands, bass and presets", "Jalur bunyi, bass dan pratetap"), "eq", VIOLET) { h.go("eq") }
+    }
+    // Android's own chooser; the answer is written with Android's permission
+    var type by remember { mutableIntStateOf(RingtoneManager.TYPE_NOTIFICATION) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        if (r.resultCode == android.app.Activity.RESULT_OK && data != null) {
+            @Suppress("DEPRECATION") val uri = data.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            if (runCatching { RingtoneManager.setActualDefaultRingtoneUri(context, type, uri) }.isFailure) say(context, say("Android did not allow this change", "Android tidak membenarkan perubahan ini"))
+            local++
+        }
+    }
+    SetGroup(say("System sounds", "Bunyi sistem"), if (can) SetKind.ANDROID else SetKind.PERMIT, if (can) "" else say("Press a sound to give the permission first.", "Ketik satu bunyi untuk beri izin dahulu.")) {
+        listOf(RingtoneManager.TYPE_NOTIFICATION to say("Notification tone", "Nada notifikasi"), RingtoneManager.TYPE_ALARM to say("Alarm tone", "Nada penggera"), RingtoneManager.TYPE_RINGTONE to say("Ringtone", "Nada dering")).forEach { (kind, name) ->
+            val now by produceState("", local, kind) { value = withContext(Dispatchers.IO) { runCatching { RingtoneManager.getActualDefaultRingtoneUri(context, kind)?.let { RingtoneManager.getRingtone(context, it)?.getTitle(context) } }.getOrNull() ?: say("Silent", "Senyap") } }
+            PanelRow(name, now, "bell", AMBER) {
+                if (!can) to(context, Settings.ACTION_MANAGE_WRITE_SETTINGS, true)
+                else { type = kind; if (runCatching { pick.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, kind).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true).putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, RingtoneManager.getActualDefaultRingtoneUri(context, kind))) }.isFailure) to(context, Settings.ACTION_SOUND_SETTINGS) }
+            }
+        }
+        val touch = remember(t, local) { Settings.System.getInt(context.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 0) == 1 }
+        PanelSwitch(say("Touch sounds", "Bunyi sentuhan"), say("For the whole tablet", "Untuk seluruh tablet"), touch) {
+            if (!can) to(context, Settings.ACTION_MANAGE_WRITE_SETTINGS, true) else runCatching { Settings.System.putInt(context.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, if (it) 1 else 0) }.onFailure { say(context, say("Android did not allow this change", "Android tidak membenarkan perubahan ini")) }
+            local++
+        }
+    }
+    val motor = remember { canVibrate(context) }
+    SetGroup(say("Touch", "Sentuhan"), if (motor) SetKind.OWN else null) {
+        if (motor) PanelSwitch(say("Vibration on tiles", "Getaran pada jubin"), say("Control Center and its tiles", "Control Center dan jubinnya"), sys.haptic) { h.sys(sys.copy(haptic = it)) }
+        else Row(Modifier.fillMaxWidth().padding(14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(say("Vibration: this tablet has no motor", "Getaran: tablet ini tiada motor getar"), Modifier.weight(1f)); KindTag(SetKind.NONE) }
+        PanelRow(say("Touch and voice", "Sentuhan dan suara"), say("Touch effects, voice commands", "Kesan sentuhan, arahan suara"), "touch", Color(0xFF1FA39A)) { h.go("touch") }
+    }
+}
+
+@Composable
+fun AlertsPage(h: SetHost) {
+    val sys = LocalSys.current; val context = LocalContext.current
+    poll()
+    val on = MediaListener.service != null
+    SetGroup(say("Access", "Akses"), if (on) SetKind.ANDROID else SetKind.PERMIT) {
+        PanelRow(say("Notification access", "Akses notifikasi"), if (on) say("Allowed. Everything stays on this tablet.", "Dibenarkan. Semuanya kekal dalam tablet ini.") else say("Not allowed yet, so the panel stays empty", "Belum dibenarkan, jadi panel kekal kosong"), "bell", if (on) GREEN else AMBER) { to(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+        PanelRow(say("Android's notification settings", "Tetapan notifikasi Android"), say("Which apps may send any", "App mana yang boleh menghantar"), "settings", GREY) { to(context, "android.settings.NOTIFICATION_SETTINGS") }
+    }
+    SetGroup(say("Notification panel", "Panel notifikasi"), SetKind.OWN) {
+        PanelSwitch(say("Group by app", "Kumpulkan ikut app"), say("Messages of one app lie together", "Mesej daripada satu app disatukan"), sys.group) { h.sys(sys.copy(group = it)) }
+        PanelSwitch(say("Show the playing song", "Papar lagu yang dimainkan"), say("Media card above the notifications", "Kad media di atas notifikasi"), sys.shadeMedia) { h.sys(sys.copy(shadeMedia = it)) }
+        PanelRow(say("Apps in the panel", "App dalam panel"), if (sys.muted.isEmpty()) say("All are shown", "Semua dipaparkan") else say("${sys.muted.size} hidden", "${sys.muted.size} disorok"), "icons", VIOLET) { h.go("senders") }
+    }
+    SetGroup(say("Privacy", "Privasi"), SetKind.OWN, say("On a locked tablet private text is always hidden.", "Pada tablet yang berkunci, kandungan peribadi sentiasa disorok.")) {
+        PanelChoice(say("Text of notifications", "Kandungan notifikasi"), listOf(say("Show", "Papar"), say("Hide private ones", "Sorok yang peribadi"), say("Hide all until pressed", "Sorok semua sehingga diketik")), sys.hide) { h.sys(sys.copy(hide = it)) }
+        PanelSwitch(say("Notification history", "Sejarah notifikasi"), say("In memory only, never saved. Empty after a restart.", "Dalam memori sahaja, tidak disimpan. Kosong selepas dimulakan semula."), sys.past) { h.sys(sys.copy(past = it)) }
+        PanelRow(say("Open the history", "Buka sejarah"), "${MediaListener.past.size}", "restore", BLUE) { h.go("past") }
+    }
+    ResetRow(say("The choices on this page go back to how they were first. Android's own settings are not changed.", "Pilihan di halaman ini kembali seperti asal. Tetapan Android tidak diubah.")) { val d = SysConfig(); h.sys(sys.copy(group = d.group, shadeMedia = d.shadeMedia, hide = d.hide, past = d.past, muted = d.muted)) }
+}
+
+@Composable
+fun SendersPage(h: SetHost) {
+    val sys = LocalSys.current; val context = LocalContext.current
+    // Apps with a notification now, some time ago, or already hidden come first; the others follow by name
+    val first = (MediaListener.active.map { it.packageName } + MediaListener.past.map { it.pkg } + sys.muted).distinct()
+    val list = remember(first, h.apps) { first.mapNotNull { p -> h.apps.find { it.pkg == p } } + h.apps.filter { it.pkg !in first && !isShortcut(it.pkg) } }
+    val other = first.filter { p -> h.apps.none { it.pkg == p } }
+    SetGroup(say("Shown in the panel", "Dipapar dalam panel"), SetKind.OWN, say("Off only hides them here. The arrow opens the app's own notification settings in Android.", "Mati hanya menyoroknya di sini. Anak panah membuka tetapan notifikasi app itu dalam Android.")) {
+        fun turn(p: String) = h.sys(sys.copy(muted = if (p in sys.muted) sys.muted - p else sys.muted + p))
+        @Composable fun row(p: String, name: String, icon: androidx.compose.ui.graphics.ImageBitmap?) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { turn(p) }.padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            if (icon != null) Image(icon, null, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)))
+            Text(name, Modifier.weight(1f), maxLines = 1)
+            Switch(p !in sys.muted, { turn(p) })
+            IconButton({ runCatching { context.startActivity(appNoteSettings(p)) } }, Modifier.semantics { contentDescription = say("Android settings of ", "Tetapan Android untuk ") + name }) { LineIcon("right", size = 18.dp) }
+        }
+        other.forEach { p -> val s = senderOf(context, p); row(p, s.name, s.icon) }
+        list.forEach { row(it.pkg, it.name, it.icon) }
+    }
+}
+
+@Composable
+fun ControlPage(h: SetHost) {
+    val sys = LocalSys.current; val c = h.cc
+    SetGroup(say("Layout", "Susun atur"), SetKind.OWN) {
+        PanelChoice(say("Panel", "Panel"), listOf(say("Compact", "Padat"), say("Expanded", "Luas")), if (c.grid) 1 else 0) { h.cc(c.copy(grid = it == 1)) }
+        if (c.grid) PanelChoice(say("Tile columns", "Lajur jubin"), listOf("3", "4", "5"), c.columns - 3) { h.cc(c.copy(columns = it + 3)) }
+        PanelRow(say("Tiles", "Jubin"), say("${c.visible.size} shown · order, size, add, remove", "${c.visible.size} dipapar · susunan, saiz, tambah, buang"), "icons", Color(0xFF3B6FE0)) { h.go("tiles") }
+        PanelRow(say("Open the Control Center", "Buka Control Center"), say("See the result", "Lihat hasilnya"), "sliders", VIOLET) { h.leave("controls") }
+    }
+    SetGroup(say("Glass", "Kaca"), SetKind.OWN) { GlassChoices(h) }
+    SetGroup(say("Swipe from the top edge", "Swipe dari tepi atas"), SetKind.OWN, say("Left half: notifications. Right half: Control Center. The tablet's own system gestures are not changed.", "Separuh kiri: notifikasi. Separuh kanan: Control Center. Gerak isyarat sistem tablet tidak diubah.")) {
+        PanelChoice(say("Sensitivity", "Kepekaan"), listOf(say("Off", "Mati"), say("Firm", "Kemas"), say("Normal", "Biasa"), say("Light", "Ringan")), sys.edge) { h.sys(sys.copy(edge = it, edgeKeys = sys.edgeKeys || it == 0)) }
+        PanelSwitch(say("Buttons in the top bar", "Butang di bar atas"), say("Another way in, if swipes do not reach the launcher", "Cara lain, kalau swipe tidak sampai ke launcher"), sys.edgeKeys) { h.sys(sys.copy(edgeKeys = it || sys.edge == 0)) }
+        GuardHint(true)
+    }
+    SetGroup(say("Media card", "Kad media"), SetKind.OWN) {
+        PanelSwitch(say("Song colours behind the card", "Warna lagu di belakang kad"), say("From the real album picture", "Daripada gambar album sebenar"), sys.coverGlow) { h.sys(sys.copy(coverGlow = it)) }
+        PanelRow(say("Music player settings", "Tetapan pemain muzik"), "", "music", VIOLET) { h.go("media") }
+    }
+    ResetRow(say("Layout, tiles, glass, gestures and media card go back to how they were first.", "Susun atur, jubin, kaca, gerak isyarat dan kad media kembali seperti asal.")) { val d = SysConfig(); h.reset(CC); h.sys(sys.copy(blur = d.blur, edge = d.edge, edgeKeys = d.edgeKeys, coverGlow = d.coverGlow)) }
+}
+
+@Composable
+fun TilesPage(h: SetHost) {
+    val c = h.cc
+    val order = c.visible + c.order.filter { it in c.hidden }
+    SetGroup(say("Shown first, hidden ones below", "Yang dipapar di atas, yang disorok di bawah"), SetKind.OWN, say("In the panel itself: hold a tile and drag it to move it. Hold without moving to open its settings.", "Dalam panel itu sendiri: tekan lama dan seret jubin untuk pindah. Tekan lama tanpa gerak untuk buka tetapannya.")) {
+        order.forEach { id ->
+            val on = id !in c.hidden
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(if (on) Color(0xFF2F7FE6) else MaterialTheme.colorScheme.onBackground.copy(alpha = .14f)), Alignment.Center) { GlassIcon(tileIcon(id), 20.dp) }
+                Text(tileName(id), Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                if (on) {
+                    val at = c.visible.indexOf(id)
+                    if (c.grid) TextButton({ h.cc(c.resize(id)) }) { Text(if (id in c.wide) say("Wide", "Lebar") else say("Small", "Kecil")) }
+                    IconButton({ h.cc(c.move(id, at - 1)) }, Modifier.semantics { contentDescription = say("Move up ", "Naikkan ") + tileName(id) }, enabled = at > 0) { LineIcon("show", size = 18.dp) }
+                    IconButton({ h.cc(c.move(id, at + 1)) }, Modifier.semantics { contentDescription = say("Move down ", "Turunkan ") + tileName(id) }, enabled = at < c.visible.size - 1) { LineIcon("hide", size = 18.dp) }
+                }
+                Switch(on, { h.cc(c.toggle(id)) }, Modifier.semantics { contentDescription = tileName(id) })
+            }
+        }
+    }
+    if (!c.grid) Text(say("In the compact panel Wi-Fi, Bluetooth and airplane mode always have keys of their own.", "Dalam panel padat, Wi-Fi, Bluetooth dan mod pesawat sentiasa ada butang sendiri."), Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+fun LinksPage(h: SetHost) {
+    val context = LocalContext.current
+    val t = poll(3000); val quick = rememberQuick()
+    SetGroup(say("Android's own switches", "Suis Android sendiri"), SetKind.ANDROID, say("Android lets only the system itself switch Wi-Fi and airplane mode, so these open its small panel.", "Android hanya membenarkan sistem sendiri menukar Wi-Fi dan mod pesawat, jadi butang ini membuka panel kecilnya.")) {
+        PanelRow("Wi-Fi", if (quick.wifi.on) say("On", "Hidup") else say("Off", "Mati"), "wifi", BLUE) { quick.wifi.click() }
+        PanelRow("Bluetooth", if (quick.bluetooth.on) say("On", "Hidup") else say("Off", "Mati"), "bluetooth", Color(0xFF3B6FE0)) { h.go("bt") }
+        PanelRow("Hotspot", say("Opens Android's page", "Membuka halaman Android"), "hub", GREEN) { if (runCatching { context.startActivity(Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")) }.isFailure) to(context, Settings.ACTION_WIRELESS_SETTINGS) }
+        PanelRow(say("Airplane mode", "Mod pesawat"), if (Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1) say("On", "Hidup") else say("Off", "Mati"), "plane", AMBER) { to(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }
+    }
+    val rows = remember(t, malay) { runCatching { networkRows(context) }.getOrDefault(emptyList()) }
+    if (rows.isNotEmpty()) SetGroup(say("Network now", "Rangkaian sekarang"), SetKind.ANDROID) { rows.take(9).forEach { SetValue(it.label, it.value) } }
+    SetGroup(say("Devices", "Peranti"), SetKind.ANDROID) {
+        val out = remember(t) { audioOutputs(context) }
+        SetValue(say("Sound outputs", "Output bunyi"), out.joinToString(", ") { if (it.link == Link.SPEAKER) say("Tablet speaker", "Speaker tablet") else it.name }.ifEmpty { notAvailable() })
+        val known = remember(t) { runCatching { bondedDevices(context).map { d -> d.name ?: d.address } }.getOrNull() }
+        SetValue(say("Paired by Bluetooth", "Dipasangkan melalui Bluetooth"), if (!bluetoothAllowed(context)) say("Needs permission", "Perlu izin") else known?.joinToString(", ")?.ifEmpty { say("None", "Tiada") } ?: notAvailable())
+        PanelRow(say("Manage Bluetooth devices", "Urus peranti Bluetooth"), "", "bluetooth", Color(0xFF3B6FE0)) { h.go("bt") }
+    }
+    SetGroup("CinematicOS", SetKind.OWN) { PanelRow(say("Connection hub", "Hab Sambungan"), say("QR, nearby devices, files", "QR, peranti berdekatan, fail"), "qr", Color(0xFF1FA39A)) { h.leave("hub") } }
+}
+
+@Composable
+fun MediaPage(h: SetHost) {
+    val sys = LocalSys.current; val context = LocalContext.current
+    poll(2500)
+    val on = musicSessions(context) != null
+    SetGroup(say("Music Hub", "Hab Muzik"), if (on) SetKind.OWN else SetKind.PERMIT) {
+        if (!on) PanelRow(tr("Allow access"), say("Android shares the playing song only with notification access", "Android hanya berkongsi lagu yang dimainkan melalui akses notifikasi"), "bell", AMBER) { to(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
+        val players = remember(h.apps) { musicApps(context, h.apps) }
+        PanelChoice(say("Music app", "App muzik"), listOf(say("Auto: whatever plays", "Auto: apa yang dimainkan")) + players.map { it.name }, players.indexOfFirst { it.pkg == h.prefs.player } + 1) { h.player(if (it == 0) "" else players[it - 1].pkg) }
+    }
+    SetGroup(say("Album picture", "Gambar album"), SetKind.OWN) {
+        PanelChoice(say("Music control background", "Latar kawalan muzik"), listOf(say("Off", "Mati"), say("Flowing colours", "Warna mengalir"), say("Moving cover", "Kulit album bergerak")), h.prefs.songWall) { h.set(SONG_WALL, it) }
+        if (h.prefs.songWall > 0) PanelSwitch(say("Fill the whole Music tab", "Penuhi seluruh tab Muzik"), "", h.prefs.songWide == 1) { h.set(SONG_WIDE, if (it) 1 else 0) }
+        PanelSwitch(say("Song colours in the Control Center", "Warna lagu dalam Control Center"), "", sys.coverGlow) { h.sys(sys.copy(coverGlow = it)) }
+    }
+    SetGroup(say("Lyrics", "Lirik"), SetKind.OWN, say("Your own LRC files are added below the lyrics in the Music tab.", "Fail LRC anda sendiri ditambah di bawah lirik dalam tab Muzik.")) {
+        PanelSwitch(say("Song lyrics", "Lirik lagu"), say("Song and artist names are sent to lrclib.net to find the words", "Nama lagu dan artis dihantar ke lrclib.net untuk mencari lirik"), h.prefs.lyrics == 1) { h.set(LYRICS, if (it) 1 else 0) }
+    }
+    SetGroup(say("Sound output", "Output bunyi"), SetKind.ANDROID) {
+        PanelRow(say("Choose where sound plays", "Pilih tempat bunyi keluar"), audioOutputs(context).joinToString(", ") { it.name }.ifEmpty { say("Tablet speaker", "Speaker tablet") }, "out", BLUE) {
+            if (runCatching { context.startActivity(Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", context.packageName)) }.isFailure) h.go("bt")
+        }
+        PanelRow("Equalizer", say("Bands, bass and presets", "Jalur bunyi, bass dan pratetap"), "eq", VIOLET) { h.go("eq") }
+    }
+    SetGroup(say("Films", "Filem"), SetKind.OWN) { PanelRow(say("Movie trailers", "Trailer filem"), "Viu, iQIYI, YouTube", "play", Color(0xFFC23B5E)) { h.go("stream") } }
+}
+
+@Composable
+fun ProgramsPage(h: SetHost) {
+    val context = LocalContext.current
+    poll(3000)
+    val shorts = h.apps.count { isShortcut(it.pkg) }
+    SetGroup(say("App list", "Senarai app"), SetKind.OWN) {
+        PanelChoice(say("Order", "Susunan"), listOf(say("Name", "Nama"), say("Newest", "Terbaharu"), say("Most used today", "Paling kerap hari ini")), h.prefs.appSort) { h.set(APP_SORT, it); if (it > 0) h.set(DETAILS, 1) }
+        PanelSwitch(say("Full details", "Butiran lengkap"), say("App use below the icons, new apps and sorting", "Penggunaan app di bawah ikon, app baru dan susunan"), h.prefs.details == 1) { h.set(DETAILS, if (it) 1 else 0) }
+        PanelRow(say("Hidden apps", "App tersembunyi"), "${h.prefs.hidden.size}", "hide", GREY) { h.leave("hidden") }
+        PanelRow(say("Streaming apps", "Aplikasi strim"), say("Shown in the Movies tab", "Dipapar dalam tab Filem"), "play", RED) { h.leave("video") }
+        PanelRow(say("App for YouTube", "App untuk YouTube"), h.apps.find { it.pkg == h.prefs.youtube }?.name ?: say("Not chosen", "Belum dipilih"), "play", AMBER) { h.leave("tube") }
+        PanelRow(say("Refresh", "Segar semula"), say("${h.apps.size} in the list", "${h.apps.size} dalam senarai"), "restore", BLUE) { h.refresh(); say(context, say("List read again", "Senarai dibaca semula")) }
+    }
+    SetGroup(say("Installed apps", "App dipasang"), SetKind.ANDROID) { PanelRow(say("Manage in Android", "Urus dalam Android"), say("Remove, permissions, storage", "Nyahpasang, izin, storan"), "settings", GREY) { to(context, Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) } }
+    SetGroup(say("GBox and GSpace", "GBox dan GSpace"), SetKind.OWN) {
+        val hosts = VirtualAppBridge.hosts
+        PanelRow(say("GBox and GSpace apps", "App GBox dan GSpace"), (if (hosts.isEmpty()) say("Neither is installed", "Kedua-duanya belum dipasang") else hosts.joinToString { it.name } + say(" installed", " dipasang")) + say(" · $shorts shortcuts", " · $shorts shortcut"), "icons", Color(0xFF2B7A9B)) { h.go("virtual") }
+        PanelRow(say("Compatibility test", "Ujian keserasian"), say("What works on this tablet", "Apa yang berfungsi pada tablet ini"), "system", VIOLET) { h.go("compat") }
+    }
+    SetGroup("YouTube Kids", SetKind.OWN) {
+        val k = h.kids
+        SetValue("YouTube Kids", if (k == null) say("Not found yet", "Belum dijumpai") else when (VirtualAppBridge.trial(context, k.pkg)?.opened) { true -> say("Found and opened on this tablet", "Dijumpai dan pernah terbuka pada tablet ini"); false -> say("Found, but opening failed", "Dijumpai, tetapi gagal dibuka"); null -> say("Found, not opened from here yet", "Dijumpai, belum dibuka dari sini") })
+        PanelRow("Kids Zone", say("Player, PIN, list and channels", "Pemain, PIN, senarai dan saluran"), "music", Color(0xFFE0A93A)) { h.go("kids") }
+    }
+}
+
+@Composable
+fun SpeedPage(h: SetHost) {
+    val context = LocalContext.current
+    val t = poll(4000); var cleared by remember { mutableIntStateOf(0) }
+    val space = remember(t) { internalSpace(context) }; val b = remember(t, malay) { battery(context) }; val m = remember(t) { memory(context) }
+    SetGroup(say("Now", "Sekarang"), SetKind.ANDROID) {
+        SetValue(say("Storage free", "Storan kosong"), "${formatBytes(space.free)} / ${formatBytes(space.total)}")
+        SetValue(say("Memory free", "Memori kosong"), "${formatBytes(m.availMem)} / ${formatBytes(m.totalMem)}")
+        SetValue(say("Battery", "Bateri"), (b.percent?.let { "$it%" } ?: notAvailable()) + if (b.charging == true) say(" · charging", " · mengecas") else "")
+        SetValue(say("Battery temperature", "Suhu bateri"), b.temperature?.let { "$it °C" } ?: notAvailable())
+        SetValue(say("Battery health", "Kesihatan bateri"), b.health ?: notAvailable())
+        PanelRow(say("System center", "Pusat Sistem"), say("Battery, storage, network, app use", "Bateri, storan, rangkaian, guna app"), "system", GREY) { h.leave("system") }
+    }
+    SetGroup(say("Effects and saving", "Kesan dan penjimatan"), SetKind.OWN) {
+        val modes = listOf(PerfMode.CINEMATIC, PerfMode.BALANCED, PerfMode.LITE)
+        PanelChoice(say("Profile", "Profil"), listOf(say("Cinematic", "Sinematik"), say("Balanced", "Seimbang"), "Lite"), modes.indexOf(h.perf.mode)) { h.perf(h.perf.copy(mode = modes[it], anim = null)) }
+        val saves = listOf(SaverChoice.OFF, SaverChoice.ON, SaverChoice.AUTO)
+        PanelChoice(say("Launcher's battery saving", "Penjimatan bateri launcher"), listOf(say("Off", "Mati"), say("On", "Hidup"), say("Automatic", "Automatik")), saves.indexOf(h.perf.saver)) { h.perf(h.perf.copy(saver = saves[it])) }
+        PanelRow(say("Animation and speed", "Animasi dan prestasi"), "", "visual", Color(0xFFC8553D)) { h.go("anim") }
+        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar"), "perf", RED) { h.leave("performance") }
+    }
+    SetGroup(say("Temporary files", "Fail sementara"), SetKind.OWN, say("Only CinematicOS's own. Android lets no app clear another app's cache.", "Hanya milik CinematicOS. Android tidak membenarkan app membersihkan cache app lain.")) {
+        PanelRow(say("Clear temporary files", "Kosongkan fail sementara"), remember(cleared, t) { formatBytes(tempSize(context)) }, "files", GREEN) { val n = clearTemp(context); cleared++; say(context, say("Freed ", "Dikosongkan ") + formatBytes(n)) }
+    }
+    SetGroup(say("Tests", "Ujian"), SetKind.OWN) { PanelRow(say("Compatibility test", "Ujian keserasian"), say("GBox, GSpace, YouTube Kids, music", "GBox, GSpace, YouTube Kids, muzik"), "system", VIOLET) { h.go("compat") } }
+}
+
+@Composable
+fun SafePage(h: SetHost) {
+    val context = LocalContext.current; poll()
+    fun has(p: String) = context.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+    fun word(ok: Boolean) = if (ok) say("Allowed", "Dibenarkan") else say("Not allowed", "Belum dibenarkan")
+    SetGroup(say("Special access", "Akses khas"), SetKind.ANDROID, say("Press one to change it in Android.", "Ketik satu untuk mengubahnya dalam Android.")) {
+        listOf(Triple(say("Notifications: panel and music", "Notifikasi: panel dan muzik"), MediaListener.service != null, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), Triple(say("Change system settings: brightness, rotation, tones", "Ubah tetapan sistem: kecerahan, pusingan, nada"), Settings.System.canWrite(context), Settings.ACTION_MANAGE_WRITE_SETTINGS),
+            Triple(say("Do Not Disturb", "Jangan Ganggu"), context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted, Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), Triple(say("App use: most used apps", "Penggunaan app: app paling kerap"), hasUsageAccess(context), Settings.ACTION_USAGE_ACCESS_SETTINGS),
+            Triple(say("Accessibility: keep the tablet's bar away", "Kebolehcapaian: sekat bar asal"), EdgeGuard.enabled(context), Settings.ACTION_ACCESSIBILITY_SETTINGS)).forEach { (name, ok, action) -> PanelRow(name, word(ok), "lock", if (ok) GREEN else GREY) { to(context, action, action == Settings.ACTION_MANAGE_WRITE_SETTINGS) } }
+    }
+    SetGroup(say("App permissions", "Izin app"), SetKind.ANDROID) {
+        SetValue(say("Camera (QR codes, flashlight)", "Kamera (kod QR, lampu suluh)"), word(has(Manifest.permission.CAMERA)))
+        SetValue(say("Photos, videos and music", "Foto, video dan muzik"), word(hasMediaAccess(context)))
+        SetValue(say("Bluetooth devices", "Peranti Bluetooth"), word(bluetoothAllowed(context)))
+        SetValue(say("Microphone, contacts, messages", "Mikrofon, kenalan, mesej"), say("Never asked for", "Tidak pernah diminta"))
+        PanelRow(say("Change in Android", "Ubah dalam Android"), "", "settings", GREY) { to(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true) }
+    }
+    // Both come from Android and tell that something is in use, not by which app
+    val mic = runCatching { context.getSystemService(AudioManager::class.java).activeRecordingConfigurations.size }.getOrNull()
+    var busy by remember { mutableStateOf<Set<String>?>(null) }
+    DisposableEffect(Unit) {
+        val m = context.getSystemService(CameraManager::class.java)
+        val watch = object : CameraManager.AvailabilityCallback() { override fun onCameraAvailable(id: String) { busy = busy.orEmpty() - id }; override fun onCameraUnavailable(id: String) { busy = busy.orEmpty() + id } }
+        val ok = runCatching { m.registerAvailabilityCallback(watch, Handler(Looper.getMainLooper())) }.isSuccess
+        onDispose { if (ok) runCatching { m.unregisterAvailabilityCallback(watch) } }
+    }
+    SetGroup(say("In use right now", "Sedang digunakan sekarang"), SetKind.ANDROID, say("Android does not say which app it is.", "Android tidak memberitahu app yang mana.")) {
+        SetValue(say("Microphone", "Mikrofon"), mic?.let { if (it > 0) say("In use", "Sedang digunakan") else say("Not in use", "Tidak digunakan") } ?: notAvailable())
+        SetValue(say("Camera", "Kamera"), busy?.let { if (it.isNotEmpty()) say("In use", "Sedang digunakan") else say("Not in use", "Tidak digunakan") } ?: notAvailable())
+        SetValue(say("Location", "Lokasi"), runCatching { if (context.getSystemService(LocationManager::class.java).isLocationEnabled) say("On", "Hidup") else say("Off", "Mati") }.getOrDefault(notAvailable()))
+    }
+    SetGroup(say("Security status", "Status keselamatan"), SetKind.ANDROID) {
+        SetValue(say("Screen lock", "Kunci skrin"), if (context.getSystemService(KeyguardManager::class.java).isDeviceSecure) say("Set", "Ditetapkan") else say("None. Anyone can open this tablet.", "Tiada. Sesiapa boleh membuka tablet ini."))
+        SetValue(say("Security patch", "Tampung keselamatan"), Build.VERSION.SECURITY_PATCH.ifEmpty { notAvailable() })
+        SetValue(say("Storage encryption", "Penyulitan storan"), when (runCatching { context.getSystemService(DevicePolicyManager::class.java).storageEncryptionStatus }.getOrNull()) { DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE, DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_PER_USER -> say("On", "Hidup"); DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_DEFAULT_KEY -> say("On, without your own lock", "Hidup, tanpa kunci anda sendiri"); DevicePolicyManager.ENCRYPTION_STATUS_INACTIVE -> say("Off", "Mati"); else -> notAvailable() })
+        SetValue(say("USB debugging", "Nyahpepijat USB"), if (Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1) say("On", "Hidup") else say("Off", "Mati"))
+        PanelRow(say("Android's security page", "Halaman keselamatan Android"), "", "lock", GREY) { to(context, Settings.ACTION_SECURITY_SETTINGS) }
+    }
+    SetGroup(say("What leaves the tablet", "Apa yang keluar dari tablet"), SetKind.OWN, say("No account, no tracking, no notifications and no clipboard.", "Tiada akaun, tiada penjejakan, tiada notifikasi dan tiada papan klip.")) {
+        SetValue("lrclib.net", if (h.prefs.lyrics == 1) say("Song and artist name, for lyrics", "Nama lagu dan artis, untuk lirik") else say("Nothing, lyrics are off", "Tiada, lirik dimatikan"))
+        SetValue("itunes.apple.com", say("Search words for songs and app posters", "Kata carian lagu dan poster app"))
+        SetValue("api.tvmaze.com", say("Search words for films and series", "Kata carian filem dan siri"))
+        SetValue("youtube.com", say("Official trailers and channel lists", "Trailer rasmi dan senarai saluran"))
+        SetValue("open-meteo.com", if (h.prefs.city.isEmpty()) say("Nothing, no city chosen", "Tiada, bandar belum dipilih") else say("Your chosen city", "Bandar yang anda pilih"))
+    }
+}
+
+@Composable
+fun AboutPage(h: SetHost) {
+    val context = LocalContext.current
+    val info = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull() }
+    SetGroup("CinematicOS", SetKind.OWN) {
+        SetValue(say("Version", "Versi"), info?.versionName ?: notAvailable())
+        SetValue(say("Build number", "Nombor binaan"), info?.longVersionCode?.toString() ?: notAvailable())
+        SetValue(say("Installed", "Dipasang"), info?.lastUpdateTime?.let { android.text.format.DateFormat.format("d/M/yyyy HH:mm", it).toString() } ?: notAvailable())
+        PanelRow(say("Backup and language", "Sandaran dan bahasa"), say("Save, restore, language", "Simpan, pulihkan, bahasa"), "files", GREEN) { h.go("backup") }
+        PanelRow(say("System", "Sistem"), say("Default launcher, Android settings", "Launcher utama, tetapan Android"), "home", GREY) { h.go("system") }
+    }
+    val cards = remember(malay) { deviceCards(context) }
+    SetGroup(cards[0].first, SetKind.ANDROID) { cards[0].second.dropLast(1).forEach { SetValue(it.label, it.value) }; cards[1].second.forEach { SetValue(it.label, it.value) }; SetValue(say("System build", "Binaan sistem"), Build.DISPLAY) }
+    SetGroup(say("System compatibility", "Keserasian sistem"), SetKind.ANDROID, say("Read from this tablet now.", "Dibaca daripada tablet ini sekarang.")) {
+        fun yes(ok: Boolean, no: String) = if (ok) say("Works", "Berfungsi") else no
+        val permit = say("Needs permission", "Perlu izin")
+        SetValue(say("Default launcher", "Launcher utama"), yes(VirtualAppBridge.home, say("Another launcher", "Launcher lain")))
+        SetValue(say("Notification panel", "Panel notifikasi"), yes(MediaListener.service != null, permit))
+        SetValue(say("Brightness and rotation", "Kecerahan dan pusingan"), yes(Settings.System.canWrite(context), permit))
+        SetValue(say("Do Not Disturb", "Jangan Ganggu"), yes(context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted, permit))
+        SetValue(say("Keeping the tablet's bar away", "Sekat bar asal"), yes(EdgeGuard.enabled(context), permit))
+        SetValue(say("Flashlight", "Lampu suluh"), if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) say("On this tablet", "Ada pada tablet ini") else say("Not on this tablet", "Tiada pada tablet ini"))
+        SetValue(say("Wi-Fi, airplane mode, hotspot", "Wi-Fi, mod pesawat, hotspot"), say("Android's panel only", "Melalui panel Android sahaja"))
+        PanelRow(say("Compatibility test", "Ujian keserasian"), say("GBox, GSpace, YouTube Kids, music", "GBox, GSpace, YouTube Kids, muzik"), "system", VIOLET) { h.go("compat") }
+        PanelRow(say("System center", "Pusat Sistem"), say("Sensors, storage, network, app use", "Penderia, storan, rangkaian, guna app"), "perf", GREY) { h.leave("system") }
+    }
+    SetGroup(say("Credits", "Penghargaan")) {
+        SetValue(say("Lyrics", "Lirik"), "LRCLIB"); SetValue(say("Films and series", "Filem dan siri"), "TVmaze (CC BY-SA)"); SetValue(say("Song search and app posters", "Carian lagu dan poster app"), "Apple iTunes Search"); SetValue(say("Weather", "Cuaca"), "Open-Meteo (CC BY)")
+        SetValue(say("Built with", "Dibina dengan"), "Kotlin, Jetpack Compose, DataStore, Coil")
+    }
+    ResetRow(say("Look, panels, tiles, gestures, notifications, animation and media choices go back to how they were first. Your apps, dock, widgets, notes, wallpaper and Kids settings stay.", "Rupa, panel, jubin, gerak isyarat, notifikasi, animasi dan pilihan media kembali seperti asal. App, dok, widget, nota, kertas dinding dan tetapan Kids kekal.")) {
+        h.reset(SYS, CC, PERF, THEME, HOME_ANIM, SONG_WALL, SONG_WIDE, LYRICS, DETAILS, APP_SORT, ICON_SIZE, ICON_ROUND, CARD_FORM, CARD_NAME, SAVER_MIN, SAVER_STYLE, CHARGE_CLOCK)
+    }
+}

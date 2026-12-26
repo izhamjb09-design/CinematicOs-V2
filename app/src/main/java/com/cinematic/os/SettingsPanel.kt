@@ -117,38 +117,7 @@ fun toggleFocus(context: Context) {
     else notes.setInterruptionFilter(if (notes.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
 }
 
-// ---- Panel ----
-
-/** Side panel in the style of a TV: a list on the right, each entry opens its own page. */
-@Composable
-fun SidePanel(page: String, title: String, back: (() -> Unit)?, close: () -> Unit, content: @Composable ColumnScope.(String) -> Unit) {
-    val calm = LocalPerf.current.level == AnimLevel.LOW || LocalPerf.current.reducedMotion
-    var open by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { open = true }
-    BackHandler { if (back != null) back() else close() }
-    val dim by animateFloatAsState(if (open) .6f else 0f, tween(if (calm) 0 else 260), label = "dim")
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f }.background(Color.Black.copy(alpha = dim)).clickable(remember { MutableInteractionSource() }, null) { close() }) {
-        AnimatedVisibility(open, Modifier.align(Alignment.CenterEnd), enter = if (calm) fadeIn(tween(0)) else slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it }, exit = fadeOut()) {
-            Surface(Modifier.width(480.dp).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null) {},
-                color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground) {
-                AnimatedContent(page to title, transitionSpec = {
-                    if (calm) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                    else { val side = if (targetState.first == "main") -1 else 1
-                        (slideInHorizontally(tween(260)) { it * side / 3 } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(220)) { -it * side / 4 } + fadeOut(tween(140))) }
-                }, contentKey = { it.first }, label = "page") { (shown, name) ->
-                    Column(Modifier.fillMaxSize().smoothScroll().padding(horizontal = 22.dp, vertical = 26.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            if (shown != "main") IconButton({ (back ?: close)() }, Modifier.semantics { contentDescription = say("Back", "Kembali") }) { LineIcon("left") }
-                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                            IconButton(close, Modifier.semantics { contentDescription = tr("Close") }) { LineIcon("close") }
-                        }
-                        content(shown)
-                    }
-                }
-            }
-        }
-    }
-}
+// ---- Parts of every settings page ----
 
 @Composable
 fun PanelRow(title: String, note: String = "", icon: String? = null, color: Color = Color.Gray, end: @Composable () -> Unit = { LineIcon("right", size = 18.dp) }, click: () -> Unit) {
@@ -157,7 +126,7 @@ fun PanelRow(title: String, note: String = "", icon: String? = null, color: Colo
     val scale by animateFloatAsState(if (pressed) .97f else 1f, label = "row")
     Row(Modifier.reveal().fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(18.dp))
         .background(if (pressed) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-        .clickable(source, ripple(), onClick = click).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+        .clickable(source, ripple(), onClick = click).heightIn(min = 64.dp * (LocalSys.current.space / 100f)).padding(horizontal = 14.dp, vertical = 9.dp * (LocalSys.current.space / 100f)),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         if (icon != null) Box(Modifier.size(44.dp).clip(CircleShape).background(color), Alignment.Center) { LineIcon(icon, Color.White) }
         Column(Modifier.weight(1f)) {

@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,13 +25,15 @@ import androidx.compose.ui.unit.sp
 
 /** One set of corner sizes, type weights and neutral surfaces for the whole launcher. */
 object Radius {
-    val small = 12.dp
-    val medium = 18.dp
-    val large = 26.dp
+    /** Chosen in the settings; 1 is the look the launcher always had. */
+    var part by mutableFloatStateOf(1f)
+    val small get() = 12.dp * part
+    val medium get() = 18.dp * part
+    val large get() = 26.dp * part
 }
 
-val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(Radius.small), medium = RoundedCornerShape(Radius.medium),
+val AppShapes get() = Shapes(
+    extraSmall = RoundedCornerShape(8.dp * Radius.part), small = RoundedCornerShape(Radius.small), medium = RoundedCornerShape(Radius.medium),
     large = RoundedCornerShape(Radius.medium), extraLarge = RoundedCornerShape(Radius.large))
 
 val AppType = Typography().run {
@@ -94,6 +99,7 @@ private val LINE_ICONS = mapOf(
     "hub" to "M12 5h.01M5 18h.01M19 18h.01M11 7l-5 9M13 7l5 9M8 18h8",
     "perf" to "M4 18a8 8 0 1 1 16 0M12 16l4-5",
     "voice" to "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4",
+    "lock" to "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 15v2",
     "language" to "M12 3a9 9 0 1 0 .01 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
     "home" to "M4 11l8-7 8 7M6 10v10h12V10",
     "move" to "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",

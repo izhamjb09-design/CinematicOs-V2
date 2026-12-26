@@ -51,13 +51,14 @@ internal fun blurPass(src: IntArray, out: IntArray, w: Int, h: Int, r: Int) {
  * A small, softly blurred picture of the launcher as it looks now, kept in memory only while the panel is used.
  * [done] is called at once with the plain small picture, so the panel opens without waiting, and again with the blurred one.
  */
-fun blurredScreen(activity: Activity, quality: GlassQuality, done: (ImageBitmap?) -> Unit) {
+fun blurredScreen(activity: Activity, quality: GlassQuality, blur: Int, done: (ImageBitmap?) -> Unit) {
     val view = activity.window.decorView
     val main = Handler(Looper.getMainLooper())
     val part = if (quality == GlassQuality.HIGH) 7 else 10
     val w = view.width / part
     val h = view.height / part
-    if (quality == GlassQuality.LITE || w < 8 || h < 8) return done(null)
+    // Lite and "blur off" show plain dark panes, so nothing has to be pictured or calculated
+    if (quality == GlassQuality.LITE || blur == 0 || w < 8 || h < 8) return done(null)
     runCatching {
         val small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         PixelCopy.request(activity.window, small, { result ->
@@ -68,7 +69,8 @@ fun blurredScreen(activity: Activity, quality: GlassQuality, done: (ImageBitmap?
                     runCatching {
                         val a = IntArray(w * h).also { small.getPixels(it, 0, w, 0, 0, w, h) }
                         val b = IntArray(w * h)
-                        repeat(2) { blurPass(a, b, w, h, 2); blurPass(b, a, h, w, 2) }
+                        val r = blur.coerceIn(1, 3)
+                        repeat(if (r == 1) 1 else 2) { blurPass(a, b, w, h, r); blurPass(b, a, h, w, r) }
                         Bitmap.createBitmap(a, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
                     }.onSuccess { main.post { done(it) } }
                 }
@@ -98,7 +100,7 @@ fun Modifier.glassPane(radius: Dp): Modifier {
     var at by remember { mutableStateOf(Offset.Zero) }
     val shape = RoundedCornerShape(radius)
     if (g.quality == GlassQuality.LITE || g.screen == null)
-        return clip(shape).drawBehind { drawRect(Color(0xFF23262C).copy(alpha = .93f)) }.border(1.dp, Color.White.copy(alpha = .1f), shape)
+        return clip(shape).drawBehind { drawRect(Color(0xFF1C2026).copy(alpha = (.84f + g.opacity / 300f).coerceAtMost(.99f))) }.border(1.dp, Color.White.copy(alpha = .1f), shape)
     val high = g.quality == GlassQuality.HIGH
     return onGloballyPositioned { me -> g.root?.let { if (it.isAttached && me.isAttached) at = it.localPositionOf(me, Offset.Zero) } }
         .clip(shape).drawBehind {
@@ -137,6 +139,7 @@ private val SOLID = mapOf(
     "screenshot" to ("M12 9a3 3 0 1 0 .01 0z" to "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"),
     "focus" to ("M20.500 14.500A9 9 0 1 1 9.500 3.500a7 7 0 0 0 11 11z" to ""),
     "battery" to ("M5 9.500h7v5H5z" to "M3 7.500h15v9H3zM21 11v2"),
+    "location" to ("M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7zM12 6.500a2.500 2.500 0 1 0 .01 0z" to ""), "auto" to ("" to "M6 19l6-14 6 14M8.300 14h7.400"),
     "eq" to ("" to "M6 4v16M12 4v16M18 4v16M4 14h4M10 8h4M16 16h4"),
     "sun" to ("M12 7.500a4.500 4.500 0 1 0 .01 0z" to "M12 2v1.500M12 20.500V22M2 12h1.500M20.500 12H22M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1"),
     "volume" to ("M3 9v6h4l5.500 5V4L7 9zM15 8a4.500 4.500 0 0 1 0 8z" to "M16.500 4.500a8.500 8.500 0 0 1 0 15"),

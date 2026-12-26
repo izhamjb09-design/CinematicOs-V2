@@ -26,7 +26,9 @@ class EdgeGuard : AccessibilityService() {
     companion object {
         private var service: EdgeGuard? = null
         private var swipe: ((Boolean) -> Unit)? = null
-        fun attach(onSwipe: (Boolean) -> Unit) { swipe = onSwipe; service?.show() }
+        private var level = 2
+        /** [firm] is the sensitivity from the settings; 0 leaves the tablet's own bar alone. */
+        fun attach(firm: Int, onSwipe: (Boolean) -> Unit) { if (firm == 0) return detach(); level = firm; swipe = onSwipe; service?.show() }
         fun detach() { swipe = null; service?.hide() }
         fun cover() { service?.coverBar() }
         fun enabled(context: Context): Boolean {
@@ -59,14 +61,14 @@ class EdgeGuard : AccessibilityService() {
         val density = resources.displayMetrics.density
         val view = View(this)
         var start = 0f
-        var left = false
+        var side = 0f
         var done = false
         view.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { start = e.rawY; left = e.x < v.width / 2; done = false }
+                MotionEvent.ACTION_DOWN -> { start = e.rawY; side = e.x; done = false }
                 MotionEvent.ACTION_MOVE -> {
                     if (e.rawY - start > 6 * density) coverBar()
-                    if (!done && e.rawY - start > 36 * density) { done = true; swipe?.invoke(left) }
+                    if (!done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount)?.let { done = true; swipe?.invoke(it == Side.LEFT) }
                 }
             }
             true
