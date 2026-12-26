@@ -23,5 +23,7 @@ object SystemBars {
      * bar is a thin line, so it stays and one swipe is enough. The top bar is hidden in every case.
      */
     fun keepsBottom(c: Context) = when (choice) { 1 -> true; 2 -> false; else -> buttons(c) != true }
+    /** Buttons that stay on the screen need room of their own; the gesture line does not. */
+    fun needsRoom(c: Context) = keepsBottom(c) && buttons(c) != false
     fun hidden(c: Context) = if (keepsBottom(c)) WindowInsetsCompat.Type.statusBars() else WindowInsetsCompat.Type.systemBars()
 }

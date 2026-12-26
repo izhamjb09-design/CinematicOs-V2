@@ -162,7 +162,7 @@ press Tetapan 0 3; side "Control Center"; seek "Pulihkan tetapan asal"; shot ls_
 echo "LQ 11 compact panel"; look; echo "LQ note customise at $(pos "Ubah suai" 0 box)"; press "Ubah suai"; shot ls_edit 0; press Padat; press Tutup; shot ls_slim 0; look; has "compact panel" "Lagi sambungan"; press "Ubah suai"; press Luas; press Tutup; look; has "expanded again" "Semua kelantangan"; shut
 echo "LQ 12 off means off"; press Tetapan 0 3; side "Control Center"; seek Kepekaan no; press Mati 1; shot ls_off 0; shut; down 1100; look; hasnt "swipe switched off" "Semua kelantangan"; has "then the buttons are there" 'content-desc="Pusat Kawalan"'
 elif [ "$FOCUS" = v66films ]; then
-echo "LQ 20 movies"; tab Filem; sleep 14; shot f_1 0; look; for n in Viu iQIYI YouTube Netflix bilibili; do has "source $n" "text=\"$n\""; done; hasnt "no trailer words" 'text="[^"]*(Tonton sekarang|Buka suara|Butiran lanjut|[Tt]railer)'; hasnt "no arrows" 'content-desc="(Trailer sebelumnya|Trailer seterusnya|Sebelum|Seterusnya)"'; has "open button" 'text="Buka Viu"'
+echo "LQ 20 movies"; press Tetapan 0 3; side Aplikasi; seek "Poster dalam tab Filem"; press "Tukar sendiri"; shut; shut; back; tab Filem; sleep 14; shot f_1 0; look; for n in Viu iQIYI YouTube Netflix bilibili; do has "source $n" "text=\"$n\""; done; hasnt "no trailer words" 'text="[^"]*(Tonton sekarang|Buka suara|Butiran lanjut|[Tt]railer)'; hasnt "no arrows" 'content-desc="(Trailer sebelumnya|Trailer seterusnya|Sebelum|Seterusnya)"'; has "open button" 'text="Buka Viu"'
 T(){ look; python3 -c "
 import re,html
 u=open('/tmp/u.xml',errors='ignore').read()
@@ -170,7 +170,7 @@ for n in re.findall(r'<node[^>]*>',u):
     t=html.unescape(re.search(r' text=\"([^\"]*)\"',n).group(1)); b=list(map(int,re.search(r'bounds=\"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]\"',n).groups()))
     if len(t)>3 and b[0]<60 and 150<b[1]<470 and b[3]-b[1]>=28 and b[2]-b[0]>60 and not t.startswith('Buka'): print(t[:60]); break"; }
 A=$(T); adb shell input swipe 1000 300 650 305 250; sleep 2; B=$(T); echo "LQ note poster: $A | $B"; [ -n "$A" ] && [ "$A" != "$B" ]; say $? "a slide goes to the next poster"; shot f_next 0; adb shell input swipe 700 300 1100 305 250; sleep 2; C=$(T); echo "LQ note back at $C"; [ "$A" = "$C" ]; say $? "a slide back returns to the first"; look; has "the tab did not change" 'text="Buka Viu"'
-adb shell input motionevent DOWN 1000 300 2>/dev/null; adb shell input swipe 1000 300 760 302 1800 & sleep 1.2; shot f_drag 0; wait; sleep 3
+(adb shell input swipe 1000 300 500 302 7000 &); sleep 2; shot f_drag 0; sleep 7
 adb shell input swipe 900 300 905 150 300; sleep 1; look; has "scrolling up and down still works" "Poster daripada Viu"; adb shell input swipe 900 300 905 600 300; sleep 1
 sleep 14; D=$(T); echo "LQ note after waiting: $D"; press Netflix 0 14; shot f_netflix 0; look; has "Netflix has posters" "Buka Netflix"; press bilibili 0 12; shot f_bili 0
 adb logcat -c; press "Buka bilibili"; echo "LQ opens $(top)"; adb shell input keyevent BACK; sleep 3; look; has "back from the app stays on Movies" "Buka bilibili"
@@ -182,18 +182,16 @@ adb logcat -c; press "BabyBus" -1; echo "LQ a programme opens $(top) with $(adb 
 adb uninstall com.google.android.apps.youtube.kids >/dev/null; back; box $G pin kids; press Tambah; back; tab Kids; sleep 10; adb logcat -c; press "BoBoiBoy" -1; echo "LQ in GBox a programme opens $(top)"; shot k_box 0; back; sleep 1; look; press Tetapan 0 3; adb shell input swipe 200 300 200 700 300; press "Cari tetapan"; adb shell input keyevent 279; sleep 2; look; has "its name was copied" 'text="BoBoiBoy"'; shot k_clip 0; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
 tab Kids; adb shell settings put system user_rotation 1; sleep 7; shot k_port 0; adb shell settings put system user_rotation 0; sleep 5; echo "LQ website starts: $(adb logcat -d | grep 'START u0' | grep -c 'dat=http')"
 elif [ "$FOCUS" = v66music ]; then
-echo "LQ 40 music"; tab Muzik; sleep 8; shot m_1 0; look; has "cover, words and one control bar" "Jeda|Main"; has "title on the cover" "Silent Night|Giliran ujian"; hasnt "no popular songs" "Lagu popular|Lagi daripada"; hasnt "no song search" "Cari lagu"; hasnt "no large clock" "DISEMBER|JANUARI"; echo "LQ note $(grep -oE 'text="[^"]{2,}"' /tmp/u.xml | tr '\n' ' ' | cut -c1-900)"
-W=$(python3 - <<'PP'
-import re
-u=open('/tmp/u.xml',errors='ignore').read()
-for n in re.findall(r'<node[^>]*>',u):
-    if 'content-desc="Masa lagu"' in n: print(*re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups()); break
-PP
-); echo "LQ note ruler at $W"; set -- $W; adb shell input tap $(( $1 + ($3-$1)*3/4 )) $(( ($2+$4)/2 )); sleep 2; look; shot m_seek 0; echo "LQ note time after the jump: $(grep -oE 'content-desc="[0-9]+:[0-9][0-9]"' /tmp/u.xml | head -2 | tr '\n' ' ') session: $(adb shell dumpsys media_session | grep -oE 'position=[0-9]+' | head -1)"
-A=$(adb shell dumpsys media_session | grep -oE 'description=[^,]*' | head -1); press Seterusnya; B=$(adb shell dumpsys media_session | grep -oE 'description=[^,]*' | head -1); echo "LQ note $A > $B"; [ "$A" != "$B" ]; say $? "next song"; press Jeda; look; has "paused" 'content-desc="Main"'; press Main; press Sebelumnya; sleep 3; shot m_2 0
-adb shell input swipe 1240 640 1240 260 500; sleep 6; shot m_next 0; look; has "next songs of the playing app" "Lagu seterusnya di"; echo "LQ note $(grep -oE 'text="[^"]{2,}"' /tmp/u.xml | tr '\n' ' ' | cut -c1-900)"; adb shell input swipe 1240 300 1240 700 500; sleep 1
+Q(){ adb shell dumpsys media_session | tr -d '\r' | grep -A25 "com.google.android.apps.youtube.music" | grep -m1 -oE "$1"; }
+echo "LQ 40 music"; tab Muzik; sleep 9; shot m_1 0; look; has "cover, words and one control bar" 'content-desc="Jeda"'; has "title on the cover" "Giliran ujian 4"; hasnt "no popular songs" "Lagu popular|Lagi daripada"; hasnt "no song search" "Cari lagu"; hasnt "no large clock" "DISEMBER|JANUARI"; has "own words of the app" "Baris ujian pertama|Lampu malam"; echo "LQ note $(grep -oE 'text="[^"]{2,}"' /tmp/u.xml | tr '\n' ' ' | cut -c1-900)"
+W=($(pos "Masa lagu" 0 box)); echo "LQ note ruler at ${W[*]}"; adb shell input tap $(( W[0] + (W[2]-W[0])*3/4 )) $(( (W[1]+W[3])/2 )); sleep 2; echo "LQ note after a press at three quarters: $(Q 'position=[0-9]+') $(Q 'description=[^,]*')"; look; shot m_seek 0; echo "LQ note time shown: $(grep -oE 'content-desc="[0-9]+:[0-9][0-9]"' /tmp/u.xml | head -1)"
+press "Jeda"; look; has "paused" 'content-desc="Main"'; press "Main"; look; has "playing again" 'content-desc="Jeda"'
+press "Lampu malam di jalan kota" 0 2; echo "LQ note after a press on a line: $(Q 'position=[0-9]+')"
+press "Awalkan lirik"; look; has "timing changed" 'text="[+]0.5s"'; press "Lambatkan lirik"
+has "next songs in the page" "Lagu seterusnya di"; adb shell input swipe 1240 640 1240 260 500; sleep 7; shot m_next 0; look; has "next song is listed" "Giliran ujian 6|Silent Night"; has "and says when it starts" "main dalam"; echo "LQ note $(grep -oE 'text="[^"]{2,}"' /tmp/u.xml | tr '\n' ' ' | cut -c1-900)"
+press "Giliran ujian 7" 0 3; echo "LQ note a pressed song plays: $(Q 'description=[^,]*')"; adb shell input swipe 1240 260 1240 720 500; sleep 1; press "Sebelumnya"; press "Sebelumnya" 0 9; echo "LQ note $(Q 'description=[^,]*')"; shot m_words 0; look; echo "LQ note $(grep -oE 'text="[^"]{2,}"' /tmp/u.xml | tr '\n' ' ' | cut -c1-600)"
 press "Lirik penuh skrin" 0 4; shot m_full 0; adb shell input keyevent BACK; sleep 2; look; has "back closes the full lyrics only" "Masa lagu"
-adb shell settings put system user_rotation 1; sleep 7; shot m_port 0; adb shell settings put system user_rotation 0; sleep 5
+press "YT Music"; shot m_choose 0; look; has "choice of the music app" "Auto: app yang sedang main"; press "YT Music" 1; adb shell settings put system user_rotation 1; sleep 7; shot m_port 0; adb shell settings put system user_rotation 0; sleep 5
 elif [ "$FOCUS" = v66nav ]; then
 echo "LQ 50 tabs"; for t in Filem Kids Muzik Permainan Aplikasi Utama; do tab $t; look; grep -oE '<node[^>]*selected="true"[^>]*>' /tmp/u.xml | grep -q "$t"; say $? "tab $t"; done; shot n_ikon 0
 for s in Kaca "Tulisan besar" Neon Ikon; do press Tetapan 0 3; side Personalisasi; seek "$s"; shut; tab Filem; shot "n_$(echo $s | cut -c1-6 | tr ' ' '_')" 0; tab Permainan; tab Utama; look; grep -oE '<node[^>]*selected="true"[^>]*>' /tmp/u.xml | grep -q "Utama"; say $? "style $s changes tabs"; done

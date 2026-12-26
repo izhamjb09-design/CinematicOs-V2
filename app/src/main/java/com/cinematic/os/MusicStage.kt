@@ -110,7 +110,8 @@ fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open:
     val track = heard.track
     val base = MaterialTheme.colorScheme
     val bare = open && LocalSongWall.current > 0 && SongNow.key.isNotEmpty() && base.background.luminance() < .5f
-    val app = VirtualAppBridge.player(apps, track?.player?.packageName, selected)
+    // With nothing playing, the first music app stands ready
+    val app = VirtualAppBridge.player(apps, track?.player?.packageName, selected) ?: if (track != null) null else remember(apps) { musicApps(context, apps) }.firstOrNull()
     val title = track?.title; val artist = track?.artist.orEmpty()
     LaunchedEffect(track?.key, track?.playing, title, artist) { SongNow.key = track?.key.orEmpty(); SongNow.art = track?.art; SongNow.playing = track?.playing == true; SongNow.title = title.orEmpty(); SongNow.artist = artist }
     LaunchedEffect(title, artist, track?.length) { SongLengths.open(context); if (track != null && track.length > 0) { delay(1500); SongLengths.note(context, title.orEmpty(), artist, track.length) } }
@@ -123,8 +124,8 @@ fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open:
             // A player that hands over no session may still show a media notification
             val note = if (track == null) rememberNoteMedia(heard.sessions, selected) else null
             if (note != null) NoteCard(note) else Stage(track, app, apps, selected, lyrics, room, bare, select, openApp)
-            if (track != null) UpNext(track, app?.name ?: say("this app", "app ini"))
-            AppMusic(selected.ifEmpty { app?.pkg ?: track?.player?.packageName.orEmpty() }, app?.name ?: say("this app", "app ini"))
+            // Below the control bar: the next songs, or something to start with when nothing plays
+            if (track != null) UpNext(track, app?.name ?: say("this app", "app ini")) else if (app != null) AppMusic(app.pkg, app.name)
         }
     }
 }

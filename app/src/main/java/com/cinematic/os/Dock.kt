@@ -30,7 +30,7 @@ const val DOCK_LIMIT = 6
 /** Fixed at the bottom, up to six apps with their normal icons. */
 @Composable
 fun BoxScope.Dock(apps: List<App>, canAdd: Boolean, add: () -> Unit, open: (App) -> Unit) {
-    Surface(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)).padding(12.dp), shape = RoundedCornerShape(Radius.large),
+    Surface(Modifier.align(Alignment.BottomCenter).then(if (SystemBars.needsRoom(androidx.compose.ui.platform.LocalContext.current)) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else Modifier).padding(12.dp), shape = RoundedCornerShape(Radius.large),
         color = MaterialTheme.colorScheme.surface.copy(alpha = .78f), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             CompositionLocalProvider(LocalIconPack provides 0, LocalIconLook provides IconLook(round = 50)) {

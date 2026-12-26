@@ -209,7 +209,7 @@ private fun Front(entry: KidsEntry, page: KidsPage, active: Boolean, show: (Stri
             Column(Modifier.width(panel), Arrangement.spacedBy(8.dp)) {
                 val shape = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                 if (now == null || entry.target == null) KidsSky(shape.clip(RoundedCornerShape(6.dp)))
-                else PosterReel(reel, if (many) page.slide(-1) else null, now, if (many) page.slide(1) else null, { it.key }, shape.clickable(onClickLabel = say("Open in YouTube Kids", "Buka dalam YouTube Kids")) { show(now.name, now.poster?.video.orEmpty()) }) { s, middle ->
+                else PosterReel(reel, if (many) page.slide(-1) else null, now, if (many) page.slide(1) else null, { it.key }, shape.posterTap(say("Open in YouTube Kids", "Buka dalam YouTube Kids")) { show(now.name, now.poster?.video.orEmpty()) }) { s, middle ->
                     MovingPoster(s.key, Scene(s.art ?: s.poster!!.wide), s.poster?.video.orEmpty(), middle && active, Modifier.fillMaxSize()) {
                         s.poster?.let { AsyncImage(it.small, null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.35f; scaleY = 1.35f }, contentScale = ContentScale.Crop) }
                     }

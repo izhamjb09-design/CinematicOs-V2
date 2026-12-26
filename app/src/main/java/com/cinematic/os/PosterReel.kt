@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -74,13 +75,15 @@ fun Modifier.posterDrag(reel: Reel, on: Boolean, calm: Boolean, turn: (Int) -> U
             try {
                 while (true) {
                     val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                    if (!c.pressed) { if (mine) c.consume(); break }
                     val d = c.position - down.position
+                    val slop = viewConfiguration.touchSlop
                     if (!mine) {
-                        if (abs(d.y) > viewConfiguration.touchSlop && abs(d.y) >= abs(d.x)) break
-                        if (abs(d.x) > viewConfiguration.touchSlop) { mine = true; from = c.position.x; reel.held = true }
+                        if (abs(d.y) > slop && abs(d.y) >= abs(d.x)) break
+                        // Measured from the first touch: on a busy tablet a whole swipe may arrive as one step, or only with the finger's last sign
+                        if (abs(d.x) > slop) { mine = true; from = down.position.x + if (d.x > 0) slop else -slop; reel.held = true }
                     }
                     if (mine) { c.consume(); speed.addPosition(c.uptimeMillis, c.position); moved = c.position.x - from; reel.drag(moved) }
+                    if (!c.pressed) break
                 }
             } finally {
                 if (mine) {
@@ -89,6 +92,21 @@ fun Modifier.posterDrag(reel: Reel, on: Boolean, calm: Boolean, turn: (Int) -> U
                     val far = abs(moved) > reel.step * .18f || abs(v) > 500.dp.toPx() && v * moved > 0
                     reel.settle(if (!far) 0 else if (moved < 0) 1 else -1, calm) { latest(it) }
                 }
+            }
+        }
+    }
+}
+
+/** A press that did not move. A swipe never counts, not even when the tablet was too busy to report the way in between. */
+fun Modifier.posterTap(label: String, tap: () -> Unit): Modifier = composed {
+    val latest by rememberUpdatedState(tap)
+    semantics { onClick(label) { latest(); true } }.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            while (true) {
+                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                if (c.isConsumed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                if (!c.pressed) { if (c.uptimeMillis - down.uptimeMillis < 800) { c.consume(); latest() }; break }
             }
         }
     }

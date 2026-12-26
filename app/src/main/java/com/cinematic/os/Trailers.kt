@@ -147,9 +147,12 @@ private fun content(j: JSONObject) = Content(j.getString("k"), j.getString("t"),
     j.getString("a"), j.getString("w"), j.getString("p"), j.getString("v"), j.getBoolean("o"), j.getString("l"), 0, j.optInt("i"))
 
 private val CLIP = Regex("[\\[(【][^\\])】]*(trailer|teaser|treler|promo|preview|预告|預告)[^\\])】]*[\\])】]", RegexOption.IGNORE_CASE)
-private val CLIP_WORD = Regex("\\b(official|rasmi|teaser|trailer|treler)\\b|预告|預告|#\\S+", RegexOption.IGNORE_CASE)
+private val CLIP_WORD = Regex("\\b(official|rasmi|teaser|trailer|treler)\\b|预告|預告|\\((BM|ENG|EN|MY|Malay) ?Sub\\)", RegexOption.IGNORE_CASE)
+private val TAG = Regex("#(\\S+)")
+private val HUMP = Regex("(?<=\\p{Ll})(?=\\p{Lu})")
 /** The name of the title itself: a poster is not a trailer, so words about the clip and the service's own name go. */
-fun posterTitle(title: String, service: String): String = title.replace(CLIP, " ").split(Regex("\\s*[|｜]\\s*|\\s+[-–—]\\s+")).map { it.replace(CLIP_WORD, " ").replace(Regex("\\s+"), " ").trim(' ', ':', '-', ',') }
+/** A hashtag often holds the name of the series, so it is written out; one about the service itself goes. */
+fun posterTitle(title: String, service: String): String = title.replace(TAG) { m -> m.groupValues[1].let { if (it.contains(service, true) || it.startsWith("viu", true)) " " else it.replace(HUMP, " ") } }.replace(CLIP, " ").split(Regex("\\s*[|｜]\\s*|\\s+[-–—]\\s+")).map { it.replace(CLIP_WORD, " ").replace(Regex("\\s+"), " ").trim(' ', ':', '-', ',') }
     .filter { p -> p.any { it.isLetterOrDigit() } && !p.equals(service, true) && !p.equals("$service Malaysia", true) }.take(2).joinToString(" · ").ifEmpty { title }
 fun Trailer.content(source: String) = Content("v$id", posterTitle(title, source), source, channel, listOf(if (time > 0) ago(time) else "").filter { it.isNotEmpty() }, about, "", "", id, trailer, link, views)
 
