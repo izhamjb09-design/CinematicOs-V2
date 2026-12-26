@@ -82,6 +82,9 @@ val TOUCH = stringPreferencesKey("touch_fx")
 val SIDE = intPreferencesKey("dock_side")
 val PERF = stringPreferencesKey("performance")
 val CC = stringPreferencesKey("control_center")
+val AIR = stringPreferencesKey("aircond")
+val MODS = stringPreferencesKey("modules")
+val LOCK = stringPreferencesKey("lock_screen")
 
 private const val ART = 144
 

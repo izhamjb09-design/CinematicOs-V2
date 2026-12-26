@@ -97,9 +97,10 @@ fun PersonalPage(h: SetHost) {
     SetGroup(say("Home screen", "Skrin Utama"), SetKind.OWN) {
         PanelRow(tr("Wallpaper"), say("Choose a picture", "Pilih gambar"), "wallpaper", BLUE) { h.leave("wallpaper") }
         if (h.prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", GREY) { h.wall("") }
-        PanelRow(say("Icons, home and dock", "Ikon, Utama dan dok"), say("Icon pack, shape, size, dock, banner", "Pek ikon, bentuk, saiz, dok, banner"), "icons", VIOLET) { h.go("look") }
+        PanelRow(say("Icons, home and dock", "Ikon, Utama dan dok"), say("Icon pack, shape, size, dock", "Pek ikon, bentuk, saiz, dok"), "icons", VIOLET) { h.go("look") }
         PanelRow(say("App for the Kids tab", "App untuk tab Kids"), h.kids?.name ?: say("Not found yet", "Belum dijumpai")) { h.leave("kidsapp") }
-        PanelRow("Widget", say("iOS, Pixel, Samsung and Nothing looks", "Gaya iOS, Pixel, Samsung, Nothing"), "calendar", AMBER) { h.go("widgets") }
+        PanelRow("Widget", say("${DESIGNS.size} designs in ${LOOKS.size} styles", "${DESIGNS.size} reka bentuk, ${LOOKS.size} gaya"), "calendar", AMBER) { h.go("widgets") }
+        PanelRow(say("Theme of modules", "Tema modul"), say("Aircond, widgets, Live Island, lock screen", "Aircond, widget, Live Island, skrin kunci"), "theme", RED) { h.go("modtheme") }
         PanelRow("Screensaver", say("Time, style, charging clock", "Masa, gaya, jam mengecas"), "focus", Color(0xFF5B6EE1)) { h.go("saver") }
         PanelRow(say("Visual and productivity", "Visual dan produktiviti"), say("Notes, tools, clipboard, effects", "Nota, alatan, papan klip, kesan"), "sliders", RED) { h.leave("center") }
     }

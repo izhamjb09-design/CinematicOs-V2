@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -187,18 +188,24 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
         when { t == null -> ""; t.channel.isNotEmpty() && t.video.isNotEmpty() -> say("Picture: official channel of ", "Gambar: saluran rasmi ") + t.channel; t.show > 0 -> say("Picture: TVmaze", "Gambar: TVmaze"); else -> "" },
         state.list?.size ?: 0, state.list.orEmpty().indexOfFirst { it.key == t?.key }, top = {
         // The apps stand right below the tabs
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val look = LocalIconLook.current; val pack = LocalIconPack.current; val high = 63.dp * look.scale
+        val wide = if (isCardPack(pack)) look.ratio else if (pack == 7) 1.5f else 1f
+        val named = !isCardPack(pack) || look.name == 0 || look.name == 1 && look.form == 2
+        FlowRow(Modifier.offset(x = (-11).dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             state.sources.forEach { s ->
                 val own = s.app ?: apps.firstOrNull { it.real in s.pkgs }
                 val on = s.name == state.source.name
-                Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color(0x8C1A2030)).clickable { state.alone = 0; choose(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                    Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    if (own != null) Image(own.icon, null, Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)))
-                    Text(s.name, color = if (on) Color(0xFF10141B) else Color.White, style = MaterialTheme.typography.labelLarge)
+                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { state.alone = 0; choose(s) }.semantics { selected = on }.padding(5.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                    // The same card as in the Apps tab, with every icon setting; the chosen one has a white line around it
+                    Box(Modifier.border(3.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape((high + 12.dp) / 2 * (look.round / 100f))).padding(6.dp)) {
+                        if (own != null) AppIcon(own, if (named) null else s.name, high)
+                        else Box(Modifier.size(high * wide, high).clip(look.corner(high)).background(Color(0xCC1A2030)), Alignment.Center) { Text(s.name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge) }
+                    }
+                    if (named) Text(s.name, color = Color.White.copy(alpha = if (on) 1f else .82f), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, style = MaterialTheme.typography.labelLarge)
                 }
             }
             // An added app gets posters of its own at once
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), CircleShape).clickable(onClick = add).semantics { contentDescription = say("Add app", "Tambah app") }, Alignment.Center) { LineIcon("plus", Color.White, 18.dp) }
+            Box(Modifier.padding(11.dp).size(high * wide, high).clip(look.corner(high)).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), look.corner(high)).clickable(onClick = add).semantics { contentDescription = say("Add app", "Tambah app") }, Alignment.Center) { LineIcon("plus", Color.White, 18.dp) }
         }
     }) {
         fun words(c: Content) = Words(c.key, c.title, (listOf(c.source) + c.facts).joinToString("  ·  "), c.short)

@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.dp
 /** One entry of the sidebar. */
 class SetCategory(val id: String, val icon: String, val color: Color, private val en: String, private val ms: String, private val noteEn: String, private val noteMs: String) { val name get() = say(en, ms); val note get() = say(noteEn, noteMs) }
 val SET_CATEGORIES = listOf(
+    SetCategory("climate", "timer", Color(0xFF2F6FD0), "Climate Control", "Kawalan aircond", "Coway, connection, functions", "Coway, sambungan, fungsi"),
+    SetCategory("island", "nearby", Color(0xFF4A4F63), "Live Island", "Live Island", "Activities, place, look", "Aktiviti, tempat, rupa"),
+    SetCategory("lockscreen", "lock", Color(0xFF7A55C8), "Lock screen", "Skrin kunci", "Clock, wallpaper, widgets", "Jam, kertas dinding, widget"),
     SetCategory("net", "wifi", Color(0xFF2F6FD0), "Network and internet", "Rangkaian dan internet", "Wi-Fi, airplane mode, hotspot", "Wi-Fi, mod pesawat, hotspot"),
     SetCategory("links", "bluetooth", Color(0xFF1F8F86), "Connected devices", "Peranti bersambung", "Bluetooth, sound output, files", "Bluetooth, output bunyi, fail"),
     SetCategory("programs", "icons", Color(0xFF3F8A4A), "Apps", "Aplikasi", "App list, GBox, GSpace, Kids", "Senarai app, GBox, GSpace, Kids"),
@@ -49,12 +52,12 @@ val SET_CATEGORIES = listOf(
     SetCategory("about", "info", Color(0xFF7A7F8A), "About CinematicOS", "Tentang CinematicOS", "Version, device, diagnostics", "Versi, peranti, diagnostik"))
 
 /** Pages below a category, with the page they belong to. */
-private val PARENT = mapOf("look" to "personal", "widgets" to "personal", "saver" to "personal", "display" to "screen", "sound" to "audio", "touch" to "audio", "eq" to "audio", "media" to "audio", "senders" to "alerts", "past" to "alerts", "tiles" to "cc",
+private val PARENT = mapOf("look" to "personal", "modtheme" to "personal", "widgets" to "personal", "saver" to "personal", "display" to "screen", "sound" to "audio", "touch" to "audio", "eq" to "audio", "media" to "audio", "senders" to "alerts", "past" to "alerts", "tiles" to "cc",
     "connect" to "links", "bt" to "links", "stream" to "programs", "kids" to "programs", "virtual" to "programs", "compat" to "virtual", "anim" to "perf", "perfram" to "perf", "perfbat" to "perf", "perfhz" to "perf", "perfmode" to "perf", "perflog" to "perf", "backup" to "system")
 fun parentPage(page: String): String? = PARENT[page]
 fun categoryOf(page: String): String { var p = page; while (PARENT[p] != null) p = PARENT.getValue(p); return p }
 fun pageName(page: String): String = SET_CATEGORIES.find { it.id == page }?.name ?: when (page) {
-    "look" -> say("Icons, home and dock", "Ikon, Utama dan dok"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Movie posters", "Poster filem"); "kids" -> say("Kids tab", "Tab Kids")
+    "modtheme" -> say("Theme of modules", "Tema modul"); "look" -> say("Icons, home and dock", "Ikon, Utama dan dok"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Movie posters", "Poster filem"); "kids" -> say("Kids tab", "Tab Kids")
     "virtual" -> say("GBox and GSpace apps", "App GBox dan GSpace"); "compat" -> say("Compatibility test", "Ujian keserasian"); "media" -> say("Music", "Muzik"); "connect" -> say("Connection tools", "Alat sambungan"); "sound" -> say("Volume and sound mode", "Kelantangan dan mod bunyi")
     "eq" -> "Equalizer"; "display" -> say("Tablet screen", "Skrin tablet"); "bt" -> "Bluetooth"; "touch" -> say("Touch and voice", "Sentuhan dan suara"); "saver" -> "Screensaver"; "backup" -> say("Backup and language", "Sandaran dan bahasa")
     "perfram" -> say("Memory", "Memori"); "perfbat" -> say("Battery saving", "Penjimatan bateri"); "perfhz" -> say("Refresh rate", "Kadar segar semula"); "perfmode" -> say("Performance profiles", "Profil prestasi"); "perflog" -> say("Optimisation history", "Sejarah pengoptimuman")
@@ -66,7 +69,7 @@ private class Found(val page: String, private val en: String, private val ms: St
 private val INDEX = listOf(
     Found("personal", "Theme", "Tema", "colour warna dark gelap"), Found("personal", "Mark of the chosen tab", "Kesan pilihan tab", "effect animation animasi luncur cahaya garis"), Found("personal", "Accent colour", "Warna aksen"), Found("personal", "Wallpaper", "Kertas dinding", "gambar picture background latar"), Found("personal", "Glass intensity", "Kelegapan kaca", "tint liquid"),
     Found("personal", "Blur", "Kabur", "frosted"), Found("personal", "Corner radius", "Bucu bulat", "rounded"), Found("personal", "Density", "Kerapatan", "compact padat"), Found("look", "Icon pack", "Pek ikon", "android tv"), Found("look", "Icon size and shape", "Saiz dan bentuk ikon"),
-    Found("look", "Dock", "Dok"), Found("look", "Home banner", "Banner Utama"), Found("widgets", "Widgets", "Widget", "clock jam cuaca"), Found("saver", "Screensaver", "Screensaver", "charging clock jam mengecas"),
+    Found("look", "Dock", "Dok"), Found("look", "Bedroom behind Home", "Bilik di belakang Utama"), Found("climate", "Aircond", "Aircond", "coway suhu temperature infrared"), Found("island", "Live Island", "Live Island", "pulau"), Found("lockscreen", "Lock screen", "Skrin kunci", "clock jam kunci"), Found("modtheme", "Theme of modules", "Tema modul", "light dark cerah gelap"), Found("widgets", "Widgets", "Widget", "clock jam cuaca"), Found("saver", "Screensaver", "Screensaver", "charging clock jam mengecas"),
     Found("display", "Brightness", "Kecerahan", "auto automatik"), Found("display", "Auto-rotate", "Auto putar", "orientation orientasi pusingan"), Found("display", "Screen sleeps after", "Skrin tidur selepas", "timeout"), Found("screen", "Interface size", "Saiz antara muka", "scaling zoom besar kecil"), Found("screen", "Animation", "Animasi", "reduced motion lite"),
     Found("display", "Block the tablet's notification bar", "Sekat bar notifikasi asal", "accessibility kebolehcapaian"), Found("sound", "Volume", "Kelantangan", "media alarm penggera ringtone dering"), Found("sound", "Silent and vibrate", "Senyap dan getar"), Found("audio", "Notification and alarm tone", "Nada notifikasi dan penggera", "ringtone nada dering"),
     Found("audio", "Touch sounds", "Bunyi sentuhan"), Found("audio", "Vibration on touch", "Getaran sentuhan", "haptic"), Found("eq", "Equalizer", "Equalizer", "bass"), Found("touch", "Touch effects", "Kesan sentuhan", "ripple riak"), Found("touch", "Voice command", "Arahan suara"),
@@ -142,7 +145,7 @@ fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () ->
             val two = maxWidth >= 720.dp
             val barWidth = if (maxWidth > 1000.dp) 372.dp else 300.dp
             // On a wide screen the first category is open from the start
-            val shown = if (two && page == "main") SET_CATEGORIES[0].id else page
+            val shown = if (two && page == "main") "net" else page
             fun back() { val up = if (page == first) null else parentPage(page); if (query.isNotEmpty()) query = "" else if (up != null) go(up) else if (!two && page != "main" && page != first) go("main") else close() }
             BackHandler { back() }
             // The keyboard leaves with the search, so the page found is in full view
@@ -189,7 +192,7 @@ private fun SideBar(chosen: String, two: Boolean, query: String, search: (String
                 val on = two && c.id == chosen && query.isBlank()
                 val back by animateColorAsState(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else Color.Transparent, LocalMoves.current.quick(), label = "chosen")
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(back).clickable { go(c.id) }.heightIn(min = 60.dp * (LocalSys.current.space / 100f)).padding(horizontal = 12.dp, vertical = 7.dp * (LocalSys.current.space / 100f)), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(c.color), Alignment.Center) { LineIcon(c.icon, Color.White, 21.dp) }
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(c.color), Alignment.Center) { ModIcon(when (c.id) { "climate" -> "snow"; "island" -> "isle"; else -> c.icon }, 21.dp, Color.White) }
                     Column {
                         Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                         Text(c.note, color = ink.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
