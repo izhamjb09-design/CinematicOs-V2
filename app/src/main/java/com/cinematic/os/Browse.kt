@@ -282,7 +282,9 @@ fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: 
 private fun CardFrame(picture: String, badge: String, title: String, line: String, genre: String, corner: @Composable BoxScope.() -> Unit, click: () -> Unit) =
     Column(Modifier.width(170.dp).clip(RoundedCornerShape(Radius.medium)).clickable(onClick = click), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box {
-            AsyncImage(picture, null, Modifier.size(170.dp, 240.dp).clip(RoundedCornerShape(Radius.medium)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
+            // YouTube's 4:3 pictures have black bars above and below a wide scene; a third larger, those lie outside the card
+            val zoom = if (picture.endsWith("/hqdefault.jpg")) 1.35f else 1f
+            AsyncImage(picture, null, Modifier.size(170.dp, 240.dp).clip(RoundedCornerShape(Radius.medium)).background(MaterialTheme.colorScheme.surfaceVariant).graphicsLayer { scaleX = zoom; scaleY = zoom }, contentScale = ContentScale.Crop)
             if (badge.isNotEmpty()) Text(badge, Modifier.align(Alignment.BottomStart).padding(8.dp).clip(CircleShape).background(Color(0xCC080B10)).padding(horizontal = 9.dp, vertical = 4.dp), color = if (badge.startsWith("★")) Color(0xFFFFD27A) else Color.White, style = MaterialTheme.typography.labelSmall)
             corner()
         }

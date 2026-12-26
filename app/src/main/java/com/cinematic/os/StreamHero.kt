@@ -317,7 +317,11 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                     }
                 }
             }
-            if (!hasVideo) Box(Modifier.heightIn(min = if (wide) 400.dp else 300.dp), Alignment.CenterStart) { words(Modifier.fillMaxWidth()) }
+            if (!hasVideo) Box(Modifier.heightIn(min = if (wide) 400.dp else 300.dp), Alignment.CenterStart) {
+                words(Modifier.fillMaxWidth())
+                // Without any picture of its own, the app stands there with its icon
+                if (wide && t != null && app != null && t.wide.isEmpty() && t.poster.isEmpty()) Image(app.icon, null, Modifier.align(Alignment.CenterEnd).padding(end = panel / 2 - 95.dp).size(190.dp).clip(RoundedCornerShape(44.dp)))
+            }
             else if (wide) Row(Modifier.heightIn(min = 400.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); screen() }
             else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { screen(); words(Modifier.fillMaxWidth()) }
         }
