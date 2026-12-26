@@ -47,10 +47,10 @@ import kotlinx.coroutines.launch
 /** How the chosen tab is shown. */
 val TAB_EFFECTS get() = listOf(say("Icons", "Ikon"), say("Glass", "Kaca"), say("Large words", "Tulisan besar"), "Neon")
 
-private class Look(val icon: String, val one: Color, val two: Color)
+private class TabLook(val icon: String, val one: Color, val two: Color)
 private val looks = mapOf(
-    "Home" to Look("home", Color(0xFF8AB4F8), Color(0xFF5F7DFF)), "Movies" to Look("film", Color(0xFFFF7A8A), Color(0xFFB14BFF)), "Kids" to Look("kid", Color(0xFFFFC14D), Color(0xFFFF7A4D)),
-    "Music" to Look("music", Color(0xFF4FE0B0), Color(0xFF2F9FE0)), "Gaming" to Look("game", Color(0xFFA98BFF), Color(0xFFFF6AD0)), "Apps" to Look("apps", Color(0xFF6FD3FF), Color(0xFF4F8BFF)))
+    "Home" to TabLook("home", Color(0xFF8AB4F8), Color(0xFF5F7DFF)), "Movies" to TabLook("film", Color(0xFFFF7A8A), Color(0xFFB14BFF)), "Kids" to TabLook("kid", Color(0xFFFFC14D), Color(0xFFFF7A4D)),
+    "Music" to TabLook("music", Color(0xFF4FE0B0), Color(0xFF2F9FE0)), "Gaming" to TabLook("game", Color(0xFFA98BFF), Color(0xFFFF6AD0)), "Apps" to TabLook("apps", Color(0xFF6FD3FF), Color(0xFF4F8BFF)))
 
 /**
  * The tabs. In every style the mark runs from tab to tab: its leading edge hurries and the other follows, so it stretches like a drop and
@@ -74,7 +74,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
         launch { left.animateTo(a, if (forward) slow else quick) }
         launch { right.animateTo(b, if (forward) quick else slow) }
     }
-    val look = looks[tab] ?: Look("apps", colors.primary, colors.primary)
+    val look = looks[tab] ?: TabLook("apps", colors.primary, colors.primary)
     val one by animateColorAsState(look.one, tween(350), label = "tab colour")
     val two by animateColorAsState(look.two, tween(350), label = "tab colour 2")
     val ink = colors.onBackground

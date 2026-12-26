@@ -150,8 +150,9 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
             val wide = maxWidth > 760.dp
             val side = (if (wide) minOf(maxWidth * .44f, room - 172.dp - if (bare) 0.dp else 44.dp) else minOf(maxWidth * .62f, 460.dp)).coerceIn(220.dp, 640.dp)
             val main = minOf(if (wide) maxWidth.value * .046f else maxWidth.value * .062f, 58f).coerceAtLeast(28f).sp
+            val between = (maxWidth * .045f).coerceIn(28.dp, 60.dp)
             Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy((maxWidth * .045f).coerceIn(28.dp, 60.dp)), Alignment.CenterVertically) {
+                if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(between), Alignment.CenterVertically) {
                     Cover(track, app, apps, selected, side, select, openApp)
                     Words(words, line, main, lyrics && !title.isNullOrBlank(), Modifier.weight(1f).height(side))
                 } else {
