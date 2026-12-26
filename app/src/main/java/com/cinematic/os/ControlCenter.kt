@@ -631,8 +631,8 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                                     row.forEach { id ->
                                         val shown = id !in layout.hidden
                                         Column(Modifier.width(u * .84f).graphicsLayer { alpha = if (shown) 1f else .4f }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Key(tool(id).first, tool(id).second, u * .66f, BLUE.takeIf { shown }) { save(layout.toggle(id)) }
-                                            Words(tool(id).second, .12f, Modifier.padding(top = u * .05f))
+                                            Key(tool(id).icon, tool(id).name, u * .66f, BLUE.takeIf { shown }) { save(layout.toggle(id)) }
+                                            Words(tool(id).name, .12f, Modifier.padding(top = u * .05f))
                                         }
                                     }
                                 }

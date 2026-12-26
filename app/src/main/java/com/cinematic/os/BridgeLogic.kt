@@ -45,7 +45,8 @@ fun shortcutId(key: String): String = runCatching { URLDecoder.decode(key.substr
  * How an entry reached the launcher. Every way is one Android or its launchers have always offered to other apps:
  *  PINNED  Android's own request, kept by Android itself
  *  MENU    an entry of the app's long-press menu
- *  LEGACY  the older broadcast INSTALL_SHORTCUT, which carries the name, the picture and the intent. The launcher keeps it itself
+ *  LEGACY  the answer of an older shortcut picker, which carries the name, the picture and the intent. The launcher keeps it itself.
+ *          The old broadcast INSTALL_SHORTCUT is not a way any more: Android 8 and later throw it away before any launcher sees it.
  *  ENTRY   one more launcher icon that the same package shows
  */
 enum class Way { PINNED, MENU, LEGACY, ENTRY }

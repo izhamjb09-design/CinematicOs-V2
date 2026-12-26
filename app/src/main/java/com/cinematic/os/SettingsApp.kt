@@ -121,12 +121,13 @@ fun SettingsApp(page: String, screen: ImageBitmap?, first: String?, go: (String)
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).imePadding()) {
             val two = maxWidth >= 720.dp
+            val barWidth = if (maxWidth > 1000.dp) 330.dp else 270.dp
             // On a wide screen the first category is open from the start
             val shown = if (two && page == "main") SET_CATEGORIES[0].id else page
             fun back() { val up = if (page == first) null else parentPage(page); if (query.isNotEmpty()) query = "" else if (up != null) go(up) else if (!two && page != "main" && page != first) go("main") else close() }
             BackHandler { back() }
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-                if (two || page == "main") SideBar(categoryOf(shown), two, query, { query = it }, close, if (two) Modifier.width(if (maxWidth > 1000.dp) 330.dp else 270.dp) else Modifier.weight(1f)) { query = ""; go(it) }
+                if (two || page == "main") SideBar(categoryOf(shown), two, query, { query = it }, close, if (two) Modifier.width(barWidth) else Modifier.weight(1f)) { query = ""; go(it) }
                 if (two) Spacer(Modifier.width(22.dp))
                 if (two || page != "main") Column(Modifier.weight(1f).fillMaxHeight().padding(top = 22.dp)) {
                     val searching = query.isNotBlank()

@@ -83,7 +83,7 @@ private fun wayWord(w: Way?) = when (w) {
     Way.PINNED -> say("Android shortcut", "shortcut Android"); Way.LEGACY -> say("older shortcut", "shortcut cara lama")
     Way.ENTRY -> say("second icon of the app", "ikon kedua app itu"); Way.MENU -> say("from its own menu", "daripada menunya sendiri"); null -> "Android"
 }
-private fun seenWord(s: VirtualAppBridge.Seen) = "${s.name} · " + DateFormat.format("d/M HH:mm", s.time) + if (s.way == "pin") "" else if (s.way == "old") say(" · older way", " · cara lama") else say(" · refused", " · ditolak")
+private fun seenWord(s: VirtualAppBridge.Seen) = "${s.name} · " + DateFormat.format("d/M HH:mm", s.time)
 
 /** Where a shortcut can get stuck, in the order it travels. Every line is read from the tablet. */
 @Composable
