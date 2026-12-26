@@ -100,7 +100,7 @@ fun SongWallpaper(key: String, art: Bitmap?, playing: Boolean, modifier: Modifie
     val look by produceState<SongLook?>(null, key, theme) { value = withContext(Dispatchers.Default) { prepare(key, latestArt, theme) } }
     val time = remember { mutableFloatStateOf(0f) }
     val alive = playing && !still && perf.memory != MemStep.CRITICAL && perf.level != AnimLevel.LOW && !perf.reducedMotion && (onTop || !perf.covered)
-    if (alive) WhileVisible(perf.frameMillis) { while (true) { val step = perf.pause(); delay(step); if (onTop || !scrolling) time.floatValue += step / 1000f } }
+    if (alive) WhileVisible(perf.frameMillis) { var last = android.os.SystemClock.uptimeMillis(); while (true) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (onTop || !scrolling) time.floatValue += (now - last).coerceAtMost(150) / 1000f; last = now } }
     FadeOver(look, 1100, modifier) { l ->
         if (l == null) Box(Modifier.fillMaxSize())
         else {

@@ -56,7 +56,7 @@ fun FilmBackdrop(state: StreamState, config: StreamConfig, apps: List<App>, live
     val time = remember { mutableFloatStateOf(0f) }
     if (moving && live) WhileVisible(Unit) {
         var last = android.os.SystemClock.uptimeMillis()
-        while (true) { delay(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (state.scroll() < 900f) time.floatValue += (now - last).coerceAtMost(100) / 1000f; last = now }
+        while (true) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (state.scroll() < 900f) time.floatValue += (now - last).coerceAtMost(100) / 1000f; last = now }
     }
     val ground = MaterialTheme.colorScheme.background
     val t = state.now

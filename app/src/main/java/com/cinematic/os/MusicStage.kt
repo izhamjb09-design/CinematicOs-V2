@@ -274,7 +274,7 @@ private fun rememberClock(track: Track?): MutableLongState {
     val slow = LocalPerf.current.level == AnimLevel.LOW
     fun read() = songTime(track?.state).coerceIn(0L, track?.length?.takeIf { it > 0 } ?: Long.MAX_VALUE)
     LaunchedEffect(track?.print) { now.longValue = read() }
-    if (track?.playing == true) WhileVisible(track.print to slow) { while (true) { now.longValue = read(); delay(if (slow) 500 else 100) } }
+    if (track?.playing == true) WhileVisible(track.print to slow) { while (true) { now.longValue = read(); beat(if (slow) 495 else 99) } }
     return now
 }
 

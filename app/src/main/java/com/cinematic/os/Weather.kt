@@ -72,7 +72,7 @@ fun WeatherSky() {
     if (weather.rain && perf.moving) WhileVisible(perf.frameMillis) {
         // Real time, so it neither stops nor slows down while a page scrolls
         var last = android.os.SystemClock.uptimeMillis()
-        while (true) { delay(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); time += (now - last).coerceAtMost(100) / 1000f; last = now }
+        while (true) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); time += (now - last).coerceAtMost(100) / 1000f; last = now }
     }
     Canvas(Modifier.fillMaxSize().background(shade)) {
         if (weather.rain) repeat((90 * perf.particleShare).toInt()) {

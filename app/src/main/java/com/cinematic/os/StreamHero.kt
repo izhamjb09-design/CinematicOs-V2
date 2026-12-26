@@ -150,7 +150,7 @@ fun MovingPoster(key: String, first: Scene, video: String, live: Boolean, modifi
     if (moving && scenes.size > 1) WhileVisible(key to scenes.size) { while (true) { delay(4200); at = (at + 1) % scenes.size } }
     val time = remember(key) { mutableFloatStateOf(0f) }
     val rest = LocalPerf.current.pause()
-    if (moving) WhileVisible(rest) { var last = android.os.SystemClock.uptimeMillis(); while (true) { delay(rest); val t = android.os.SystemClock.uptimeMillis(); if (!scrolling) time.floatValue += (t - last).coerceAtMost(100) / 1000f; last = t } }
+    if (moving) WhileVisible(rest) { var last = android.os.SystemClock.uptimeMillis(); while (true) { beat(rest); val t = android.os.SystemClock.uptimeMillis(); if (!scrolling) time.floatValue += (t - last).coerceAtMost(100) / 1000f; last = t } }
     Box(modifier.background(Color(0xFF05070D))) {
         fallback()
         FadeOver(scenes.getOrElse(at) { first }, 1300, Modifier.fillMaxSize()) { s ->

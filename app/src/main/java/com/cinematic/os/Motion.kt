@@ -52,7 +52,12 @@ var still by mutableStateOf(false)
     private set
 
 /** Wait between two pictures of moving scenery. */
-fun PerfState.pause() = if (resting) maxOf(frameMillis, 50L) else frameMillis
+fun PerfState.pause() = if (resting) maxOf(frameMillis, 99L) else frameMillis
+/**
+ * Waits for the next common beat. All moving scenery uses it with multiples of 33 ms, so things that move at the same time change in the same picture
+ * instead of each one having the screen drawn once more for itself.
+ */
+suspend fun beat(millis: Long) = kotlinx.coroutines.delay(millis - android.os.SystemClock.uptimeMillis() % millis)
 
 @Composable
 fun RestWatcher(on: Boolean, touched: () -> Long) {
@@ -67,7 +72,7 @@ fun rememberSlowLoop(millis: Int, on: Boolean): State<Float>? {
     if (!on) return null
     val perf = LocalPerf.current
     val value = remember { mutableFloatStateOf(0f) }
-    WhileVisible(millis) { while (true) { kotlinx.coroutines.delay(perf.pause()); value.floatValue = (android.os.SystemClock.uptimeMillis() % millis) / millis.toFloat() } }
+    WhileVisible(millis) { while (true) { beat(perf.pause()); value.floatValue = (android.os.SystemClock.uptimeMillis() % millis) / millis.toFloat() } }
     return value
 }
 

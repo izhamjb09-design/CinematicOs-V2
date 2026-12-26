@@ -77,8 +77,8 @@ tab(){ press "$1" 0 2; }
 # A film of the screen for some seconds while nothing is touched
 rec(){ adb shell "screenrecord --size 640x400 --bit-rate 1200000 --time-limit $2 /sdcard/$1.mp4"; sleep 1; adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; echo "LQ note film $1 $(stat -c %s /tmp/v.mp4) bytes"; }
 # What the launcher costs during some seconds: processor time in hundredths of a second, pictures drawn, memory
-cost(){ local id=$(adb shell pidof $P | tr -d '\r'); adb shell dumpsys gfxinfo $P reset >/dev/null; local a=$(adb shell cat /proc/$id/stat | awk '{print $14+$15}'); sleep $2; local b=$(adb shell cat /proc/$id/stat | awk '{print $14+$15}')
-  local g=$(adb shell dumpsys gfxinfo $P | tr -d '\r' | grep -m2 -E "Total frames|Janky frames" | sed 's/.*: //' | tr '\n' ' '); echo "LQ COST $1 ${2}s cpu=$((b-a)) frames=$g pss=$(adb shell dumpsys meminfo $P | grep -m1 -E 'TOTAL' | awk '{print $2}')kB"; }
+cost(){ local id=$(adb shell pidof $P | tr -d '\r'); adb shell dumpsys gfxinfo $P reset >/dev/null; adb logcat -c; local a=$(adb shell cat /proc/$id/stat | awk '{print $14+$15}'); sleep $2; local b=$(adb shell cat /proc/$id/stat | awk '{print $14+$15}')
+  local g=$(adb shell dumpsys gfxinfo $P | tr -d '\r' | grep -m2 -E "Total frames|Janky frames" | sed 's/.*: //' | tr '\n' ' '); echo "LQ COST $1 ${2}s cpu=$((b-a)) frames=$g pss=$(adb shell dumpsys meminfo $P | grep -m1 -E 'TOTAL' | awk '{print $2}')kB collections=$(adb logcat -d | grep -cE "GC freed.*[KM]B")"; }
 # A short film of the screen while posters are slid: two steps on, a half slide let go, one step back
 film(){ adb shell "screenrecord --size 640x400 --bit-rate 1500000 --time-limit 12 /sdcard/$1.mp4" & sleep 2; adb shell input swipe 1000 300 650 305 250; sleep 2; adb shell input swipe 1000 300 650 305 250; sleep 2; adb shell input swipe 900 300 840 302 300; sleep 1; adb shell input swipe 700 300 1100 305 250; wait $!; sleep 1; adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; echo "LQ note film $1 $(stat -c %s /tmp/v.mp4) bytes"; }
 # A row of the settings page on the right: scrolls until it is there, then presses it. "no" only looks for it
@@ -192,7 +192,7 @@ for n in re.findall(r'<node[^>]*>',u):
     t=html.unescape(re.search(r' text=\"([^\"]*)\"',n).group(1))
     if t.startswith('Gambar: saluran'): print(t); break"; }
 tab Kids; sleep 13; shot k_1 0; adb shell input swipe 1000 300 650 305 250; sleep 2; A=$(K); shot k_2 0; adb shell input swipe 1000 300 650 305 250; sleep 2; B=$(K); adb shell input swipe 700 300 1100 305 250; sleep 2; C=$(K); echo "LQ note $A | $B | $C"; [ -n "$A" ] && [ "$A" != "$B" ]; say $? "a slide goes to the next programme"; [ "$A" = "$C" ]; say $? "a slide back returns"; look; hasnt "no arrows" 'content-desc="(Sebelum|Seterusnya)"'; film kids
-adb shell input swipe 900 660 300 660 400; sleep 1; adb shell input swipe 300 660 1100 660 400; sleep 1
+adb shell input swipe 640 640 640 420 400; sleep 2
 adb logcat -c; press "BabyBus" -1; echo "LQ a programme opens $(top) with $(adb logcat -d | grep 'START u0' | grep -oE 'dat=[^ ]*' | tail -1)"; adb shell input keyevent BACK; sleep 3; look; has "back stays on Kids" "Rancangan kanak-kanak"
 adb uninstall com.google.android.apps.youtube.kids >/dev/null; back; box $G pin kids; press Tambah; back; tab Kids; sleep 10; adb logcat -c; press "BoBoiBoy" -1; echo "LQ in GBox a programme opens $(top)"; shot k_box 0; back; sleep 1; look; press Tetapan 0 3; adb shell input swipe 200 300 200 700 300; press "Cari tetapan"; adb shell input keyevent 279; sleep 2; look; has "its name was copied" 'text="BoBoiBoy"'; shot k_clip 0; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1
 tab Kids; adb shell settings put system user_rotation 1; sleep 7; shot k_port 0; adb shell settings put system user_rotation 0; sleep 5; echo "LQ website starts: $(adb logcat -d | grep 'START u0' | grep -c 'dat=http')"
@@ -247,7 +247,7 @@ tab Aplikasi; press Tetapan 0 3; adb shell input swipe 2 400 280 405 180; sleep 
 tab Permainan; adb shell input swipe 640 798 640 420 220; sleep 3; G5 "one swipe up is Home"; tab Aplikasi; press Calendar 0 4; echo "LQ note in $(top)"; adb shell input swipe 640 798 640 420 220; sleep 4; G5 "swipe up in another app leads back to the tab" Aplikasi; echo "LQ note in $(top)"
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; sleep 5
 elif [ "$FOCUS" = v66cost ]; then
-echo "LQ 70 costs"; tab Utama; sleep 3; cost "home, just touched" 20; sleep 25; cost "home, resting" 30; tab Filem; sleep 12; cost "movies" 30; tab Muzik; sleep 6; rec cover 12; cost "music" 30; down 1100; cost "control center" 30; shut; tab Utama; sleep 2; home(){ adb shell input keyevent HOME; sleep 2; }; press Calendar 0 2; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 5; cost "behind another app" 60
+echo "LQ 70 costs"; tab Utama; sleep 3; cost "home, just touched" 20; sleep 25; cost "home, resting" 30; sleep 110; cost "home, untouched for 3 minutes" 30; tab Filem; sleep 12; cost "movies" 30; tab Muzik; sleep 6; rec cover 12; cost "music" 30; down 1100; cost "control center" 30; shut; tab Utama; sleep 2; home(){ adb shell input keyevent HOME; sleep 2; }; press Calendar 0 2; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 5; cost "behind another app" 60
 elif [ "$FOCUS" = v66perf ]; then
 batt(){ adb shell dumpsys battery set level $1; sleep 3; }
 pc(){ press Tetapan 0 3; side "Pusat Prestasi"; sleep 1; }

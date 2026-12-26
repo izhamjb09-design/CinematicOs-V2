@@ -72,7 +72,7 @@ fun KidsSky(modifier: Modifier) {
     val time = remember { mutableFloatStateOf(0f) }
     if (perf.moving && LocalHomeAnim.current > 0) WhileVisible(Unit) {
         var last = android.os.SystemClock.uptimeMillis()
-        while (true) { delay(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); time.floatValue += (now - last).coerceAtMost(100) / 1000f; last = now }
+        while (true) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); time.floatValue += (now - last).coerceAtMost(100) / 1000f; last = now }
     }
     Canvas(modifier) {
         val t = time.floatValue; val w = size.width; val h = size.height

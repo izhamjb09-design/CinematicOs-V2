@@ -199,7 +199,7 @@ fun WeatherBackground(scene: String) {
     if (moving) WhileVisible(scene to perf.frameMillis) {
         // Real time, so it neither stops nor slows down while a page scrolls
         var last = android.os.SystemClock.uptimeMillis()
-        while (true) { delay(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); time += (now - last).coerceAtMost(100) / 1000f; last = now }
+        while (true) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); time += (now - last).coerceAtMost(100) / 1000f; last = now }
     }
     val night = scene == "night" || currentWeather?.day == false
     Crossfade(scene, animationSpec = tween(900), label = "weather") { s ->
@@ -269,7 +269,7 @@ fun HomeLights(color: Color) {
     val moving = LocalHomeAnim.current == 2 && LocalPerf.current.moving
     // Slow light needs few pictures; it rests while a page scrolls
     var phase by remember { mutableFloatStateOf(.94f) }
-    if (moving) WhileVisible(Unit) { while (true) { val step = if (resting) 100L else 50L; delay(step); if (!scrolling) phase += step / 24_000f * Math.PI.toFloat() } }
+    if (moving) WhileVisible(Unit) { while (true) { val step = if (resting) 99L else 66L; beat(step); if (!scrolling) phase += step / 24_000f * Math.PI.toFloat() } }
     Canvas(Modifier.fillMaxSize()) {
         val t = (1f - kotlin.math.cos(phase)) / 2f
         val r = size.maxDimension * .55f
