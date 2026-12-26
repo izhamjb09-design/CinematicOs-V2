@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -401,14 +402,14 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     @Composable fun after() = key("next", tr("Next"), controls != null) { controls?.skipToNext() }
     @Composable fun mixed() = key("shuffle", tr("Shuffle"), shuffle != null, 23.dp) { shuffle?.let { controls?.sendCustomAction(it, null) } }
     @Composable fun again() = key("repeat", tr("Repeat"), repeat != null, 23.dp) { repeat?.let { controls?.sendCustomAction(it, null) } }
-    @Composable fun main() {
+    @Composable fun centre() {
         val corner by animateDpAsState(if (style == 7) 14.dp else if (playing) 22.dp else 31.dp, label = "corner")
         val face = when (style) { 6 -> Modifier.background(Brush.linearGradient(listOf(glow.first, glow.second))); 7 -> Modifier.background(Color(0xFFFF3B30)); 5 -> Modifier; else -> Modifier.background(Color.White) }
         Box(Modifier.size(if (style == 5) 60.dp else 92.dp, 62.dp).clip(RoundedCornerShape(corner)).then(face).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) {
             LineIcon(if (playing) "pause" else "play", if (style == 5 || style == 7) Color.White else Color(0xFF15171C), if (style == 5) 34.dp else 29.dp)
         }
     }
-    @Composable fun keys(modifier: Modifier) = Row(modifier, Arrangement.spacedBy(if (wide) 14.dp else 6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { mixed(); before(); main(); after(); again() }
+    @Composable fun keys(modifier: Modifier) = Row(modifier, Arrangement.spacedBy(if (wide) 14.dp else 6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { mixed(); before(); centre(); after(); again() }
     @Composable fun tools(modifier: Modifier) = Row(modifier, Arrangement.End, Alignment.CenterVertically) {
         if (timed) {
             key("minus", say("Lyrics later", "Lambatkan lirik"), true, 18.dp) { SongNow.move(-500) }
@@ -455,11 +456,10 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
             3 -> {
                 val dial: @Composable () -> Unit = {
                     val latest by rememberUpdatedState(jump)
-                    Box(Modifier.size(120.dp).songSemantics(clock, length, seek != null, jump).pointerInput(length, seek != null) {
-                        if (seek == null || length <= 0) return@pointerInput
-                        fun part(p: Offset): Float { val a = kotlin.math.atan2(p.x - size.width / 2f, size.height / 2f - p.y) / (2 * Math.PI.toFloat()); return (a + 1f) % 1f }
-                        androidx.compose.foundation.gestures.detectDragGestures(onDragEnd = { drag.value?.let { latest((it * length).toLong()) }; drag.value = null }, onDragCancel = { drag.value = null }) { c, _ -> c.consume(); drag.value = part(c.position) }
-                    }.pointerInput(length, seek != null) { if (seek != null) detectTapGestures { p -> val a = kotlin.math.atan2(p.x - size.width / 2f, size.height / 2f - p.y) / (2 * Math.PI.toFloat()); latest((((a + 1f) % 1f) * length).toLong()) } }, Alignment.Center) {
+                    fun part(x: Float, y: Float): Float = (kotlin.math.atan2(x, -y) / (2 * Math.PI.toFloat()) + 1f) % 1f
+                    Box(Modifier.size(120.dp).songSemantics(clock, length, seek != null, jump)
+                        .pointerInput(length, seek != null) { if (seek != null && length > 0) detectDragGestures(onDragEnd = { drag.value?.let { latest((it * length).toLong()) }; drag.value = null }, onDragCancel = { drag.value = null }) { c, _ -> c.consume(); drag.value = part(c.position.x - size.width / 2f, c.position.y - size.height / 2f) } }
+                        .pointerInput(length, seek != null) { if (seek != null && length > 0) detectTapGestures { p -> latest((part(p.x - size.width / 2f, p.y - size.height / 2f) * length).toLong()) } }, Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) {
                             val part = if (length > 0) drag.value ?: (clock.longValue / length.toFloat()).coerceIn(0f, 1f) else 0f
                             val w = 8.dp.toPx(); val room = Size(size.width - w, size.height - w); val at = Offset(w / 2, w / 2)
