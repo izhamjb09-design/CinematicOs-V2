@@ -7,7 +7,9 @@ import android.service.media.MediaBrowserService;
 import java.util.*;
 /** A pretend music library, only for checking the launcher on the test emulator. */
 public class Library extends MediaBrowserService {
-    @Override public void onCreate() { super.onCreate(); MediaSession s = new MediaSession(this, "stub"); setSessionToken(s.getSessionToken());
+    /** Android only keeps a weak hold on a session, so without this it stops answering after a while. */
+    static MediaSession held;
+    @Override public void onCreate() { super.onCreate(); MediaSession s = new MediaSession(this, "stub"); held = s; setSessionToken(s.getSessionToken());
         List<MediaSession.QueueItem> q = new ArrayList<>();
         for (int i = 1; i < 30; i++) q.add(new MediaSession.QueueItem(new MediaDescription.Builder().setTitle("Giliran ujian " + i).setSubtitle("Artis " + i).build(), i));
         s.setQueue(q);
