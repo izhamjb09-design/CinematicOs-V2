@@ -106,7 +106,7 @@ fun OwnWidget(w: HomeWidget, o: Own, city: String, selected: Boolean, change: (H
         Box(Modifier.fillMaxSize().clip(shape).then(face).combinedClickable(onLongClick = hold, onClick = run)) {
             if (o.fill == Fill.PICTURE) { Image(ImageBitmap.imageResource(R.drawable.room), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Color(0x70000000))) }
             if (o.look == "paper") Canvas(Modifier.fillMaxSize()) { var y = 27.dp.toPx(); while (y < size.height) { drawLine(Color(0x2E5B7FAE), Offset(0f, y), Offset(size.width, y), 1.dp.toPx()); y += 27.dp.toPx() } }
-            if (o.look == "lcd") Canvas(Modifier.fillMaxSize()) { drawRoundRect(Color(0xFF2C2F28), Offset(3.5f.dp.toPx(), 3.5f.dp.toPx()), Size(size.width - 7.dp.toPx(), size.height - 7.dp.toPx()), CornerRadius(o.corner.dp.toPx()), Stroke(7.dp.toPx())) }
+            if (o.look == "lcd") Canvas(Modifier.fillMaxSize()) { val e = 7.dp.toPx(); drawRoundRect(Color(0xFF2C2F28), Offset(-e, -e), Size(size.width + 2 * e, size.height + 2 * e), CornerRadius((o.corner.dp.toPx() + e)), Stroke(4 * e)) }
             Face(w, o, city, tap == null, change, hold)
             Box(Modifier.matchParentSize().then(border))
         }

@@ -110,7 +110,7 @@ fun LockWall(back: LockBack, picture: String, moves: Boolean, modifier: Modifier
     // The upper part of the room, where the clock has a calm ground
     else if (back == LockBack.ROOM || back == LockBack.OWN) { val room = ImageBitmap.imageResource(R.drawable.room); Image(room, null, m.graphicsLayer { scaleX = 1.24f; scaleY = 1.24f; transformOrigin = TransformOrigin(.42f, .06f) }, contentScale = ContentScale.Crop) }
     else Canvas(m) { when (back) {
-        LockBack.NIGHT -> { drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1330), Color(0xFF2B2C5A), Color(0xFF6A4A6B), Color(0xFF1A1426)))); nightStars.forEach { (x, y, r) -> drawCircle(Color.White.copy(alpha = .75f), r * 1.1f * density, Offset(x * size.width, y * size.height)) }; val o = Offset(size.width * .57f, size.height * .21f); drawCircle(Color(0x30FDF3D7), size.minDimension * .085f, o); drawCircle(Color(0xFFFDF3D7), size.minDimension * .05f, o) }
+        LockBack.NIGHT -> { drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1330), Color(0xFF2B2C5A), Color(0xFF6A4A6B), Color(0xFF1A1426)))); nightStars.forEach { (x, y, r) -> drawCircle(Color.White.copy(alpha = .75f), r * size.minDimension / 720f, Offset(x * size.width, y * size.height)) }; val o = Offset(size.width * .57f, size.height * .21f); drawCircle(Color(0x30FDF3D7), size.minDimension * .085f, o); drawCircle(Color(0xFFFDF3D7), size.minDimension * .05f, o) }
         LockBack.MIST -> drawRect(Brush.verticalGradient(0f to Color(0xFFCFD8DF), .45f to Color(0xFF8FA0AE), .7f to Color(0xFF4E6070), 1f to Color(0xFF26323C)))
         else -> { drawRect(Color(0xFF0A0C14)); drawRect(Brush.radialGradient(listOf(t.strong, Color.Transparent), Offset(size.width * .15f, size.height * .1f), size.width * .75f)); drawRect(Brush.radialGradient(listOf(t.deep, Color.Transparent), Offset(size.width * .9f, size.height * .95f), size.width * .7f)) }
     } }
@@ -118,7 +118,7 @@ fun LockWall(back: LockBack, picture: String, moves: Boolean, modifier: Modifier
 
 /** The whole lock screen, the same in the editor and in front of the lock. */
 @Composable
-fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() -> Unit)? = null, open: () -> Unit) {
+fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() -> Unit)? = null, /** Room taken by the editor at the right */ inset: androidx.compose.ui.unit.Dp = 0.dp, open: () -> Unit) {
     val look = cfg.look; val t = tintOf(LocalMods.current.lock.let { if (it == Tone.LIGHT) it else Tone.DARK }); val ink = Color(look.ink).let { if (it.alpha == 0f) Color.White else it }; val accent = Color(look.accent).let { if (it.alpha == 0f) tintOf(Tone.DARK).accent else it }
     val locale = if (malay) Locale("ms", "MY") else Locale.ENGLISH; val now = rememberTime(); val x = look.place % 3; val y = look.place / 3
     WeatherUpdates(city)
@@ -128,8 +128,8 @@ fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() ->
         .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { scope.launch { if (pull.value < -90.dp.toPx()) go(); pull.animateTo(0f) } }, onDragCancel = { scope.launch { pull.animateTo(0f) } }) { c, d -> c.consume(); scope.launch { pull.snapTo((pull.value + d).coerceIn(-size.height.toFloat(), 0f)) } } }) {
         LockWall(look.back, cfg.picture, cfg.moves)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), .34f to Color.Transparent, .6f to Color.Transparent, 1f to Color(0x99000000))))
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).graphicsLayer { translationY = pull.value * .4f; alpha = 1f + pull.value / size.height * 1.4f }) {
-            val wide = maxWidth > maxHeight; val edge = if (wide) 56.dp else 36.dp
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(end = inset).graphicsLayer { translationY = pull.value * .4f; alpha = 1f + pull.value / size.height * 1.4f }) {
+            val wide = maxWidth + inset > maxHeight; val edge = if (wide) 56.dp else 36.dp
             Row(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 22.dp), Arrangement.SpaceBetween) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ModIcon("locked", 17.dp, Color.White.copy(alpha = .8f)); Say(say("CinematicOS lock screen", "Skrin kunci CinematicOS"), 14, Color.White.copy(alpha = .8f)) }; Say(SmartPerformanceEngine.signs.battery.let { if (it in 0..100) "$it%" else "" }, 15, Color.White) }
             CompositionLocalProvider(LocalLetter provides Letter(rememberFont(look.font, look.weight), look.size / 100f * (FONT_SIZE[look.font] ?: 1f), ink, accent)) {
                 val side = listOf(Alignment.Start, Alignment.CenterHorizontally, Alignment.End)[x]; val text = listOf(TextAlign.Start, TextAlign.Center, TextAlign.End)[x]
@@ -145,9 +145,11 @@ fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() ->
                 }
             }
             if (cfg.notes > 0) { val hide = LocalSys.current.hide; val c = LocalContext.current; val muted = LocalSys.current.muted
+                // Android's own choice for messages on a locked screen counts as well
+                val open = remember { !c.getSystemService(KeyguardManager::class.java).isDeviceSecure || runCatching { android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_allow_private_notifications", 1) }.getOrDefault(0) == 1 }
                 val list = MediaListener.active.filter { n -> n.notification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE or android.app.Notification.FLAG_GROUP_SUMMARY) == 0 && n.packageName !in muted && n.notification.visibility != android.app.Notification.VISIBILITY_SECRET && !n.notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION) }
                 Column((if (!wide) Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = edge) else Modifier.align(if (x == 2) Alignment.TopStart else Alignment.TopEnd).padding(horizontal = edge).padding(top = 86.dp).width(330.dp)), Arrangement.spacedBy(10.dp)) {
-                    list.take(3).forEach { n -> val from = remember(n.key) { senderOf(c, n) }; val secret = cfg.notes == 2 || hide == 2 || n.notification.visibility == android.app.Notification.VISIBILITY_PRIVATE
+                    list.take(3).forEach { n -> val from = remember(n.key) { senderOf(c, n) }; val secret = cfg.notes == 2 || hide == 2 || !open && n.notification.visibility != android.app.Notification.VISIBILITY_PUBLIC
                         Column(Modifier.fillMaxWidth().glass(t).padding(horizontal = 16.dp, vertical = 12.dp)) { Say(if (secret) from.name else n.notification.extras.getCharSequence("android.title")?.toString().orEmpty().ifEmpty { from.name }, 15, t.ink, weight = FontWeight.SemiBold); Say(if (secret) say("1 new message", "1 mesej baharu") else n.notification.extras.getCharSequence("android.text")?.toString().orEmpty(), 14, t.ink, lines = 2) } }
                     if (list.size > 3) Say(say("${list.size - 3} more", "${list.size - 3} lagi"), 14, Color.White, Modifier.padding(start = 6.dp))
                 } }
@@ -182,7 +184,8 @@ fun LockStudio(cfg: LockConfig, city: String, save: (LockConfig) -> Unit, close:
     val picture = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) runCatching { c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); save(cfg.copy(picture = uri.toString(), look = look.copy(back = LockBack.OWN))) } }
     BackHandler { close() }
     Box(Modifier.fillMaxSize()) {
-        LockFace(cfg, city, {}, { edit = true }) { close() }
+        val screen = androidx.compose.ui.platform.LocalConfiguration.current
+        LockFace(cfg, city, {}, { edit = true }, if (edit && screen.screenWidthDp > screen.screenHeightDp) 420.dp else 0.dp) { close() }
         if (edit) PanelTheme { SideSheet(say("Edit lock screen", "Ubah skrin kunci"), close, foot = { OutlinedButton({ edit = false }, Modifier.weight(1f)) { Text(say("See it whole", "Lihat penuh")) }; Button(close, Modifier.weight(1f)) { Text(say("Done", "Selesai")) } }) {
             Opt(say("Your themes", "Tema awak")) { LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 val names = listOf(say("Bedroom", "Bilik"), say("Night", "Malam"), say("Mist", "Kabus"), say("Colours", "Warna"))

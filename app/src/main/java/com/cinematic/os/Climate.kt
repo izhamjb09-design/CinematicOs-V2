@@ -191,7 +191,9 @@ private fun Cell(p: AcPart, s: AcState, t: Tint, modifier: Modifier, roomy: Bool
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Say(s.told(p), 15.5, t.ink, lines = 2); LineIcon("hide", t.soft, 15.dp) }
         }
     }
-    PanelTheme { DropdownMenu(open, { open = false }, Modifier.widthIn(min = 210.dp)) {
+    PanelTheme { androidx.activity.compose.BackHandler(open) { open = false }
+        // Without taking the focus, so that the tablet's own bars stay away
+        DropdownMenu(open, { open = false }, Modifier.widthIn(min = 210.dp), properties = androidx.compose.ui.window.PopupProperties(focusable = false), shape = RoundedCornerShape(22.dp)) {
         @Composable fun head(text: String) = Text(text, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).widthIn(max = 220.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
         @Composable fun pick(name: String, on: Boolean, stay: Boolean = false, next: () -> AcState) = DropdownMenuItem({ Text(name) }, { Climate.change(c, next()); if (!stay) open = false }, trailingIcon = { if (on) LineIcon("check", MaterialTheme.colorScheme.primary, 18.dp) })
         when (p) {

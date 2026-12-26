@@ -83,8 +83,10 @@ val LocalLetter = compositionLocalOf { Letter(FontFamily.Default, 1f, Color.Whit
 fun Big(size: Number, text: String, modifier: Modifier = Modifier, color: Color = LocalLetter.current.ink, lines: Int = 1, line: Float = 1.14f, align: TextAlign? = null) {
     val l = LocalLetter.current
     val s = with(LocalDensity.current) { (size.toFloat() * l.factor).dp.toSp() }
-    Text(text, modifier, color, maxLines = lines, softWrap = lines > 1, overflow = if (lines > 1) TextOverflow.Ellipsis else TextOverflow.Clip, textAlign = align,
-        style = TextStyle(fontFamily = l.family, fontSize = s, lineHeight = s * line, fontFeatureSettings = "lnum, tnum", letterSpacing = 0.sp))
+    Text(text, modifier, color, maxLines = lines, softWrap = lines > 1, overflow = if (lines > 1 || text.length > 11) TextOverflow.Ellipsis else TextOverflow.Visible, textAlign = align,
+        style = TextStyle(fontFamily = l.family, fontSize = s, lineHeight = s * line, fontFeatureSettings = "lnum, tnum", letterSpacing = 0.sp,
+            // Exactly as high as asked for: some of these fonts keep a lot of room above and below
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false), lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)))
 }
 
 // ---- Icons that the line icons of the launcher do not have ----
