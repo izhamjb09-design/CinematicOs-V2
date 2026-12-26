@@ -241,7 +241,6 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
             vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 4000
-            android.util.Log.i("CineHome", "press: leaving=$leaving gone=${if (goneAt > 0) now - goneAt else 0} back=${if (backFromApp > 0) now - backFromApp else 0} from=${vm.homeFrom} tab=${vm.tab.value}")
             backFromApp = 0L
             vm.homes.intValue++ }
     }
@@ -269,7 +268,7 @@ class MainActivity : ComponentActivity() {
         val apps by vm.apps.collectAsState()
         val prefs by vm.prefs.collectAsState()
         var tab by vm.tab
-        BackHandler { android.util.Log.i("CineHome", "back in $tab"); tab = "Home" }
+        BackHandler { tab = "Home" }
         var controls by remember { mutableStateOf(false) }
         var alerts by remember { mutableStateOf(false) }
         var system by rememberSaveable { mutableStateOf(false) }
@@ -288,7 +287,7 @@ class MainActivity : ComponentActivity() {
         var gallery by remember { mutableStateOf("") }
         val eq = remember(prefs.eq) { EqConfig.decode(prefs.eq) }
         LaunchedEffect(eq) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { EqEngine.apply(this@MainActivity, eq) } }
-        LaunchedEffect(tab) { android.util.Log.i("CineHome", "tab $tab"); widget = -1; vm.keepTab() }
+        LaunchedEffect(tab) { widget = -1; vm.keepTab() }
         val cc = remember(prefs.cc) { CcLayout.decode(prefs.cc) }
         // The picture behind the glass is taken just before the panel opens
         var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
@@ -370,7 +369,6 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(homes) {
             if (homes == homeSeen) return@LaunchedEffect
             homeSeen = homes
-            android.util.Log.i("CineHome", "handled: from=${vm.homeFrom} controls=$controls alerts=$alerts menu=$menu picker=$picker gallery=$gallery widget=$widget tab=$tab")
             val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full
             controls = false; alerts = false; opening = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false
             switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
