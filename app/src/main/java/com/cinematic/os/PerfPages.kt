@@ -92,7 +92,12 @@ private fun Ring(part: Float?, value: String, name: String, color: Color, modifi
 }
 
 @Composable
-private fun EventRow(e: PerfEvent) = SetValue(e.text, if (System.currentTimeMillis() - e.time < 86_400_000) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.time)) else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(e.time)))
+private fun EventRow(e: PerfEvent) = Row(Modifier.fillMaxWidth().rowLine().heightIn(min = 54.dp).padding(vertical = 12.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+    Text(e.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+    val at = Date(e.time)
+    Text(if (System.currentTimeMillis() - e.time < 86_400_000) DateFormat.getTimeInstance(DateFormat.SHORT).format(at) else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(at),
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+}
 
 @Composable
 fun PerfHome(h: SetHost) {

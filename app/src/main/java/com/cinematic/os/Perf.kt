@@ -88,8 +88,12 @@ object PerfLog {
     var list by mutableStateOf<List<PerfEvent>>(emptyList())
         private set
     private var changed = false
+    private var app: Context? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val write = Runnable { app?.let(::save) }
     private fun file(c: Context) = c.getSharedPreferences("performance", Context.MODE_PRIVATE)
     fun open(c: Context) {
+        app = c.applicationContext
         list = runCatching { val a = JSONArray(file(c).getString("log", "[]")); List(a.length()) { i -> a.getJSONArray(i).let { PerfEvent(it.getLong(0), it.getInt(1), it.getInt(2), it.getInt(3), it.optInt(4, 1)) } } }.getOrDefault(emptyList())
     }
     fun add(code: Int, a: Int = 0, b: Int = 0) {
@@ -97,9 +101,11 @@ object PerfLog {
         val old = if (code == PerfEvent.OFF || code == PerfEvent.ON) list.take(4).firstOrNull { it.code == code && System.currentTimeMillis() - it.time < 6 * 3_600_000L } else null
         list = (listOf(PerfEvent(System.currentTimeMillis(), code, a, b, (old?.times ?: 0) + 1)) + list.filter { it !== old }).take(80)
         changed = true
+        main.removeCallbacks(write); main.postDelayed(write, 3000)
     }
-    /** Written when the launcher leaves the screen, not with every entry. */
+    /** Entries that come together are written once. */
     fun save(c: Context) {
+        main.removeCallbacks(write)
         if (!changed) return
         changed = false
         file(c).edit().putString("log", JSONArray(list.map { JSONArray(listOf(it.time, it.code, it.a, it.b, it.times)) }).toString()).apply()
