@@ -137,7 +137,7 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
     val page = pager.settledPage
     val calm = perf.level == AnimLevel.LOW || perf.reducedMotion
     fun go(to: Int) { scope.launch { if (calm) pager.scrollToPage(to.mod(count)) else pager.animateScrollToPage(to.mod(count)) } }
-    if (!calm) WhileVisible(listOf(count, paused, page, pager.isScrollInProgress)) {
+    if (!calm && !perf.covered) WhileVisible(listOf(count, paused, page, pager.isScrollInProgress)) {
         if (count > 1 && !paused && !pager.isScrollInProgress) { delay(7000); go(page + 1) }
     }
     Box(Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(Radius.large))
@@ -162,10 +162,17 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
 private fun SlideView(slide: Slide?, tools: List<Pair<String, () -> Unit>>, empty: String, current: Boolean) {
     Box(Modifier.fillMaxSize()) {
         if (slide?.image != null) {
-            val zoom = remember { Animatable(1f) }
-            val cinematic = LocalHomeAnim.current == 2
-            LaunchedEffect(current, cinematic) { if (current && cinematic) { zoom.snapTo(1f); zoom.animateTo(1.1f, tween(9000, easing = LinearEasing)) } }
-            AsyncImage(slide.image, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }, contentScale = ContentScale.Crop, alpha = if (slide.poster) .35f else 1f)
+            // A slow zoom needs no more pictures than the lights behind it, and none while something covers it
+            val zoom = remember { mutableFloatStateOf(1f) }
+            val perf = LocalPerf.current
+            val cinematic = LocalHomeAnim.current == 2 && perf.moving
+            val gone = remember { longArrayOf(0L) }
+            LaunchedEffect(current) { if (current) { gone[0] = 0L; zoom.floatValue = 1f } }
+            if (current && cinematic) WhileVisible(perf.frameMillis) {
+                var last = android.os.SystemClock.uptimeMillis()
+                while (gone[0] < 9000) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (!scrolling) { gone[0] += (now - last).coerceAtMost(150); zoom.floatValue = 1f + .1f * (gone[0] / 9000f).coerceAtMost(1f) }; last = now }
+            }
+            AsyncImage(slide.image, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.floatValue; scaleY = zoom.floatValue }, contentScale = ContentScale.Crop, alpha = if (slide.poster) .35f else 1f)
             if (slide.poster) AsyncImage(slide.image, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp, top = 24.dp, bottom = 24.dp)
                 .fillMaxHeight().clip(RoundedCornerShape(Radius.medium)), contentScale = ContentScale.Fit)
         } else if (slide?.icon != null) Image(slide.icon, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp).size(170.dp)
