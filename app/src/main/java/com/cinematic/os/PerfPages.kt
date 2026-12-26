@@ -155,7 +155,7 @@ fun PerfMemory(h: SetHost) {
         val r = Runtime.getRuntime()
         SetValue(say("All of the launcher", "Keseluruhan launcher"), own?.let { formatBytes(it.totalPss * 1024L) } ?: "…")
         SetValue(say("Program data", "Data program"), "${formatBytes(r.totalMemory() - r.freeMemory())} / ${formatBytes(r.maxMemory())}")
-        SetValue(say("Graphics", "Grafik"), own?.getMemoryStat("summary.graphics")?.toLongOrNull()?.let { formatBytes(it * 1024) } ?: notAvailable())
+        SetValue(say("Graphics", "Grafik"), own?.getMemoryStat("summary.graphics")?.toLongOrNull()?.takeIf { it > 0 }?.let { formatBytes(it * 1024) } ?: notAvailable())
         context.imageLoader.memoryCache?.let { SetValue(say("Pictures kept ready", "Gambar yang disimpan"), "${formatBytes(it.size.toLong())} / ${formatBytes(it.maxSize.toLong())}") }
         PanelRow(say("Clear the launcher's cache now", "Kosongkan cache launcher sekarang"), when { busy -> say("Clearing and measuring…", "Mengosongkan dan mengukur…"); result != null -> say("${result!!.first} MB before, ${result!!.second} MB after", "${result!!.first} MB sebelum, ${result!!.second} MB selepas"); else -> say("Pictures and lists are loaded again when needed", "Gambar dan senarai dimuat semula bila perlu") }, end = {}) {
             if (!busy) { busy = true; E.free(1, true) { result = it; busy = false; round++ } }
