@@ -184,7 +184,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         // Opened by its icon while it is also the tablet's Home app: Android would keep two launchers. The one behind the Home key goes on alone.
-        if (state == null && intent.action == Intent.ACTION_MAIN && !intent.hasCategory(Intent.CATEGORY_HOME) && isHome()) {
+        if (state == null && !intent.hasCategory(Intent.CATEGORY_HOME) && isHome()) {
             finish(); overridePendingTransition(0, 0)
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)); return
         }
