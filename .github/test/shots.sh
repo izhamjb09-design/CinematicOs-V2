@@ -69,7 +69,9 @@ H=[]
 for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
     t=[html.unescape(x) for x in re.findall(r' (?:text|content-desc)="([^"]*)"',n)]
     if any(x and re.fullmatch(sys.argv[1],x,re.S) for x in t):
-        a=list(map(int,re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups())); H.append(a if sys.argv[3] else [(a[0]+a[2])//2,(a[1]+a[3])//2])
+        a=list(map(int,re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups())); 
+        # What lies outside the visible part has no size
+        if a[2]>a[0] and a[3]>a[1]: H.append(a if sys.argv[3] else [(a[0]+a[2])//2,(a[1]+a[3])//2])
 k=int(sys.argv[2])
 if len(H)>k: print(*H[k])
 PY
@@ -92,7 +94,7 @@ import re,sys,html
 for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
     if any(html.unescape(x)==sys.argv[1] for x in re.findall(r' text="([^"]*)"',n)):
         a=list(map(int,re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups()))
-        if a[0]<330: print((a[0]+a[2])//2,(a[1]+a[3])//2); break
+        if a[0]<330 and a[3]>a[1]: print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 PP
 ); if [ -n "$xy" ] && [ "${xy#* }" -lt 700 ]; then sleep 1; adb shell input tap $xy; sleep 2; return; fi; adb shell input swipe 200 620 200 350 450; sleep 3; done; echo "LQ MISSING $1"; }
 cc(){ back; look; grep -q 'Semua kelantangan' /tmp/u.xml || { down 1100; look; }; }
