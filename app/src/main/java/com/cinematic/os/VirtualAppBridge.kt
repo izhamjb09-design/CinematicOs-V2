@@ -1,15 +1,19 @@
 package com.cinematic.os
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.PlaybackState
@@ -60,7 +64,11 @@ object VirtualAppBridge {
     class Host(val place: Place, val pkg: String, val name: String, val version: String, val code: Long)
     /** A shortcut that a container shows and that is not in the launcher yet. */
     class Offer(val owner: String, val id: String, val name: String)
-    private class Entry(val owner: String, val id: String, val name: String, val pinned: Boolean, val on: Boolean, val stamp: Long) { val key = shortcutKey(owner, id) }
+    /** [listed]: Android has shown this one at least once. [link]: the saved intent of an old-style shortcut. */
+    private class Entry(val owner: String, val id: String, val name: String, val way: Way, val on: Boolean, val stamp: Long, val listed: Boolean = true, val link: String = "") {
+        val key = shortcutKey(owner, id)
+        val asked get() = way == Way.PINNED || way == Way.LEGACY
+    }
 
     var hosts by mutableStateOf(listOf<Host>()); private set
     var offers by mutableStateOf(listOf<Offer>()); private set
@@ -70,6 +78,8 @@ object VirtualAppBridge {
     var off by mutableStateOf(setOf<String>()); private set
     /** Entries the container shows by itself. They were not added by the person, so they can be hidden but not removed. */
     var loose by mutableStateOf(setOf<String>()); private set
+    /** How each entry got here, for the settings and test pages. */
+    var ways by mutableStateOf(mapOf<String, Way>()); private set
     /** Goes up whenever the list should be read again. */
     val changes = MutableStateFlow(0)
 
@@ -111,38 +121,55 @@ object VirtualAppBridge {
         val here = native.map { it.pkg }.toSet()
         val seen = if (home) look(l, null, PINNED_ONES)?.let { pinned -> pinned + own.flatMap { look(l, it, SHOWN_ONES).orEmpty() } } else null
         val infos = seen.orEmpty().associateBy { shortcutKey(it.`package`, it.id) }
+        val kept = read(c).filter { installed(c, it.owner)?.enabled == true }
+        val old = kept.filter { it.way == Way.LEGACY }
+        val more = secondIcons(c, l)
         val list: List<Entry>
         if (seen != null) {
-            val all = seen.map { Entry(it.`package`, it.id, (it.shortLabel ?: it.longLabel ?: it.id).toString().trim(), it.isPinned, it.isEnabled, it.lastChangedTimestamp) }
+            val all = seen.map { Entry(it.`package`, it.id, (it.shortLabel ?: it.longLabel ?: it.id).toString().trim(), if (it.isPinned) Way.PINNED else Way.MENU, it.isEnabled, it.lastChangedTimestamp) }
+            // Accepted here, but not in Android's list: some systems answer late or not at all. It stays until Android has listed it once.
+            val late = kept.filter { it.way == Way.PINNED && it.key !in infos && staysWithoutAndroid(it.listed) }
             // A container's own menu entries, such as "Feedback", are no apps. Without a clear match they are only offered.
-            val sure = { e: Entry -> e.pinned || e.on && appBehind(e.id, e.name).let { it.isNotEmpty() && it !in here } }
-            list = oncePerApp(all.filter(sure), { it.pinned }, { it.owner }, { it.name }, { it.id })
+            val sure = { e: Entry -> e.asked || e.way == Way.ENTRY || e.on && appBehind(e.id, e.name).let { it.isNotEmpty() && it !in here } }
+            list = oncePerApp((all + late + old + more).filter(sure), { it.asked }, { it.owner }, { it.name }, { it.id })
             val keys = list.map { it.key }.toSet()
-            offers = all.filter { !it.pinned && it.on && it.key !in keys }.distinctBy { it.key }.map { Offer(it.owner, it.id, it.name) }
-            write(c, list)
+            offers = all.filter { it.way == Way.MENU && it.on && it.key !in keys }.distinctBy { it.key }.map { Offer(it.owner, it.id, it.name) }
         } else {
             // Not the default launcher now. What was added before still opens, so it stays in the list.
-            list = read(c).filter { installed(c, it.owner)?.enabled == true }
+            list = oncePerApp(kept.filter { it.way != Way.ENTRY } + more, { it.asked }, { it.owner }, { it.name }, { it.id })
             offers = emptyList()
         }
+        write(c, list)
         off = list.filter { !it.on }.map { it.key }.toSet()
-        loose = list.filter { !it.pinned }.map { it.key }.toSet()
+        loose = list.filter { !it.asked }.map { it.key }.toSet()
+        ways = list.associate { it.key to it.way }
         pictures.keys.retainAll(list.map { it.key }.toSet())
         return list.map { e ->
             val stamp = "${e.stamp}|${e.name}|${infos[e.key] != null}"
             pictures[e.key]?.takeIf { it.first == stamp }?.second ?: run {
-                val real = if (e.owner in own) appBehind(e.id, e.name) else ""
+                val real = if (e.owner in own) appBehind(if (e.way == Way.LEGACY) e.link else e.id, e.name) else ""
                 val kind = when (real) { "" -> ApplicationInfo.CATEGORY_UNDEFINED; in MUSIC_APPS -> ApplicationInfo.CATEGORY_AUDIO; else -> ApplicationInfo.CATEGORY_VIDEO }
                 pictured(e.key, e.name, picture(c, l, e, infos[e.key]), null, kind, null, real)
             }.also { pictures[e.key] = stamp to it }
         }
     }
 
+    /** Some packages show several launcher icons, each with its own name. The app list keeps one per package; the others come from here. */
+    private fun secondIcons(c: Context, l: LauncherApps): List<Entry> = runCatching {
+        l.getActivityList(null, me()).filter { it.componentName.packageName != c.packageName }.groupBy { it.componentName.packageName }.filter { it.value.size > 1 }.flatMap { (pkg, all) ->
+            val first = c.packageManager.getLaunchIntentForPackage(pkg)?.component?.className
+            val main = all.find { it.componentName.className == first } ?: all.first()
+            all.filter { it !== main && it.label.toString().trim() != main.label.toString().trim() }.distinctBy { it.label.toString() }
+                .map { Entry(pkg, entryId(it.componentName.className), it.label.toString().trim(), Way.ENTRY, true, code(c, pkg)) }
+        }
+    }.getOrDefault(emptyList())
+
     private fun pictureFile(c: Context, key: String) = File(File(c.filesDir, "shortcuts").apply { mkdirs() }, MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
     /** The shortcut's own picture, kept in a file so it is there again after a restart. */
     private fun picture(c: Context, l: LauncherApps, e: Entry, info: ShortcutInfo?): Drawable {
         val file = pictureFile(c, e.key)
-        val live = info?.let { runCatching { l.getShortcutIconDrawable(it, 480) }.getOrNull() }
+        val live = if (e.way == Way.ENTRY) runCatching { l.getActivityList(e.owner, me()).find { it.componentName.className == entryActivity(e.id) }?.getIcon(480) }.getOrNull()
+            else info?.let { runCatching { l.getShortcutIconDrawable(it, 480) }.getOrNull() }
         if (live != null) { runCatching { file.outputStream().use { live.toBitmap(288, 288).compress(Bitmap.CompressFormat.PNG, 100, it) } }; return live }
         return kept(c, file) ?: runCatching { c.packageManager.getApplicationIcon(e.owner) }.getOrElse { c.packageManager.defaultActivityIcon }
     }
@@ -155,15 +182,94 @@ object VirtualAppBridge {
 
     private fun read(c: Context): List<Entry> = runCatching {
         val a = JSONArray(file(c).getString("book", "[]"))
-        List(a.length()) { a.getJSONObject(it) }.map { Entry(it.getString("o"), it.getString("i"), it.getString("n"), it.getBoolean("p"), it.getBoolean("e"), it.getLong("s")) }
+        List(a.length()) { a.getJSONObject(it) }.map { Entry(it.getString("o"), it.getString("i"), it.getString("n"), if (it.has("w")) Way.valueOf(it.getString("w")) else if (it.getBoolean("p")) Way.PINNED else Way.MENU, it.getBoolean("e"), it.getLong("s"), it.optBoolean("l", true), it.optString("k")) }
     }.getOrDefault(emptyList())
     private fun write(c: Context, list: List<Entry>) {
-        val text = JSONArray(list.map { JSONObject().put("o", it.owner).put("i", it.id).put("n", it.name).put("p", it.pinned).put("e", it.on).put("s", it.stamp) }).toString()
+        val text = JSONArray(list.map { JSONObject().put("o", it.owner).put("i", it.id).put("n", it.name).put("w", it.way.name).put("p", it.way == Way.PINNED).put("e", it.on).put("s", it.stamp).put("l", it.listed).put("k", it.link) }).toString()
         if (text == file(c).getString("book", "[]")) return
         val keep = list.map { pictureFile(c, it.key).name }.toSet()
-        file(c).edit().putString("book", text).apply()
-        pictureFile(c, "").parentFile?.listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
+        // Written before anything else reads it again
+        file(c).edit().putString("book", text).commit()
+        pictureFile(c, "").parentFile?.listFiles()?.filter { it.name !in keep && !it.name.startsWith("wait") }?.forEach { it.delete() }
     }
+    /** Puts one entry in the book at once, with its picture, whatever Android's own list says later. */
+    @Synchronized
+    private fun keep(c: Context, e: Entry, icon: Bitmap?) {
+        if (icon != null) runCatching { pictureFile(c, e.key).outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        pictures.remove(e.key)
+        write(c, read(c).filter { it.key != e.key } + e)
+        changed()
+    }
+
+    // ---- Requests of other apps ----
+
+    /** The last request that reached this launcher, by the way it came. */
+    class Seen(val way: String, val owner: String, val name: String, val time: Long)
+    private fun saw(c: Context, way: String, owner: String, name: String) = file(c).edit().putString("seen", JSONObject().put("w", way).put("o", owner).put("n", name).put("t", System.currentTimeMillis()).toString()).apply()
+    fun lastSeen(c: Context): Seen? = runCatching { JSONObject(file(c).getString("seen", null) ?: return null).let { Seen(it.getString("w"), it.getString("o"), it.getString("n"), it.getLong("t")) } }.getOrNull()
+
+    fun asked(c: Context, info: ShortcutInfo, name: String) = saw(c, "pin", info.`package`, name)
+    /** Android's request was agreed to. Kept here as well, because some systems do not list it afterwards. */
+    fun accepted(c: Context, info: ShortcutInfo, name: String, icon: Bitmap?) = keep(c, Entry(info.`package`, info.id, name, Way.PINNED, true, info.lastChangedTimestamp, listed = false), icon)
+
+    /** An old-style shortcut that waits for the person's answer. */
+    class Waiting(val owner: String, val name: String, val link: String, val icon: Bitmap?, val web: Boolean)
+    /** Kept in memory only: a request nobody answers is forgotten with the process. */
+    val waiting = MutableStateFlow(listOf<Waiting>())
+
+    /** Reads the extras of the older shortcut protocol, from a broadcast or from an app's own shortcut picker. Null with a reason when it is not usable. */
+    @Suppress("DEPRECATION")
+    fun readOld(c: Context, i: Intent): Pair<Waiting?, Refusal> {
+        val open = runCatching { i.getParcelableExtra<Intent>(Intent.EXTRA_SHORTCUT_INTENT) }.getOrNull() ?: return null to Refusal.NO_TARGET
+        val name = i.getStringExtra(Intent.EXTRA_SHORTCUT_NAME)?.trim().orEmpty().take(60)
+        // Nothing but the start itself: no rights to files, no second hidden intent
+        open.selector = null; open.clipData = null
+        open.flags = open.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION).inv()
+        val target = open.component?.packageName ?: open.`package` ?: runCatching { open.resolveActivity(c.packageManager)?.packageName }.getOrNull()
+        val no = refusal(open.action, target, c.packageName)
+        if (no != Refusal.NONE || target == null) return null to no
+        val icon = runCatching { i.getParcelableExtra<Bitmap>(Intent.EXTRA_SHORTCUT_ICON) }.getOrNull() ?: runCatching {
+            i.getParcelableExtra<Intent.ShortcutIconResource>(Intent.EXTRA_SHORTCUT_ICON_RESOURCE)?.let { r -> c.packageManager.getResourcesForApplication(r.packageName).let { res -> res.getDrawable(res.getIdentifier(r.resourceName, null, null), null).toBitmap(288, 288) } }
+        }.getOrNull()
+        val web = open.scheme.equals("http", true) || open.scheme.equals("https", true)
+        return Waiting(target, name.ifEmpty { target }, open.toUri(Intent.URI_INTENT_SCHEME), icon?.let { if (it.width > 288 || it.height > 288) Bitmap.createScaledBitmap(it, 288, 288, true) else it }, web) to Refusal.NONE
+    }
+    /** A broadcast INSTALL_SHORTCUT arrived. Nothing is added until the person agrees. */
+    fun broadcast(c: Context, i: Intent) {
+        val (w, no) = readOld(c, i)
+        if (w == null) { saw(c, "old, refused: ${no.name}", "?", i.getStringExtra(Intent.EXTRA_SHORTCUT_NAME).orEmpty()); return }
+        saw(c, "old", w.owner, w.name)
+        if (waiting.value.any { it.link == w.link && it.name == w.name }) return
+        waiting.update { (it + w).takeLast(8) }
+        Toast.makeText(c, say("Go back to CinematicOS to add ${w.name}", "Kembali ke CinematicOS untuk menambah ${w.name}"), Toast.LENGTH_LONG).show()
+    }
+    fun answered(w: Waiting) = waiting.update { it - w }
+    fun addOld(c: Context, w: Waiting) {
+        val sum = MessageDigest.getInstance("SHA-1").digest("${w.link}|${w.name}".toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
+        keep(c, Entry(w.owner, legacyId(sum), w.name, Way.LEGACY, true, System.currentTimeMillis(), link = w.link), w.icon)
+    }
+
+    // ---- Does a request reach this launcher at all? The launcher asks itself, with the same call GBox and GSpace have. ----
+
+    const val SELF_ID = "cinematicos-self-test"
+    private var selfAt = 0L
+    /** False when Android refuses at once. The answer itself comes to PinActivity. */
+    fun selfTest(c: Context): Boolean {
+        file(c).edit().putString("self", "none").apply()
+        selfAt = SystemClock.elapsedRealtime()
+        return runCatching {
+            val m = c.getSystemService(ShortcutManager::class.java)
+            m.isRequestPinShortcutSupported && m.requestPinShortcut(ShortcutInfo.Builder(c, SELF_ID).setShortLabel("CinematicOS").setIcon(Icon.createWithResource(c, R.drawable.ic_launcher)).setIntent(Intent(c, MainActivity::class.java).setAction(Intent.ACTION_VIEW)).build(), null)
+        }.getOrDefault(false)
+    }
+    fun selfPassed(c: Context) = file(c).edit().putString("self", "ok").apply()
+    /** Null while never tried or still waiting. */
+    fun selfResult(c: Context): Boolean? = when (file(c).getString("self", null)) { "ok" -> true; "none" -> if (selfAt != 0L && SystemClock.elapsedRealtime() - selfAt < 5000) null else false; else -> null }
+    /** The app Android opens for Home. Empty when none was chosen. */
+    fun homeApp(c: Context): String = runCatching {
+        val i = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)!!.activityInfo
+        if (i.packageName == "android") "" else i.loadLabel(c.packageManager).toString()
+    }.getOrDefault("")
 
     // ---- Adding and removing. Android keeps one list of pinned shortcuts per launcher and container. ----
 
@@ -175,7 +281,13 @@ object VirtualAppBridge {
     }
     fun add(c: Context, o: Offer) = pin(c, o.owner) { it + o.id }
     /** Takes the shortcut out of the launcher. The app inside the container stays. */
-    fun remove(c: Context, key: String) = pin(c, ownerOf(key)) { it - shortcutId(key) }
+    @Synchronized
+    fun remove(c: Context, key: String): Boolean {
+        val e = read(c).find { it.key == key }
+        val done = e?.way == Way.LEGACY || pin(c, ownerOf(key)) { it - shortcutId(key) }
+        if (done) { write(c, read(c).filter { it.key != key }); changed() }
+        return done
+    }
 
     // ---- Opening ----
 
@@ -207,11 +319,29 @@ object VirtualAppBridge {
     private fun openShortcut(c: Context, key: String): LaunchResult {
         val l = apps(c); val owner = ownerOf(key); val id = shortcutId(key)
         if (installed(c, owner)?.enabled != true) return LaunchResult(LaunchResult.State.HOST_MISSING)
-        // The reason is only known while Android lets the launcher look. Without that, starting it still works for pinned ones.
+        when (ownWay(id)) {
+            Way.ENTRY -> return try { l.startMainActivity(ComponentName(owner, entryActivity(id)), me(), null, null); LaunchResult(LaunchResult.State.OK) } catch (e: Exception) { reason(e) }
+            Way.LEGACY -> {
+                val i = runCatching { Intent.parseUri(read(c).first { it.key == key }.link, Intent.URI_INTENT_SCHEME) }.getOrNull() ?: return LaunchResult(LaunchResult.State.SHORTCUT_GONE)
+                return try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); LaunchResult(LaunchResult.State.OK) } catch (e: Exception) { reason(e) }
+            }
+            else -> {}
+        }
+        // The reason is only known while Android lets the launcher look. An empty answer is no proof, so the start is tried anyway.
         val s = if (allowed(l)) runCatching { l.getShortcuts(LauncherApps.ShortcutQuery().setPackage(owner).setShortcutIds(listOf(id)).setQueryFlags(PINNED_ONES or SHOWN_ONES), me()) }.getOrNull() else null
-        if (s != null && s.isEmpty()) return LaunchResult(LaunchResult.State.SHORTCUT_GONE)
         s?.firstOrNull()?.let { if (!it.isEnabled) return LaunchResult(LaunchResult.State.SHORTCUT_OFF, it.disabledMessage?.toString().orEmpty()) }
         return try { l.startShortcut(owner, id, null, null, me()); LaunchResult(LaunchResult.State.OK) } catch (e: Exception) { reason(e) }
+    }
+    /** Whether the target is there, without opening it. Null when Android does not let the launcher look. */
+    fun targetReady(c: Context, key: String): Boolean? {
+        val l = apps(c); val owner = ownerOf(key); val id = shortcutId(key)
+        if (!isShortcut(key)) return c.packageManager.getLaunchIntentForPackage(key) != null
+        if (installed(c, owner)?.enabled != true) return false
+        return when (ownWay(id)) {
+            Way.ENTRY -> runCatching { l.isActivityEnabled(ComponentName(owner, entryActivity(id)), me()) }.getOrNull()
+            Way.LEGACY -> runCatching { Intent.parseUri(read(c).first { it.key == key }.link, Intent.URI_INTENT_SCHEME).resolveActivityInfo(c.packageManager, 0)?.exported == true }.getOrNull()
+            else -> if (!allowed(l)) null else runCatching { l.getShortcuts(LauncherApps.ShortcutQuery().setPackage(owner).setShortcutIds(listOf(id)).setQueryFlags(PINNED_ONES or SHOWN_ONES), me())?.firstOrNull()?.isEnabled }.getOrNull()
+        }
     }
 
     // ---- Evidence from this tablet, for the test page ----

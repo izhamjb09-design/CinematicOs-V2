@@ -72,6 +72,26 @@ adb shell cmd package set-home-activity $P/.MainActivity; adb install -r $O/gbox
 try "Tukar app"; sleep 2; shot b_choose 1; try "YouTube Music"; sleep 3; shot b_chosen 1; try "Buka YouTube Music"; top "CHOSEN APP"; back; adb shell settings put system user_rotation 1; sleep 5; shot b_doorport 2; adb shell settings put system user_rotation 0; sleep 4
 try Utama; sleep 1; try Tetapan; sleep 2; try "App GBox dan GSpace"; sleep 2; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; try "Ujian keserasian"; sleep 3; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; shot b_t 0; try "Salin laporan"; shot b_copied 0
 echo "BRIDGE alive after report $(adb shell pidof $P)"; for n in 1 2 3; do adb shell input keyevent BACK; sleep 1; done; adb shell input tap 2340 72; sleep 3; adb shell input keyevent 279; sleep 2; shot b_paste 0; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml | grep -oE 'text="CinematicOS[^"]*"' | cut -c1-2500 | sed 's/&#10;/\n/g' | sed 's/^/BRIDGE report: /'
+elif [ "$FOCUS" = bridgeways ]; then
+# Every way a shortcut can come, each with its own start. First while CinematicOS is not the default launcher.
+adb install -r $O/gbox/debug/*.apk >/dev/null; adb install -r $O/gspace/debug/*.apk >/dev/null; back
+vpage(){ back; try Utama; sleep 1; try Tetapan; sleep 2; try "App GBox dan GSpace"; sleep 3; }
+away(){ for n in 1 2 3; do adb shell input keyevent BACK; sleep 1; done; back; }
+vpage; see "health before" "bukan ke sini"; shot w_before 0; away
+adb shell cmd package set-home-activity $P/.MainActivity; sleep 2; vpage; see "health home" "CinematicOS. Betul."; try "2. Uji laluan shortcut"; sleep 4; see "self test" "Lulus. Permintaan sampai"; shot w_self 0; away
+box $G old "YouTube"; top "old broadcast sent"; adb shell am start -n $P/.MainActivity >/dev/null; top "old: question"; shot w_ask 0; try Tambah; sleep 3; try Aplikasi; sleep 2; see "drawer old" 'text="YouTube"'; try YouTube; top "OLD WAY GBOX"; back
+box $S old "Netflix"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try Batal; sleep 2; back; see "old refused by person" 'text="Netflix"'
+box $S old "Netflix"; adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; try Tambah; sleep 3; try Netflix; top "OLD WAY GSPACE"; back
+box $G old Web; adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; see "website said" "laman web"; try Batal; sleep 1; back
+box $G old Jahat; adb shell am start -n $P/.MainActivity >/dev/null; sleep 4; see "own app target" "Tambah Jahat"
+box $S alias on; back; try Aplikasi; sleep 3; see "second icon" "YouTube Studio"; try "YouTube Studio"; top "SECOND ICON GSPACE"; back
+box $G pin kids; try Tambah; sleep 2; back; try Aplikasi; sleep 2; see "pinned" "YouTube Kids"; shot w_apps 0
+try Utama; sleep 1; try Kids; top "KIDS PINNED"; back
+adb shell am force-stop $P; back; try Aplikasi; sleep 3; for n in YouTube Netflix "YouTube Studio" "YouTube Kids"; do see "after restart" "text=\"$n\""; done
+vpage; for n in 1 2 3; do adb shell input swipe 2380 1500 2380 600 1200; sleep 1; done; shot w_added 0; try "Tambah shortcut sendiri"; sleep 2; shot w_makers 0; try "Pembuat shortcut"; sleep 4; shot w_made 0; adb shell input swipe 2380 700 2380 1200 900; see "made" "Buatan sendiri"
+try "Ujian keserasian"; sleep 3; shot w_test 0; for n in 1 2 3; do adb shell input swipe 2380 1500 2380 600 1200; sleep 1; done; shot w_each 0; see each "sasaran ada"; see each "Terbuka"; try "Salin laporan"; sleep 1; away
+adb shell cmd package set-home-activity com.android.launcher3/.uioverrides.QuickstepLauncher; adb shell cmd package set-home-activity com.android.launcher3/.Launcher; sleep 2; back; try Aplikasi; sleep 3; see "not home" "YouTube Kids"; try "YouTube Kids"; top "PINNED, NOT HOME"; back
+adb shell cmd clipboard get-text 2>/dev/null | sed 's/^/BRIDGE report: /'
 elif [ "$FOCUS" = bridgepage ]; then
 adb shell cmd package set-home-activity $P/.MainActivity; adb install -r $O/gbox/debug/*.apk >/dev/null; back; box $G pin kids; try Tambah; sleep 1; adb shell am start -f 0x10008000 -n $G/test.Box --ez menu true >/dev/null; sleep 3; back; try Utama; sleep 1; try Kids; top "KIDS IN GBOX"; back
 try Utama; sleep 2; try Tetapan; sleep 2; try "App GBox dan GSpace"; sleep 2; shot b_page 1; see page "YouTube Kids"; see page "Sorok"; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; adb shell input swipe 2380 1500 2380 600 1200; sleep 1; see page "Maklum balas"; shot b_page2 1; try "Tambah" 0; sleep 3; shot b_page3 1

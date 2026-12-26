@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT"/>
   <application android:label="${label}">
     <activity android:name="android.app.Activity" android:exported="true">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -6,7 +7,9 @@
       <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="${host}"/></intent-filter>
     </activity>
     <activity android:name="test.Box" android:exported="true" android:launchMode="singleTop"/>
+    <activity android:name="test.Maker" android:exported="true" android:label="Pembuat shortcut" android:enabled="${maker}"><intent-filter><action android:name="android.intent.action.CREATE_SHORTCUT"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
     <activity android:name="test.Inner" android:exported="true" android:launchMode="standard"/>
+    <activity-alias android:name="test.Second" android:targetActivity="test.Inner" android:label="YouTube Studio" android:enabled="false" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
     <receiver android:name="test.Key" android:exported="false"><intent-filter><action android:name="test.key"/></intent-filter></receiver>
     <service android:name="test.Library" android:exported="true" android:enabled="${library}"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
   </application>

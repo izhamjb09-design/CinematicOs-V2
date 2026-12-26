@@ -1,5 +1,10 @@
 package com.cinematic.os
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
@@ -81,11 +86,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         private fun news(pkg: String) { if (VirtualAppBridge.isHost(pkg) || apps.value.any { isShortcut(it.pkg) && ownerOf(it.pkg) == pkg }) VirtualAppBridge.changed() }
     }
     private val shortcuts = app.getSystemService(LauncherApps::class.java)
+    private val older = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { runCatching { VirtualAppBridge.broadcast(c, i) } } }
     init {
         runCatching { shortcuts.registerCallback(watch, Handler(Looper.getMainLooper())) }
+        // The older way to send a shortcut. Android hands it only to launchers that are running, so it is received here and not in the manifest.
+        runCatching { ContextCompat.registerReceiver(app, older, IntentFilter("com.android.launcher.action.INSTALL_SHORTCUT"), ContextCompat.RECEIVER_EXPORTED) }
         viewModelScope.launch { VirtualAppBridge.changes.drop(1).collect { if (visible) refresh() else stale = true } }
     }
-    override fun onCleared() { runCatching { shortcuts.unregisterCallback(watch) }; super.onCleared() }
+    override fun onCleared() { runCatching { shortcuts.unregisterCallback(watch) }; runCatching { getApplication<Application>().unregisterReceiver(older) }; super.onCleared() }
     fun setBanners(wanted: Boolean) { if (wanted != banners) { banners = wanted; refresh() } }
     fun trim() = repo.trim()
 

@@ -17,5 +17,10 @@ fun main() {
     eq("finding never full", gradeFinding(true, true, 9), Grade.PARTLY); eq("finding no home", gradeFinding(true, false, 9), Grade.NOT_TESTED)
     eq("start", listOf(gradeStart(emptyList()), gradeStart(listOf(true)), gradeStart(listOf(true, false)), gradeStart(listOf(false))), listOf(Grade.NOT_TESTED, Grade.SUPPORTED, Grade.PARTLY, Grade.NOT_SUPPORTED))
     eq("media all", gradeMedia(true, MEDIA_PARTS.toSet(), true), Grade.SUPPORTED); eq("media some", gradeMedia(true, setOf("title"), true), Grade.PARTLY); eq("media silent", gradeMedia(true, null, false), Grade.NOT_TESTED); eq("media loud", gradeMedia(true, null, true), Grade.NOT_SUPPORTED); eq("media closed", gradeMedia(false, MEDIA_PARTS.toSet(), true), Grade.NOT_TESTED)
+    for (id in listOf(legacyId("ab12"), entryId("com.x.Second"))) { val k = shortcutKey(GBOX, id); eq("own id", shortcutId(k), id); eq("own id shortcut", isShortcut(k) && ownerOf(k) == GBOX, true) }
+    eq("ways", listOf(ownWay(legacyId("a")), ownWay(entryId("b")), ownWay("app:kids")), listOf(Way.LEGACY, Way.ENTRY, null)); eq("activity", entryActivity(entryId("com.x.Y")), "com.x.Y")
+    eq("link", appBehind("intent:#Intent;component=com.gbox.android/.Go;S.pkg=com.google.android.apps.youtube.kids;end", "x"), YT_KIDS)
+    eq("refusals", listOf(refusal("android.intent.action.CALL", "a", "me"), refusal(null, null, "me"), refusal("x", "me", "me"), refusal("x", "a", "me")), listOf(Refusal.CALL, Refusal.NO_TARGET, Refusal.OWN_APP, Refusal.NONE))
+    eq("way grades", listOf(gradeWay(true, null, false), gradeWay(true, true, false), gradeWay(true, false, false), gradeWay(true, false, true), gradeWay(false, null, false)), listOf(Grade.NOT_TESTED, Grade.SUPPORTED, Grade.NOT_SUPPORTED, Grade.SUPPORTED, Grade.NOT_TESTED))
     println(if (bad == 0) "SEMUA LULUS" else "$bad GAGAL")
 }

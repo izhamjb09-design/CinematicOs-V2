@@ -1,9 +1,11 @@
 package com.cinematic.os
 
 import android.content.pm.LauncherApps
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,36 +26,58 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 
 /**
- * Android opens this small question at the default launcher when another app, such as GBox, asks to put a shortcut on the Home Screen.
- * Without it Android tells those apps that the launcher takes no shortcuts. Nothing is added before the person agrees.
+ * Asks before a shortcut of another app is added. Android opens it at the default launcher for its own requests (pinned shortcuts);
+ * the launcher opens it for a request that came by the older broadcast. Nothing is added before the person agrees.
  */
 class PinActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val launcher = getSystemService(LauncherApps::class.java)
+        val old = if (intent.getBooleanExtra(WAITING, false)) VirtualAppBridge.waiting.value.firstOrNull() else null
+        if (old != null) {
+            ask(old.name, old.icon ?: iconOf(old.owner), old.owner, appBehind(old.link, old.name), old.web, { VirtualAppBridge.answered(old) }) { VirtualAppBridge.addOld(this, old); true }
+            return
+        }
         val request = runCatching { launcher.getPinItemRequest(intent) }.getOrNull()
         val info = request?.takeIf { it.isValid && it.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT }?.shortcutInfo
         if (request == null || info == null) { finish(); return }
+        if (info.`package` == packageName) {
+            // The launcher's own test request: that it got here is the whole result
+            if (info.id == VirtualAppBridge.SELF_ID) { VirtualAppBridge.selfPassed(this); Toast.makeText(this, say("Passed: shortcut requests reach CinematicOS", "Lulus: permintaan shortcut sampai ke CinematicOS"), Toast.LENGTH_LONG).show() }
+            finish(); return
+        }
         val name = (info.shortLabel ?: info.longLabel ?: info.id).toString()
-        val icon = runCatching { launcher.getShortcutIconDrawable(info, 480) }.getOrNull() ?: runCatching { packageManager.getApplicationIcon(info.`package`) }.getOrNull()
-        val from = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(info.`package`, 0)).toString() }.getOrDefault("")
-        val kids = containerOf(info.`package`, from) != null && appBehind(info.id, name) == YT_KIDS
+        VirtualAppBridge.asked(this, info, name)
+        val icon = runCatching { launcher.getShortcutIconDrawable(info, 480)?.toBitmap(288, 288) }.getOrNull() ?: iconOf(info.`package`)
+        ask(name, icon, info.`package`, appBehind(info.id, name), false, {}) {
+            runCatching { request.isValid && request.accept() }.getOrDefault(false).also { if (it) VirtualAppBridge.accepted(this, info, name, icon) }
+        }
+    }
+    private fun iconOf(pkg: String): Bitmap? = runCatching { packageManager.getApplicationIcon(pkg).toBitmap(288, 288) }.getOrNull()
+
+    private fun ask(name: String, icon: Bitmap?, owner: String, real: String, web: Boolean, closed: () -> Unit, add: () -> Boolean) {
+        val from = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(owner, 0)).toString() }.getOrDefault(owner)
+        val kids = containerOf(owner, from) != null && real == YT_KIDS && !web
+        val close = { closed(); finish() }
+        onBackPressedDispatcher.addCallback(this) { close() }
         setContent {
             MaterialTheme(darkColorScheme(primary = Color(0xFF8FB4FF), onPrimary = Color(0xFF0E1730), surface = Color(0xFF1B2030), onSurface = Color(0xFFEFF2F8))) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)).clickable(remember { MutableInteractionSource() }, null) { finish() }, Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)).clickable(remember { MutableInteractionSource() }, null) { close() }, Alignment.Center) {
                     Surface(Modifier.padding(24.dp).widthIn(max = 460.dp).clickable(remember { MutableInteractionSource() }, null) {}, shape = RoundedCornerShape(30.dp), color = MaterialTheme.colorScheme.surface) {
                         Column(Modifier.padding(28.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-                            icon?.let { Image(remember { it.toBitmap(288, 288).asImageBitmap() }, null, Modifier.size(96.dp).clip(RoundedCornerShape(24.dp))) }
+                            icon?.let { Image(remember { it.asImageBitmap() }, null, Modifier.size(96.dp).clip(RoundedCornerShape(24.dp))) }
                             Text(say("Add $name to CinematicOS?", "Tambah $name ke CinematicOS?"), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
-                            Text(if (kids) say("From $from. The Kids tab will open this app.", "Daripada $from. Tab Kids akan membuka app ini.") else say("From $from. It appears among your apps.", "Daripada $from. Ia akan muncul bersama app lain."),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+                            Text(when {
+                                web -> say("From $from. This one opens a website, not an app.", "Daripada $from. Yang ini membuka laman web, bukan app.")
+                                kids -> say("From $from. The Kids tab will open this app.", "Daripada $from. Tab Kids akan membuka app ini.")
+                                else -> say("From $from. It appears among your apps.", "Daripada $from. Ia akan muncul bersama app lain.")
+                            }, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .8f), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TextButton({ finish() }) { Text(say("Cancel", "Batal")) }
+                                TextButton({ close() }) { Text(say("Cancel", "Batal")) }
                                 Button({
-                                    val ok = runCatching { request.isValid && request.accept() }.getOrDefault(false)
-                                    if (ok) VirtualAppBridge.changed()
+                                    val ok = add()
                                     Toast.makeText(this@PinActivity, if (ok) say("$name added", "$name sudah ditambah") else say("Android did not accept it. Try again.", "Android tidak menerimanya. Cuba sekali lagi."), Toast.LENGTH_SHORT).show()
-                                    finish()
+                                    close()
                                 }) { Text(say("Add", "Tambah")) }
                             }
                         }
@@ -62,4 +86,5 @@ class PinActivity : ComponentActivity() {
             }
         }
     }
+    companion object { const val WAITING = "waiting" }
 }

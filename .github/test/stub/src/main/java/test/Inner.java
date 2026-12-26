@@ -8,7 +8,7 @@ import android.widget.TextView;
 public class Inner extends Activity {
     static MediaSession s; static int n = 5;
     static void state(int st, long at) { s.setPlaybackState(new PlaybackState.Builder().setState(st, at, 1f).setActions(823).build()); }
-    @Override protected void onCreate(Bundle b) { super.onCreate(b); String app = getIntent().getStringExtra("app");
+    @Override protected void onCreate(Bundle b) { super.onCreate(b); String app = getIntent().getStringExtra("app"); if (app == null) app = "YouTube Studio";
         TextView t = new TextView(this); t.setTextSize(44); t.setGravity(17); t.setTextColor(-1); t.setBackgroundColor(app.contains("Kids") ? 0xFFB71C1C : 0xFF37474F); t.setText("APP UJIAN: " + app + "\ndalam " + getApplicationInfo().loadLabel(getPackageManager())); setContentView(t);
         if (app.contains("Music") && s == null) { s = new MediaSession(this, "dalam-kotak"); Library.show(s, n); state(3, 30000);
             s.setCallback(new MediaSession.Callback() { @Override public void onSkipToNext() { Library.show(s, ++n); state(3, 0); } @Override public void onSkipToPrevious() { Library.show(s, --n); state(3, 0); } @Override public void onPause() { state(2, 42000); } @Override public void onPlay() { state(3, 42000); } }); s.setActive(true); }

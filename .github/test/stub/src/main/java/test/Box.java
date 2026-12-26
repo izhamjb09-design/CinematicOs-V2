@@ -16,5 +16,10 @@ public class Box extends Activity {
         android.util.Log.i("BoxUji", getPackageName() + " supported=" + m.isRequestPinShortcutSupported() + " pin=" + pin);
         if (pin != null) { i.removeExtra("pin"); String name = pin.equals("kids") ? "YouTube Kids" : pin.equals("music") ? "YouTube Music" : pin; android.util.Log.i("BoxUji", "asked=" + m.requestPinShortcut(make("app:" + pin + ",0/1", name), null)); }
         if (i.hasExtra("menu")) m.setDynamicShortcuts(Arrays.asList(make("feedback", "Maklum balas"), make("com.google.android.youtube", "YouTube")));
+        // The older way GBox still holds the permission for: a broadcast with the name, the picture and the intent
+        String old = i.getStringExtra("old"); if (old != null) { i.removeExtra("old"); Intent o = new Intent("open").setClassName(getPackageName(), "test.Inner").putExtra("app", old);
+            if (old.equals("Web")) o = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtubekids.com/")); if (old.equals("Jahat")) o = new Intent("x").setClassName("com.cinematic.os", "com.cinematic.os.PinActivity");
+            Intent x = new Intent("com.android.launcher.action.INSTALL_SHORTCUT"); x.putExtra(Intent.EXTRA_SHORTCUT_INTENT, o); x.putExtra(Intent.EXTRA_SHORTCUT_NAME, old); x.putExtra(Intent.EXTRA_SHORTCUT_ICON, icon(old)); sendBroadcast(x); }
+        if (i.hasExtra("alias")) getPackageManager().setComponentEnabledSetting(new ComponentName(getPackageName(), "test.Second"), i.getStringExtra("alias").equals("on") ? 1 : 2, 1);
         if (i.hasExtra("drop")) m.disableShortcuts(Arrays.asList("app:" + i.getStringExtra("drop") + ",0/1"), "App ini sudah dibuang daripada kotak ujian"); }
 }

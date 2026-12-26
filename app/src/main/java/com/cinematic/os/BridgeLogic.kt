@@ -41,6 +41,34 @@ fun shortcutKey(owner: String, id: String) = "$MARK$owner/" + URLEncoder.encode(
 fun ownerOf(key: String) = if (isShortcut(key)) key.removePrefix(MARK).substringBefore('/') else key
 fun shortcutId(key: String): String = runCatching { URLDecoder.decode(key.substringAfter('/'), "UTF-8") }.getOrDefault("")
 
+/**
+ * How an entry reached the launcher. Every way is one Android or its launchers have always offered to other apps:
+ *  PINNED  Android's own request, kept by Android itself
+ *  MENU    an entry of the app's long-press menu
+ *  LEGACY  the older broadcast INSTALL_SHORTCUT, which carries the name, the picture and the intent. The launcher keeps it itself
+ *  ENTRY   one more launcher icon that the same package shows
+ */
+enum class Way { PINNED, MENU, LEGACY, ENTRY }
+private const val LEGACY_ID = "\u0001i:"
+private const val ENTRY_ID = "\u0001a:"
+fun legacyId(sum: String) = LEGACY_ID + sum
+fun entryId(activity: String) = ENTRY_ID + activity
+fun entryActivity(id: String) = id.removePrefix(ENTRY_ID)
+/** Null for the shortcuts Android keeps: whether those are PINNED or MENU is only known from Android. */
+fun ownWay(id: String): Way? = when { id.startsWith(LEGACY_ID) -> Way.LEGACY; id.startsWith(ENTRY_ID) -> Way.ENTRY; else -> null }
+
+/** What an old-style shortcut wants to open. Only plain starts of another app's screen are taken. */
+enum class Refusal { NONE, NO_TARGET, OWN_APP, CALL }
+fun refusal(action: String?, target: String?, self: String) = when {
+    action == "android.intent.action.CALL" || action.orEmpty().startsWith("android.intent.action.CALL_") -> Refusal.CALL
+    target == null -> Refusal.NO_TARGET
+    target == self -> Refusal.OWN_APP
+    else -> Refusal.NONE
+}
+
+/** An accepted shortcut stays although Android does not list it, until Android has listed it once. After that, missing means removed. */
+fun staysWithoutAndroid(listedOnce: Boolean) = !listedOnce
+
 // ---- Which app is behind a shortcut ----
 
 private val byName = mapOf("youtubekids" to YT_KIDS, "ytkids" to YT_KIDS, "youtubemusic" to YT_MUSIC, "ytmusic" to YT_MUSIC, "youtube" to "com.google.android.youtube",
@@ -81,6 +109,12 @@ fun gradeApp(found: Boolean, opened: Boolean?, container: Boolean, searched: Boo
 }
 /** A container shows only what the person makes a shortcut for, so this never reaches "supported". */
 fun gradeFinding(container: Boolean, home: Boolean, shortcuts: Int) = if (container && home && shortcuts > 0) Grade.PARTLY else Grade.NOT_TESTED
+/** Whether other apps' requests reach this launcher. [passed]: result of the launcher's own test request, null when never tried. */
+fun gradeWay(home: Boolean, passed: Boolean?, received: Boolean) = when {
+    received || passed == true -> Grade.SUPPORTED
+    passed == false -> Grade.NOT_SUPPORTED
+    else -> Grade.NOT_TESTED
+}
 fun gradeStart(results: List<Boolean>) = when {
     results.isEmpty() -> Grade.NOT_TESTED
     results.all { it } -> Grade.SUPPORTED

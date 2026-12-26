@@ -43,7 +43,8 @@ fun openHomeSetting(c: Context) = start(c, Intent(Settings.ACTION_HOME_SETTINGS)
 /** Apps the person may point at. Browsers, and shortcuts made by them, are left out: those would open a website. */
 fun kidsChoices(c: Context, apps: List<App>): List<App> {
     val browsers = takers(c, "https://example.com/").map { it.packageName }.toSet()
-    return apps.filter { a -> val owner = ownerOf(a.pkg); owner !in browsers && isShortcut(a.pkg) == VirtualAppBridge.isHost(owner) }
+    // A helper such as Shortcut Maker owns the shortcuts it makes, so those of other apps count as well; only the containers themselves do not
+    return apps.filter { a -> val owner = ownerOf(a.pkg); owner !in browsers && (isShortcut(a.pkg) || !VirtualAppBridge.isHost(owner)) }
         .sortedByDescending { if (it.real == YT_KIDS) 2 else if (it.name.contains("kids", true)) 1 else 0 }
 }
 

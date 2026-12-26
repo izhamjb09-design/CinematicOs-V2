@@ -8,6 +8,8 @@ import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.delay
 
 @Composable
@@ -38,13 +41,13 @@ fun ColumnScope.VirtualPage(apps: List<App>, hidden: Set<String>, hide: (App) ->
     val context = LocalContext.current
     val hosts = VirtualAppBridge.hosts
     Small(say("Android does not list apps inside GBox and GSpace. They reach the launcher through a shortcut, which you make once per app.", "Android tidak menyenaraikan app di dalam GBox dan GSpace. App itu sampai ke launcher melalui shortcut, yang dibuat sekali bagi setiap app."))
-    if (!VirtualAppBridge.home) PanelRow(say("Make CinematicOS the default launcher", "Jadikan CinematicOS launcher utama"), say("Android sends shortcuts only to the default launcher", "Android hanya menghantar shortcut kepada launcher utama"), "home", Color(0xFFE0803A)) { openHomeSetting(context) }
     listOf(Place.GBOX to GBOX, Place.GSPACE to GSPACE).forEach { (place, pkg) ->
         val h = hosts.find { it.place == place }
         PanelRow(place.label, if (h != null) say("Installed", "Dipasang") + (if (h.version.isEmpty()) "" else say(" · version ", " · versi ") + h.version) else say("Not installed. Opens AppGallery.", "Belum dipasang. Membuka AppGallery."), "icons", if (h != null) Color(0xFF3F8F5F) else Color(0xFF7A7F8A)) {
             if (h != null) VirtualAppBridge.open(context, h.pkg, h.name) else openStore(context, pkg)
         }
     }
+    ShortcutHealth(apps)
     Title(say("How to add an app", "Cara menambah app"))
     Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { ShortcutSteps(say("the app", "app itu")) }
     val added = apps.filter { isShortcut(it.pkg) }
@@ -55,12 +58,13 @@ fun ColumnScope.VirtualPage(apps: List<App>, hidden: Set<String>, hide: (App) ->
             Image(a.icon, null, Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)))
             Column(Modifier.weight(1f)) {
                 Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                Text(hosts.find { it.pkg == ownerOf(a.pkg) }?.name ?: say("Shortcut of another app", "Shortcut app lain"), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodyMedium)
+                Text(sourceOf(a) + " · " + wayWord(VirtualAppBridge.ways[a.pkg]), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodyMedium)
             }
             if (a.pkg in VirtualAppBridge.loose) TextButton({ hide(a) }) { Text(if (a.pkg in hidden) say("Show", "Tunjuk") else say("Hide", "Sorok")) }
             else TextButton({ if (!VirtualAppBridge.remove(context, a.pkg)) note(context, say("Only the default launcher can remove it", "Hanya launcher utama boleh membuangnya")) }) { Text(say("Remove", "Buang")) }
         }
     }
+    OwnShortcut()
     val offers = VirtualAppBridge.offers
     if (offers.isNotEmpty()) {
         Title(say("Also shown by GBox or GSpace", "Turut ditunjukkan oleh GBox atau GSpace"))
@@ -69,6 +73,77 @@ fun ColumnScope.VirtualPage(apps: List<App>, hidden: Set<String>, hide: (App) ->
     Spacer(Modifier.height(10.dp))
     PanelRow(say("Look again", "Cari semula"), say("The list also updates by itself", "Senarai juga dikemas kini sendiri"), "restore", Color(0xFF2F8FD8)) { refresh(); note(context, say("List read again", "Senarai dibaca semula")) }
     PanelRow(say("Compatibility test", "Ujian keserasian"), say("What works on this tablet", "Apa yang berfungsi pada tablet ini"), "system", Color(0xFF8B5CF6), click = tests)
+}
+
+/** The app that made the shortcut, by its own name. */
+@Composable
+private fun sourceOf(a: App): String { val c = LocalContext.current; return remember(a) { ownerName(c, a.pkg) } }
+private fun ownerName(c: Context, key: String) = ownerOf(key).let { p -> VirtualAppBridge.hosts.find { it.pkg == p }?.name ?: runCatching { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(p, 0)).toString() }.getOrDefault(p) }
+private fun wayWord(w: Way?) = when (w) {
+    Way.PINNED -> say("Android shortcut", "shortcut Android"); Way.LEGACY -> say("older shortcut", "shortcut cara lama")
+    Way.ENTRY -> say("second icon of the app", "ikon kedua app itu"); Way.MENU -> say("from its own menu", "daripada menunya sendiri"); null -> "Android"
+}
+private fun seenWord(s: VirtualAppBridge.Seen) = "${s.name} · " + DateFormat.format("d/M HH:mm", s.time) + if (s.way == "pin") "" else if (s.way == "old") say(" · older way", " · cara lama") else say(" · refused", " · ditolak")
+
+/** Where a shortcut can get stuck, in the order it travels. Every line is read from the tablet. */
+@Composable
+private fun ColumnScope.ShortcutHealth(apps: List<App>) {
+    val context = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    WhileVisible(Unit) { while (true) { tick++; delay(1500) } }
+    val home = remember(tick) { VirtualAppBridge.homeApp(context) }
+    val self = remember(tick) { VirtualAppBridge.selfResult(context) }
+    val last = remember(tick, apps) { VirtualAppBridge.lastSeen(context) }
+    Title(say("If a shortcut does not appear", "Kalau shortcut tak keluar"))
+    PanelRow(say("1. Default launcher", "1. Launcher utama"), if (VirtualAppBridge.home) say("CinematicOS. Correct.", "CinematicOS. Betul.") else home.ifEmpty { say("none chosen", "belum dipilih") } + say(". Shortcuts go there, not here.", ". Shortcut pergi ke situ, bukan ke sini."), "home", if (VirtualAppBridge.home) Color(0xFF3F8F5F) else Color(0xFFC0392B)) { openHomeSetting(context) }
+    PanelRow(say("2. Test the way", "2. Uji laluan shortcut"), when (self) {
+        true -> say("Passed. Requests reach CinematicOS.", "Lulus. Permintaan sampai ke CinematicOS.")
+        false -> say("Failed. This system does not hand shortcut requests to CinematicOS.", "Gagal. Sistem ini tidak menyerahkan permintaan shortcut kepada CinematicOS.")
+        null -> say("Press to send a test request", "Tekan untuk menghantar permintaan ujian")
+    }, "system", when (self) { true -> Color(0xFF3F8F5F); false -> Color(0xFFC0392B); null -> Color(0xFF8B5CF6) }) {
+        if (!VirtualAppBridge.selfTest(context)) note(context, say("Android refused the test request", "Android menolak permintaan ujian"))
+    }
+    VirtualAppBridge.hosts.forEach { h ->
+        PanelRow(say("3. Permission of ", "3. Izin ") + h.name, say("In its app settings: Permissions, all permissions, \"Create home screen shortcuts\" on", "Dalam tetapan app itu: Permissions, semua izin, hidupkan \"Create home screen shortcuts\""), "icons", Color(0xFF2F8FD8)) {
+            runCatching { context.startActivity(android.content.Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${h.pkg}"))) }
+        }
+    }
+    Small(say("Last request received: ", "Permintaan terakhir diterima: ") + (last?.let(::seenWord) ?: say("none", "tiada")))
+    Small(say("Shortcuts already on Huawei's home screen stay there; Android shows them to no other launcher. Remove them there and make them again.", "Shortcut yang sudah ada di skrin utama Huawei kekal di situ; Android tidak menunjukkannya kepada launcher lain. Buang di situ dan buat semula."))
+}
+
+/** Apps that offer shortcuts of their own, such as Shortcut Maker. The person picks inside that app. */
+@Composable
+private fun ColumnScope.OwnShortcut() {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        if (data != null) note(context, when (takeShortcut(context, data)) { null -> say("This app gave no usable shortcut", "App itu tidak memberi shortcut yang boleh digunakan"); else -> say("Added", "Sudah ditambah") })
+    }
+    PanelRow(say("Add a shortcut yourself", "Tambah shortcut sendiri"), say("From an app that can make them", "Daripada app yang boleh membuatnya"), "icons", Color(0xFFB7791F)) { open = !open }
+    if (open) {
+        val pm = context.packageManager
+        val makers = remember { pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_CREATE_SHORTCUT), 0).filter { it.activityInfo.exported && it.activityInfo.packageName != context.packageName }.sortedBy { it.loadLabel(pm).toString().lowercase() } }
+        if (makers.isEmpty()) Small(say("No app on this tablet offers this. Shortcut Maker does, for example.", "Tiada app dalam tablet ini menawarkannya. Shortcut Maker, contohnya, boleh."))
+        makers.forEach { m -> PanelRow(remember(m) { m.loadLabel(pm).toString() }, remember(m) { m.activityInfo.applicationInfo.loadLabel(pm).toString() }) {
+            runCatching { pick.launch(android.content.Intent(android.content.Intent.ACTION_CREATE_SHORTCUT).setClassName(m.activityInfo.packageName, m.activityInfo.name)) }.onFailure { note(context, say("This app did not open", "App itu tidak dapat dibuka")) }
+        } }
+    }
+}
+/** The answer of a shortcut picker: Android's own request, or the older extras. Returns its name, or null. */
+private fun takeShortcut(c: Context, data: android.content.Intent): String? {
+    val l = c.getSystemService(android.content.pm.LauncherApps::class.java)
+    val request = runCatching { l.getPinItemRequest(data) }.getOrNull()
+    val info = request?.shortcutInfo
+    if (request != null && info != null) {
+        val name = (info.shortLabel ?: info.longLabel ?: info.id).toString()
+        val icon = runCatching { l.getShortcutIconDrawable(info, 480)?.toBitmap(288, 288) }.getOrNull()
+        if (!runCatching { request.accept() }.getOrDefault(false)) return null
+        VirtualAppBridge.accepted(c, info, name, icon); return name
+    }
+    val old = VirtualAppBridge.readOld(c, data).first ?: return null
+    VirtualAppBridge.addOld(c, old); return old.name
 }
 
 private class Check(val name: String, val grade: Grade, val why: String)
@@ -121,6 +196,14 @@ private fun checks(c: Context, apps: List<App>, kids: App?): List<Check> {
             add(Check(say("${p.label} on this tablet", "${p.label} dalam tablet ini"), if (h != null) Grade.SUPPORTED else Grade.NOT_SUPPORTED, if (h != null) say("Installed", "Dipasang") + (if (h.version.isEmpty()) "." else say(", version ", ", versi ") + h.version + ".") else say("Not installed.", "Belum dipasang.")))
         }
         add(Check(say("Finding Android apps", "Mengesan app Android"), if (native > 0) Grade.SUPPORTED else Grade.NOT_SUPPORTED, say("$native apps found.", "$native app dijumpai.")))
+        val self = VirtualAppBridge.selfResult(c); val last = VirtualAppBridge.lastSeen(c)
+        add(Check(say("Shortcut requests reach CinematicOS", "Permintaan shortcut sampai ke CinematicOS"), gradeWay(home, self, last != null && home), when {
+            !home -> say("Not the default launcher. Shortcuts go to ", "Bukan launcher utama. Shortcut pergi ke ") + VirtualAppBridge.homeApp(c).ifEmpty { "Android" } + "."
+            last != null -> say("Last one: ", "Yang terakhir: ") + seenWord(last) + "."
+            self == true -> say("The test request arrived. None from another app yet.", "Permintaan ujian sampai. Belum ada daripada app lain.")
+            self == false -> say("The test request did not arrive. This system keeps them for its own launcher.", "Permintaan ujian tidak sampai. Sistem ini menyimpannya untuk launchernya sendiri.")
+            else -> say("Not tried. Use \"Test the way\" on the page before.", "Belum dicuba. Guna \"Uji laluan shortcut\" di halaman sebelum ini.")
+        }))
         add(Check(say("Finding apps in GBox and GSpace", "Mengesan app dalam GBox dan GSpace"), gradeFinding(hosts.isNotEmpty(), home, inside.size), when {
             hosts.isEmpty() -> say("GBox and GSpace are not installed.", "GBox dan GSpace belum dipasang.")
             !home -> say("CinematicOS is not the default launcher, so Android does not let it look.", "CinematicOS bukan launcher utama, jadi Android tidak membenarkannya melihat.")
@@ -145,7 +228,14 @@ private fun report(c: Context, list: List<Check>, apps: List<App>): String = bui
     appendLine("CinematicOS $v · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.DISPLAY}")
     list.forEach { appendLine("[${it.grade}] ${it.name}: ${it.why}") }
     appendLine("home=${VirtualAppBridge.home} hosts=" + VirtualAppBridge.hosts.joinToString { "${it.pkg}/${it.version}" })
-    apps.filter { isShortcut(it.pkg) }.forEach { appendLine("shortcut ${ownerOf(it.pkg)} id=${shortcutId(it.pkg)} name=${it.name} app=${it.inner.ifEmpty { "?" }}") }
+    appendLine("home app=${VirtualAppBridge.homeApp(c).ifEmpty { "-" }} self test=${VirtualAppBridge.selfResult(c)} last request=" + (VirtualAppBridge.lastSeen(c)?.let { "${it.way} ${it.owner} ${DateFormat.format("d/M HH:mm", it.time)}" } ?: "-"))
+    apps.filter { isShortcut(it.pkg) }.forEach { val t = VirtualAppBridge.trial(c, it.pkg); appendLine("shortcut ${ownerOf(it.pkg)} way=${VirtualAppBridge.ways[it.pkg]} id=${shortcutId(it.pkg).filter { ch -> ch >= ' ' }} name=${it.name} app=${it.inner.ifEmpty { "?" }} target=${VirtualAppBridge.targetReady(c, it.pkg)} start=${t?.state ?: "-"} opened=${t?.opened ?: "-"} ${t?.detail.orEmpty()}") }
+    // Public facts from the containers' own manifests: which screens other apps may open at all
+    VirtualAppBridge.hosts.forEach { h -> runCatching {
+        val p = c.packageManager.getPackageInfo(h.pkg, android.content.pm.PackageManager.GET_ACTIVITIES or android.content.pm.PackageManager.GET_PERMISSIONS)
+        appendLine("${h.pkg} target=${p.applicationInfo?.targetSdkVersion} shortcut permission=" + p.requestedPermissions.orEmpty().filter { "SHORTCUT" in it.uppercase() }.joinToString { it.substringAfterLast('.') }.ifEmpty { "-" })
+        appendLine("  open screens: " + p.activities.orEmpty().filter { it.exported }.take(40).joinToString { it.name.removePrefix(h.pkg) })
+    } }
     VirtualAppBridge.offers.forEach { appendLine("offer ${it.owner} id=${it.id} name=${it.name}") }
     musicSessions(c)?.forEach { m -> appendLine("session ${m.packageName}" + (runCatching { " tag=${m.tag}" }.getOrDefault("")) + " parts=${mediaParts(m).joinToString("+")}") } ?: appendLine("sessions: no access")
     hostNotes().forEach { n -> appendLine("note ${n.packageName} buttons=${n.notification.actions?.size ?: 0} token=${n.notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION)}") }
@@ -166,6 +256,26 @@ fun ColumnScope.CompatPage(apps: List<App>, kids: App?, open: (App) -> Unit) {
                 Text(r.grade.word(), Modifier.background(r.grade.color(), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelMedium)
             }
             Text(r.why, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .75f), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    // Each shortcut on its own: where it is from, whether its target is there, and what happened when it was opened
+    val inside = apps.filter { isShortcut(it.pkg) }
+    if (inside.isNotEmpty()) {
+        Title(say("Each shortcut", "Setiap shortcut"))
+        Small(say("Press one to test it, then come back here.", "Tekan satu untuk mengujinya, kemudian kembali ke sini."))
+        inside.forEach { a ->
+            val t = remember(a, tick) { VirtualAppBridge.trial(context, a.pkg) }
+            val ready = remember(a, tick) { VirtualAppBridge.targetReady(context, a.pkg) }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open(a) }.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Image(a.icon, null, Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+                Column(Modifier.weight(1f)) {
+                    Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    Text(say("Source: ", "Sumber: ") + sourceOf(a) + " (" + wayWord(VirtualAppBridge.ways[a.pkg]) + ") · " + when (ready) { true -> say("target there", "sasaran ada"); false -> say("target missing", "sasaran tiada"); null -> say("target cannot be checked", "sasaran tak dapat disemak") },
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = .75f), style = MaterialTheme.typography.bodyMedium)
+                }
+                val g = when (t?.opened) { true -> Grade.SUPPORTED; false -> Grade.NOT_SUPPORTED; null -> if (t == null) Grade.NOT_TESTED else Grade.PARTLY }
+                Text(when (g) { Grade.SUPPORTED -> say("Opened", "Terbuka"); Grade.NOT_SUPPORTED -> say("Failed", "Gagal"); Grade.PARTLY -> say("Not seen", "Tak kelihatan"); else -> g.word() }, Modifier.background(g.color(), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
     Spacer(Modifier.height(8.dp))
