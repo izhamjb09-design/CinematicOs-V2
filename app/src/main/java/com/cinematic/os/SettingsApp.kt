@@ -126,8 +126,10 @@ fun SettingsApp(page: String, screen: ImageBitmap?, first: String?, go: (String)
             val shown = if (two && page == "main") SET_CATEGORIES[0].id else page
             fun back() { val up = if (page == first) null else parentPage(page); if (query.isNotEmpty()) query = "" else if (up != null) go(up) else if (!two && page != "main" && page != first) go("main") else close() }
             BackHandler { back() }
+            // The keyboard leaves with the search, so the page found is in full view
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-                if (two || page == "main") SideBar(categoryOf(shown), two, query, { query = it }, close, if (two) Modifier.width(barWidth) else Modifier.weight(1f)) { query = ""; go(it) }
+                if (two || page == "main") SideBar(categoryOf(shown), two, query, { query = it }, close, if (two) Modifier.width(barWidth) else Modifier.weight(1f)) { focus.clearFocus(); query = ""; go(it) }
                 if (two) Spacer(Modifier.width(22.dp))
                 if (two || page != "main") Column(Modifier.weight(1f).fillMaxHeight().padding(top = 22.dp)) {
                     val searching = query.isNotBlank()
@@ -136,7 +138,7 @@ fun SettingsApp(page: String, screen: ImageBitmap?, first: String?, go: (String)
                         Text(if (searching) say("Search results", "Hasil carian") else pageName(shown), Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium)
                         IconButton(close, Modifier.semantics { contentDescription = tr("Close") }) { LineIcon("close") }
                     }
-                    if (searching) Results(query.trim(), true) { query = ""; go(it) }
+                    if (searching) Results(query.trim(), true) { focus.clearFocus(); query = ""; go(it) }
                     else AnimatedContent(shown, Modifier.fillMaxSize(), transitionSpec = { moves.page(parentPage(targetState) == initialState || parentPage(initialState) == null) }, label = "settings page") { p ->
                         Column(Modifier.fillMaxSize().smoothScroll().widthIn(max = 820.dp).padding(bottom = 40.dp)) { content(p) }
                     }

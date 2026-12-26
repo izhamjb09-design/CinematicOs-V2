@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
             android.view.MotionEvent.ACTION_MOVE -> {
                 // Opened here, while the finger moves: Android may cancel the gesture once its own bar is involved
                 val d = resources.displayMetrics.density
-                if (edgeOpen) EdgeRule.side(edgeLevel, edgeX / d, edgeStart / d, (event.rawX - edgeX) / d, (event.rawY - edgeStart) / d, window.decorView.width / d, event.pointerCount)?.let { edgeOpen = false; android.util.Log.i("CineEdge", "swipe $it"); edgeSwipe?.invoke(it == Side.LEFT) }
+                if (edgeOpen) EdgeRule.side(edgeLevel, edgeX / d, edgeStart / d, (event.rawX - edgeX) / d, (event.rawY - edgeStart) / d, window.decorView.width / d, event.pointerCount)?.let { edgeOpen = false; edgeSwipe?.invoke(it == Side.LEFT) }
                 if (edgeTouch && event.rawY - edgeStart > 16 * resources.displayMetrics.density) {
                 edgeTouch = false
                 edgeAt = android.os.SystemClock.uptimeMillis()
@@ -138,13 +138,17 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The screen turns without being built again, so videos, lyrics and open pages go on. */
+    private var lastMode = 0
     override fun onConfigurationChanged(config: android.content.res.Configuration) {
         super.onConfigurationChanged(config)
+        // Night mode, also switched on by the battery saver, no longer builds the launcher anew, so an open panel stays open. Icons are read again.
+        if (lastMode != config.uiMode) { lastMode = config.uiMode; vm.refresh() }
         hideBars(); listOf(400L, 1200L, 3000L).forEach { window.decorView.postDelayed(hideAgain, it) }
     }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        lastMode = resources.configuration.uiMode
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
         // Android 10 drops the request by itself, for one when the screen turns. It reports that here, so it is asked again.
@@ -231,10 +235,9 @@ class MainActivity : ComponentActivity() {
         var settled by remember { mutableStateOf(false) }
         val sys = LocalSys.current
         fun openControls(wait: Long = 0) {
-            android.util.Log.i("CineEdge", "controls=$controls opening=$opening alerts=$alerts menu=$menu")
             if (controls || opening) return
             opening = true
-            window.decorView.postDelayed({ blurredScreen(this@MainActivity, cc.quality, sys.blur) { screen = it; android.util.Log.i("CineEdge", "picture ${it != null} opening=$opening"); if (opening) { alerts = false; controls = true; opening = false; timerOpen = false } } }, wait)
+            window.decorView.postDelayed({ blurredScreen(this@MainActivity, cc.quality, sys.blur) { screen = it; if (opening) { alerts = false; controls = true; opening = false; timerOpen = false } } }, wait)
         }
         fun openAlerts() {
             if (alerts || opening) return
@@ -283,7 +286,7 @@ class MainActivity : ComponentActivity() {
         var performance by rememberSaveable { mutableStateOf(false) }
         val perfConfig = remember(prefs.perf) { PerfConfig.decode(prefs.perf) }
         // A full-screen panel hides the scenery, so it stops moving underneath
-        val perf = rememberPerf(perfConfig, !motionAllowed(), connect || system || center || performance || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full || KidsNow.watching)
+        val perf = rememberPerf(perfConfig, !motionAllowed(), controls || connect || system || center || performance || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full || KidsNow.watching)
         val effects = fxConfig.on && perf.touchEffects && !typing
         val savePerf: (PerfConfig) -> Unit = { c -> vm.update(PERF) { c.encode() } }
         var switcher by rememberSaveable { mutableStateOf(false) }
@@ -617,12 +620,12 @@ class MainActivity : ComponentActivity() {
         var pullX by remember { mutableFloatStateOf(0f) }
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).pointerInput(Unit) {
             detectVerticalDragGestures(onDragStart = { pull = 0f; pullX = it.x },
-                onDragEnd = { if (menu.isEmpty()) when (EdgeRule.side(edgeLevel, pullX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> openAlerts(); Side.RIGHT -> openControls(); null -> {} } }) { _, dy -> pull += dy }
+                onDragEnd = { if (menu.isEmpty()) when (EdgeRule.side(edgeLevel, pullX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> swiped(true); Side.RIGHT -> swiped(false); null -> {} } }) { _, dy -> pull += dy }
         })
         val moves = LocalMoves.current
         AnimatedVisibility(controls, enter = moves.open(Side.RIGHT), exit = moves.close(Side.RIGHT)) {
             PanelTheme { ControlCenter(cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true },
-                { openAlerts() }, { connect = true }, { timerOpen = true }) { android.util.Log.i("CineEdge", "closed", Throwable()); controls = false } }
+                { openAlerts() }, { connect = true }, { timerOpen = true }) { controls = false } }
         }
         AnimatedVisibility(alerts, enter = moves.open(Side.LEFT), exit = moves.close(Side.LEFT)) {
             PanelTheme { NotificationShade(cc, screen, { c -> vm.update(SYS) { c.encode() } }, { alerts = false; controls = true }, ::openSettings) { alerts = false } }

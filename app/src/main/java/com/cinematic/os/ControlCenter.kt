@@ -176,8 +176,10 @@ fun tileName(id: String) = when (id) {
 
 /** Tiles of one height in rows. A press works the tile, holding opens its settings, holding and dragging moves it while the others make room. */
 @Composable
-private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp, u: Dp, gap: Dp, act: (String) -> Unit, hold: (String) -> Unit, save: (CcLayout) -> Unit) {
+private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp, u: Dp, gap: Dp, press: (String) -> Unit, long: (String) -> Unit, keep: (CcLayout) -> Unit) {
     val moves = LocalMoves.current
+    // The touch code below lives as long as the tile; it must call what belongs to the state of now, or a second press would repeat the first
+    val act by rememberUpdatedState(press); val hold by rememberUpdatedState(long); val save by rememberUpdatedState(keep)
     val ids = tiles.map { it.first }
     var dragId by remember { mutableStateOf<String?>(null) }
     var pressed by remember { mutableStateOf<String?>(null) }
@@ -198,9 +200,9 @@ private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp
             val wide by animateDpAsState(cell * c.span + gap * (c.span - 1), moves.quick(), label = "wide")
             val lift by animateFloatAsState(if (dragId == id) 1.08f else if (pressed == id) moves.press else 1f, moves.quick(), label = "lift")
             val face by animateColorAsState(t.on ?: Color.Transparent, moves.quick(), label = "face")
-            val ink = if (t.on != null && t.on.luminance() > .5f) Color(0xFF16181D) else Color.White
+            val ink = if (!t.able) Color.White.copy(alpha = .45f) else if (t.on != null && t.on.luminance() > .5f) Color(0xFF16181D) else Color.White
             Box(Modifier.zIndex(if (dragId == id) 1f else 0f).offset { if (dragId == id) IntOffset((from.column * stepX + moved.x).roundToInt(), (from.row * stepY + moved.y).roundToInt()) else IntOffset(x.roundToPx(), y.roundToPx()) }
-                .size(wide, u).graphicsLayer { scaleX = lift; scaleY = lift; alpha = if (t.able) 1f else .5f }.glassPane(u * .32f).drawBehind { drawRect(face) }
+                .size(wide, u).graphicsLayer { scaleX = lift; scaleY = lift }.glassPane(u * .32f).drawBehind { drawRect(face) }
                 .pointerInput(id) {
                     awaitEachGesture {
                         val down = awaitFirstDown(); pressed = id
@@ -224,7 +226,7 @@ private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp
                 }.semantics(mergeDescendants = true) { contentDescription = t.name + if (t.state.isEmpty()) "" else ", " + t.state; role = Role.Button; onClick { act(id); true }; onLongClick { hold(id); true } }) {
                 if (c.span > 1) Row(Modifier.fillMaxSize().padding(horizontal = u * .2f), Arrangement.spacedBy(u * .16f), Alignment.CenterVertically) {
                     GlassIcon(t.icon, u * .4f, ink)
-                    Column(Modifier.weight(1f)) { Words(t.name, .18f, bold = true, color = ink); if (t.state.isNotEmpty()) Words(t.state, .145f, color = ink.copy(alpha = .75f)) }
+                    Column(Modifier.weight(1f)) { Words(t.name, .18f, bold = true, color = ink); if (t.state.isNotEmpty()) Words(t.state, .145f, color = ink.copy(alpha = ink.alpha * .8f)) }
                 } else Column(Modifier.fillMaxSize().padding(horizontal = u * .06f), Arrangement.Center, Alignment.CenterHorizontally) {
                     GlassIcon(t.icon, u * .36f, ink)
                     Text(t.name, Modifier.padding(top = u * .07f), ink, with(LocalDensity.current) { maxOf(u * .145f, 10.5.dp).toSp() }, textAlign = TextAlign.Center, lineHeight = with(LocalDensity.current) { maxOf(u * .165f, 12.dp).toSp() }, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -446,7 +448,10 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         }
     }
 
-    PanelSheet(Side.RIGHT, layout, screen, { if (page.isEmpty()) close() else page = "" }, close) { glass ->
+    val gridRows = if (layout.grid) (cells(layout.visible, layout.wide, layout.columns).maxOfOrNull { it.row } ?: -1) + 1 else 0
+    // Media, two sliders, the note about brightness, the tiles, the two shortcuts and "Customise", with a gap of .26 between them
+    val tall = if (layout.grid) 2.5f + .95f * 2 + .62f + .46f + (if (canWrite) 0f else .62f) + gridRows + .26f * (gridRows + if (canWrite) 4 else 5) else 0f
+    PanelSheet(Side.RIGHT, layout, screen, { if (page.isEmpty()) close() else page = "" }, close, tall) { glass ->
         // A slim column at the right edge
         val u = glass.unit
         val gap = u * .26f
@@ -481,9 +486,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             Box(contentAlignment = Alignment.TopEnd) {
                 val wide by animateFloatAsState(if (page.isEmpty()) 0f else 1f, if (moves.still) snap() else moves.soft(), label = "page").let { a -> remember(a) { derivedStateOf { a.value.coerceIn(0f, 1f) } } }
                 val shown = layout.visible
-                val rows = if (layout.grid) (cells(shown, layout.wide, layout.columns).maxOfOrNull { it.row } ?: -1) + 1 else 0
-                val need = u * (2.5f + .95f * 2 + .62f + .46f) + (if (canWrite) 0.dp else u * .62f) + u * rows.toFloat() + gap * (rows + 5f)
-                if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }.then(if (layout.grid && need > roomTall) Modifier.heightIn(max = roomTall).smoothScroll() else Modifier), Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
+                if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }.then(if (layout.grid && u * tall > roomTall) Modifier.heightIn(max = roomTall).smoothScroll() else Modifier), Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
                     // Media, the largest pane
                     Box(Modifier.size(full, u * if (layout.grid) 2.5f else 2.75f).glassPane(u * .58f)) {
                     // The song's own picture shines through the glass

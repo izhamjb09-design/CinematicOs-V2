@@ -76,10 +76,13 @@ down(){ adb shell input swipe $1 30 $1 450 300; sleep 3; }
 tab(){ press "$1" 0 2; }
 cc(){ back; look; grep -q 'Semua kelantangan' /tmp/u.xml || { down 1100; look; }; }
 shut(){ for z in 1 2 3 4; do look; grep -qE "Semua kelantangan|Tetapan notifikasi|Cari tetapan|Ubah suai Control|Sedang dimainkan|Lagi sambungan" /tmp/u.xml || return; adb shell input keyevent BACK; sleep 1; done; }
-edge(){ adb logcat -d -s CineEdge:I | grep -v "^-" | tail -${1:-4} | cut -c1-200 | sed "s/^/LQ log /"; }
 top(){ sleep 3; adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -oE '[a-z.A-Z0-9]+/[$a-z.A-Z0-9_]+'; }
 get(){ adb shell settings get $1 $2 | tr -d '\r'; }
-vol(){ adb shell cmd media_session volume --stream $1 --get 2>/dev/null | grep -oE "volume is [0-9]+" | grep -oE "[0-9]+"; }
+vol(){ adb shell dumpsys audio | tr -d '\r' | python3 -c "
+import sys,re
+t=sys.stdin.read(); n={'3':'STREAM_MUSIC','4':'STREAM_ALARM','5':'STREAM_NOTIFICATION','2':'STREAM_RING'}['$1']
+m=re.search(r'- '+n+r':(.*?)(?:\n- STREAM|\Z)',t,re.S); b=m.group(1) if m else ''
+c=re.search(r'streamVolume:(\d+)',b) or re.search(r'\(speaker\): (\d+)',b) or re.search(r'\(default\): (\d+)',b); print(c.group(1) if c else '')"; }
 # Presses a slider at a part of its width
 at(){ look; local b=($(pos "$1( [0-9]+%)?" 0 box)); [ -z "${b[3]}" ] && { echo "LQ MISSING $1"; return; }; adb shell input tap $(( b[0] + (b[2]-b[0])*$2/100 )) $(( (b[1]+b[3])/2 )); sleep 2; }
 adb shell cmd package set-home-activity $P/.MainActivity; adb shell cmd notification allow_listener $P/$P.MediaListener; adb shell cmd notification allow_dnd $P >/dev/null 2>&1
