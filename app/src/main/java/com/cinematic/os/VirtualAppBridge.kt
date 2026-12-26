@@ -212,12 +212,10 @@ object VirtualAppBridge {
     /** Android's request was agreed to. Kept here as well, because some systems do not list it afterwards. */
     fun accepted(c: Context, info: ShortcutInfo, name: String, icon: Bitmap?) = keep(c, Entry(info.`package`, info.id, name, Way.PINNED, true, info.lastChangedTimestamp, listed = false), icon)
 
-    /** An old-style shortcut that waits for the person's answer. */
+    /** An old-style shortcut as a shortcut picker hands it over. */
     class Waiting(val owner: String, val name: String, val link: String, val icon: Bitmap?, val web: Boolean)
-    /** Kept in memory only: a request nobody answers is forgotten with the process. */
-    val waiting = MutableStateFlow(listOf<Waiting>())
 
-    /** Reads the extras of the older shortcut protocol, from a broadcast or from an app's own shortcut picker. Null with a reason when it is not usable. */
+    /** Reads the extras older shortcut pickers answer with. Null with a reason when it is not usable. */
     @Suppress("DEPRECATION")
     fun readOld(c: Context, i: Intent): Pair<Waiting?, Refusal> {
         val open = runCatching { i.getParcelableExtra<Intent>(Intent.EXTRA_SHORTCUT_INTENT) }.getOrNull() ?: return null to Refusal.NO_TARGET
@@ -234,16 +232,6 @@ object VirtualAppBridge {
         val web = open.scheme.equals("http", true) || open.scheme.equals("https", true)
         return Waiting(target, name.ifEmpty { target }, open.toUri(Intent.URI_INTENT_SCHEME), icon?.let { if (it.width > 288 || it.height > 288) Bitmap.createScaledBitmap(it, 288, 288, true) else it }, web) to Refusal.NONE
     }
-    /** A broadcast INSTALL_SHORTCUT arrived. Nothing is added until the person agrees. */
-    fun broadcast(c: Context, i: Intent) {
-        val (w, no) = readOld(c, i)
-        if (w == null) { saw(c, "old, refused: ${no.name}", "?", i.getStringExtra(Intent.EXTRA_SHORTCUT_NAME).orEmpty()); return }
-        saw(c, "old", w.owner, w.name)
-        if (waiting.value.any { it.link == w.link && it.name == w.name }) return
-        waiting.update { (it + w).takeLast(8) }
-        Toast.makeText(c, say("Go back to CinematicOS to add ${w.name}", "Kembali ke CinematicOS untuk menambah ${w.name}"), Toast.LENGTH_LONG).show()
-    }
-    fun answered(w: Waiting) = waiting.update { it - w }
     fun addOld(c: Context, w: Waiting) {
         val sum = MessageDigest.getInstance("SHA-1").digest("${w.link}|${w.name}".toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
         keep(c, Entry(w.owner, legacyId(sum), w.name, Way.LEGACY, true, System.currentTimeMillis(), link = w.link), w.icon)
