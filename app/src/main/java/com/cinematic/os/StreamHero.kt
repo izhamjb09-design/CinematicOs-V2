@@ -116,11 +116,22 @@ private fun homeOf(source: String, apps: List<App>): Home? = knownSource(source)
 /** One scene of a poster. */
 class Scene(val url: Any, val zoom: Float = 1f)
 /** Two clean scenes of a video, without the writing its thumbnail carries. The third YouTube keeps is often the closing card, so it is not used. */
-private suspend fun scenesOf(c: Context, video: String): List<Scene> = (1..2).map { "https://i.ytimg.com/vi/$video/maxres$it.jpg" }.filter { url ->
+private suspend fun scenesOf(c: Context, video: String): List<Scene> = (1..2).mapNotNull { i ->
+    val url = "https://i.ytimg.com/vi/$video/maxres$i.jpg"
     val r = c.imageLoader.execute(ImageRequest.Builder(c).data(url).size(1280, 720).build())
     // A missing picture comes as a small grey one
-    ((r as? coil.request.SuccessResult)?.drawable?.intrinsicWidth ?: 0) > 400
-}.map { Scene(it) }
+    if (((r as? coil.request.SuccessResult)?.drawable?.intrinsicWidth ?: 0) <= 400) null else Scene(url, overBars(c, "https://i.ytimg.com/vi/$video/mq$i.jpg"))
+}
+/** Films often carry black bars above and below. How much larger the scene must be for them to lie outside the screen, read from its small copy. */
+private suspend fun overBars(c: Context, small: String): Float {
+    val b = picture(c, small) ?: return 1f
+    fun dark(y: Int) = (1..12).all { val p = b.getPixel(b.width * it / 13, y); maxOf(p shr 16 and 255, p shr 8 and 255, p and 255) < 26 }
+    var top = 0; while (top < b.height / 4 && dark(top)) top++
+    var low = 0; while (low < b.height / 4 && dark(b.height - 1 - low)) low++
+    // Both sides, or it is simply a dark scene
+    val bar = minOf(top, low) / b.height.toFloat()
+    return if (bar in .03f..<.24f) 1f / (1f - 2f * bar) + .02f else 1f
+}
 
 /** A still picture that lives: it drifts slowly, and where YouTube keeps further scenes of the same video they take turns. No video is loaded. */
 @Composable
