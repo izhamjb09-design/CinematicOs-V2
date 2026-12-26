@@ -144,7 +144,7 @@ fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() ->
                     }
                 }
             }
-            if (cfg.notes > 0) { val hide = LocalSys.current.hide; val c = LocalContext.current; val muted = LocalSys.current.muted
+            if (cfg.notes > 0 && inset == 0.dp) { val hide = LocalSys.current.hide; val c = LocalContext.current; val muted = LocalSys.current.muted
                 // Android's own choice for messages on a locked screen counts as well
                 val open = remember { !c.getSystemService(KeyguardManager::class.java).isDeviceSecure || runCatching { android.provider.Settings.Secure.getInt(c.contentResolver, "lock_screen_allow_private_notifications", 1) }.getOrDefault(0) == 1 }
                 val list = MediaListener.active.filter { n -> n.notification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE or android.app.Notification.FLAG_GROUP_SUMMARY) == 0 && n.packageName !in muted && n.notification.visibility != android.app.Notification.VISIBILITY_SECRET && !n.notification.extras.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION) }
