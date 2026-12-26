@@ -326,7 +326,7 @@ object VirtualAppBridge {
         if (!isShortcut(key)) return c.packageManager.getLaunchIntentForPackage(key) != null
         if (installed(c, owner)?.enabled != true) return false
         return when (ownWay(id)) {
-            Way.ENTRY -> runCatching { l.isActivityEnabled(ComponentName(owner, entryActivity(id)), me()) }.getOrNull()
+            Way.ENTRY -> runCatching { l.getActivityList(owner, me()).any { it.componentName.className == entryActivity(id) } }.getOrNull()
             Way.LEGACY -> runCatching { Intent.parseUri(read(c).first { it.key == key }.link, Intent.URI_INTENT_SCHEME).resolveActivityInfo(c.packageManager, 0)?.exported == true }.getOrNull()
             else -> if (!allowed(l)) null else runCatching { l.getShortcuts(LauncherApps.ShortcutQuery().setPackage(owner).setShortcutIds(listOf(id)).setQueryFlags(PINNED_ONES or SHOWN_ONES), me())?.firstOrNull()?.isEnabled }.getOrNull()
         }

@@ -1,4 +1,4 @@
-# Virtual App Bridge (v61, v62)
+# Virtual App Bridge (v61, v62, v63)
 
 One list and one way to open for apps of Android and for apps inside GBox and GSpace, plus the Kids tab that opens the real YouTube Kids app.
 
@@ -13,6 +13,27 @@ One list and one way to open for apps of Android and for apps inside GBox and GS
 | Can the launcher read which app is behind a shortcut? | No, Android hides the intent. Only its id, name and picture are visible. | developer.android.com, `ShortcutInfo` |
 
 Before v61 CinematicOS had no activity for that request, so Android told GBox and GSpace that the launcher takes no shortcuts.
+
+## v63: why a shortcut can be missing, and every way one can arrive
+
+| Way | What it is | In CinematicOS |
+|---|---|---|
+| Pinned shortcut | GBox or GSpace asks Android, Android asks the default launcher | since v61. v63 keeps an accepted shortcut also when Android lists it late |
+| Second icon | the container switches on another launcher icon of its own package | new: listed apart when its name differs from the container's name |
+| Shortcut picker | an app that makes shortcuts on request (`CREATE_SHORTCUT`), such as a shortcut maker | new: "Tambah shortcut sendiri" |
+| Shortcuts already in use | known to Android as pinned for this launcher | read again on every return and with "Cari semula" |
+| Old broadcast `INSTALL_SHORTCUT` | how apps did it before Android 8 | **cannot work**: Android 8 and later drop it before any launcher sees it (seen on the emulator too) |
+| Kept inside the container only | no request ever reaches Android | cannot be seen. The page then says that nothing arrived |
+
+Reasons outside the launcher: another launcher is the default one; the tablet's own permission "Create home screen shortcuts" is off for the
+container; the shortcut was made earlier on Huawei Home, which keeps its shortcuts to itself.
+
+Settings > App GBox dan GSpace now has the steps to find the cause: default launcher, a test that sends a real shortcut request through Android
+to CinematicOS, the permission page of each container, and the time of the last request that arrived. "Ujian keserasian" lists for every shortcut
+its source, whether its target is there and whether it opened, and "Salin laporan" copies all of it.
+
+Changed in v63: `BridgeLogic.kt`, `VirtualAppBridge.kt`, `PinActivity.kt`, `VirtualPages.kt`, `KidsDoor.kt`, `LauncherViewModel.kt`, `AndroidManifest.xml`
+(two entries under `<queries>`), `app/build.gradle.kts`, `.github/test/*`.
 
 ## Modules
 
