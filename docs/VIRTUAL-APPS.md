@@ -1,4 +1,4 @@
-# Virtual App Bridge (v61, v62)
+# Virtual App Bridge (v61 to v65)
 
 One list and one way to open for apps of Android and for apps inside GBox and GSpace, plus the Kids tab that opens the real YouTube Kids app.
 
@@ -21,18 +21,19 @@ Before v61 CinematicOS had no activity for that request, so Android told GBox an
 | `BridgeLogic.kt` | Decisions without Android code: which container, which app a shortcut stands for, duplicates, grades of the test page |
 | `VirtualAppBridge.kt` | Reads shortcuts, keeps the catalogue and pictures, adds and removes, opens apps, explains failures, stores what this tablet has shown |
 | `PinActivity.kt` | The question "Add ... to CinematicOS?" when GBox or GSpace sends a shortcut |
-| `KidsDoor.kt` | Kids tab: opens YouTube Kids; steps and buttons when it was not found |
+| `KidsDoor.kt` | Kids tab: posters, opens YouTube Kids; steps and buttons when it was not found |
+| `KidsSeen.kt` (v65) | What was watched in YouTube Kids, as far as the app shares it with Android's media controls |
 | `MediaBridge.kt` | Songs from inside a container: session, session named in a notification, then the notification itself |
 | `VirtualPages.kt` | Settings page "GBox and GSpace apps" and the compatibility test |
 
-Changed: `AndroidManifest.xml`, `AppRepository.kt`, `LauncherViewModel.kt`, `MainActivity.kt`, `Kids.kt`, `KidsPlayer.kt`, `KidsGuard.kt`, `Media.kt`,
+Changed: `AndroidManifest.xml`, `AppRepository.kt`, `LauncherViewModel.kt`, `MainActivity.kt`, `Kids.kt`, `KidsGuard.kt`, `Media.kt`,
 `MusicSource.kt`, `ControlCenter.kt`, `Lyrics.kt`, `Browse.kt`, `FilmHero.kt`, `StreamHero.kt`, `Trailers.kt`, `Backup.kt`, `app/build.gradle.kts`.
 
 ## Rules it follows
 
 - A shortcut counts as YouTube Kids only when it comes from GBox or GSpace. A browser can make one with the same name, and that is a website.
-- The Kids tab never opens a website, a browser, a web view or an embedded player. The older Kids Zone list with its built-in player still exists,
-  but only shows when the parent switches it on (or had set up its player before).
+- The Kids tab never opens a website, a browser, a web view or an embedded player. The older Kids Zone list with its built-in player was removed in v65.
+- `KidsSeen` follows media sessions only from the moment YouTube Kids is opened from the launcher until the launcher is back, and leaves out what already played.
 - A media session from a container carries the container's name. When more than one media app was added from it, no app name is guessed.
 - "Supported" on the test page needs proof from the same tablet and the same app version.
 - Nothing runs in the background. `LauncherApps.Callback` reports changes; while the launcher is out of sight they wait for the next return.
@@ -68,7 +69,7 @@ Checked on the Android 10 emulator with pretend apps. **Nothing below was checke
 ## Tests
 
 - Logic: `.github/test/logic/BridgeCheck.kt` together with `BridgeLogic.kt`, any Kotlin compiler.
-- Emulator: workflow "Tablet screens" with focus `bridge` (this module) or `kidsplay` (older Kids Zone player). `.github/test/stub` builds pretend
+- Emulator: workflow "Tablet screens" with focus `bridge` or `bridgeways` (this module) and `v65kids` (Kids tab). `.github/test/stub` builds pretend
   GBox, GSpace, YouTube Kids and music apps. They use the same Android calls, but they are not the real products.
 
 ### On the tablet
