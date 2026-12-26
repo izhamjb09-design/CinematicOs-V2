@@ -78,7 +78,7 @@ fun PersonalPage(h: SetHost) {
     val sys = LocalSys.current
     SetGroup(tr("Theme"), SetKind.OWN) {
         PanelChoice(say("Colours", "Warna"), themes.map { it.name }, h.prefs.theme) { h.set(THEME, it) }
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(horizontal = 0.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
             Text(say("Accent colour", "Warna aksen"), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 (listOf(themes.getOrElse(h.prefs.theme) { themes[0] }.accent) + ACCENTS.map { Color(it) }).forEachIndexed { i, c ->
@@ -98,6 +98,7 @@ fun PersonalPage(h: SetHost) {
         PanelRow(tr("Wallpaper"), say("Choose a picture", "Pilih gambar"), "wallpaper", BLUE) { h.leave("wallpaper") }
         if (h.prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", GREY) { h.wall("") }
         PanelRow(say("Icons, home and dock", "Ikon, Utama dan dok"), say("Icon pack, shape, size, dock, banner", "Pek ikon, bentuk, saiz, dok, banner"), "icons", VIOLET) { h.go("look") }
+        PanelRow(say("App for the Kids tab", "App untuk tab Kids"), h.kids?.name ?: say("Not found yet", "Belum dijumpai")) { h.leave("kidsapp") }
         PanelRow("Widget", say("iOS, Pixel, Samsung and Nothing looks", "Gaya iOS, Pixel, Samsung, Nothing"), "calendar", AMBER) { h.go("widgets") }
         PanelRow("Screensaver", say("Time, style, charging clock", "Masa, gaya, jam mengecas"), "focus", Color(0xFF5B6EE1)) { h.go("saver") }
         PanelRow(say("Visual and productivity", "Visual dan produktiviti"), say("Notes, tools, clipboard, effects", "Nota, alatan, papan klip, kesan"), "sliders", RED) { h.leave("center") }
@@ -142,10 +143,8 @@ fun AudioPage(h: SetHost) {
     val sys = LocalSys.current; val context = LocalContext.current
     val t = poll(); var local by remember { mutableIntStateOf(0) }
     val can = Settings.System.canWrite(context)
-    SetGroup(say("Volume and output", "Kelantangan dan output"), SetKind.ANDROID) {
-        PanelRow(say("Volume and sound mode", "Kelantangan dan mod bunyi"), say("Media, ringtone, notifications, alarm", "Media, nada dering, notifikasi, penggera"), "volume", Color(0xFFE0803A)) { h.go("sound") }
-        PanelRow("Equalizer", say("Bands, bass and presets", "Jalur bunyi, bass dan pratetap"), "eq", VIOLET) { h.go("eq") }
-    }
+    SetGroup(say("Volume", "Kelantangan"), SetKind.ANDROID) { SoundPage() }
+    SetGroup(say("Music", "Muzik"), SetKind.OWN) { PanelRow(say("Player, lyrics and album picture", "Pemain, lirik dan gambar album"), h.apps.find { it.pkg == h.prefs.player }?.name ?: say("Auto: whatever plays", "Auto: apa yang dimainkan")) { h.go("media") } }
     // Android's own chooser; the answer is written with Android's permission
     var type by remember { mutableIntStateOf(RingtoneManager.TYPE_NOTIFICATION) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -173,7 +172,7 @@ fun AudioPage(h: SetHost) {
     val motor = remember { canVibrate(context) }
     SetGroup(say("Touch", "Sentuhan"), if (motor) SetKind.OWN else null) {
         if (motor) PanelSwitch(say("Vibration on tiles", "Getaran pada jubin"), say("Control Center and its tiles", "Control Center dan jubinnya"), sys.haptic) { h.sys(sys.copy(haptic = it)) }
-        else Row(Modifier.fillMaxWidth().padding(14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(say("Vibration: this tablet has no motor", "Getaran: tablet ini tiada motor getar"), Modifier.weight(1f)); KindTag(SetKind.NONE) }
+        else Row(Modifier.fillMaxWidth().rowLine().padding(vertical = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(say("Vibration: this tablet has no motor", "Getaran: tablet ini tiada motor getar"), Modifier.weight(1f)); KindTag(SetKind.NONE) }
         PanelRow(say("Touch and voice", "Sentuhan dan suara"), say("Touch effects, voice commands", "Kesan sentuhan, arahan suara"), "touch", Color(0xFF1FA39A)) { h.go("touch") }
     }
 }
@@ -249,7 +248,7 @@ fun TilesPage(h: SetHost) {
     SetGroup(say("Shown first, hidden ones below", "Yang dipapar di atas, yang disorok di bawah"), SetKind.OWN, say("In the panel itself: hold a tile and drag it to move it. Hold without moving to open its settings.", "Dalam panel itu sendiri: tekan lama dan seret jubin untuk pindah. Tekan lama tanpa gerak untuk buka tetapannya.")) {
         order.forEach { id ->
             val on = id !in c.hidden
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().rowLine().padding(vertical = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(if (on) Color(0xFF2F7FE6) else MaterialTheme.colorScheme.onBackground.copy(alpha = .14f)), Alignment.Center) { GlassIcon(tileIcon(id), 20.dp) }
                 Text(tileName(id), Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleMedium)
                 if (on) {
@@ -262,29 +261,45 @@ fun TilesPage(h: SetHost) {
             }
         }
     }
-    if (!c.grid) Text(say("In the compact panel Wi-Fi, Bluetooth and airplane mode always have keys of their own.", "Dalam panel padat, Wi-Fi, Bluetooth dan mod pesawat sentiasa ada butang sendiri."), Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodySmall)
+    if (!c.grid) Text(say("In the compact panel Wi-Fi, Bluetooth and airplane mode always have keys of their own.", "Dalam panel padat, Wi-Fi, Bluetooth dan mod pesawat sentiasa ada butang sendiri."), Modifier.padding(horizontal = 0.dp), style = MaterialTheme.typography.bodySmall)
 }
 
+@Composable
+fun NetPage(h: SetHost) {
+    val context = LocalContext.current
+    val t = poll(3000); val quick = rememberQuick()
+    fun onOff(v: Boolean) = if (v) say("On", "Hidup") else say("Off", "Mati")
+    SetGroup(say("Connections", "Sambungan"), SetKind.ANDROID, say("Android lets only the system itself switch these, so each one opens Android's own panel or page.", "Android hanya membenarkan sistem sendiri menukar suis ini, jadi setiap satu membuka panel atau halaman Android.")) {
+        PanelLink("Wi-Fi", onOff(quick.wifi.on)) { quick.wifi.click() }
+        PanelLink(say("Mobile data", "Data mudah alih"), if (runCatching { context.getSystemService(android.telephony.TelephonyManager::class.java).simState == android.telephony.TelephonyManager.SIM_STATE_READY }.getOrDefault(false)) say("SIM ready", "SIM sedia") else say("No SIM", "Tiada SIM")) { to(context, Settings.ACTION_DATA_ROAMING_SETTINGS) }
+        PanelLink(say("Airplane mode", "Mod pesawat"), onOff(Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1)) { to(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }
+        PanelLink("Hotspot", say("Share this tablet's internet", "Kongsi internet tablet ini")) { if (runCatching { context.startActivity(Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")) }.isFailure) to(context, Settings.ACTION_WIRELESS_SETTINGS) }
+        PanelLink("VPN") { to(context, Settings.ACTION_VPN_SETTINGS) }
+    }
+    val rows = remember(t, malay) { runCatching { networkRows(context) }.getOrDefault(emptyList()) }
+    if (rows.isNotEmpty()) SetGroup(say("Network now", "Rangkaian sekarang"), SetKind.ANDROID) { rows.take(9).forEach { SetValue(it.label, it.value) } }
+}
 @Composable
 fun LinksPage(h: SetHost) {
     val context = LocalContext.current
     val t = poll(3000); val quick = rememberQuick()
-    SetGroup(say("Android's own switches", "Suis Android sendiri"), SetKind.ANDROID, say("Android lets only the system itself switch Wi-Fi and airplane mode, so these open its small panel.", "Android hanya membenarkan sistem sendiri menukar Wi-Fi dan mod pesawat, jadi butang ini membuka panel kecilnya.")) {
-        PanelRow("Wi-Fi", if (quick.wifi.on) say("On", "Hidup") else say("Off", "Mati"), "wifi", BLUE) { quick.wifi.click() }
-        PanelRow("Bluetooth", if (runCatching { context.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter }.getOrNull() == null) notAvailable() else if (quick.bluetooth.on) say("On", "Hidup") else say("Off", "Mati"), "bluetooth", Color(0xFF3B6FE0)) { h.go("bt") }
-        PanelRow("Hotspot", say("Opens Android's page", "Membuka halaman Android"), "hub", GREEN) { if (runCatching { context.startActivity(Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings")) }.isFailure) to(context, Settings.ACTION_WIRELESS_SETTINGS) }
-        PanelRow(say("Airplane mode", "Mod pesawat"), if (Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1) say("On", "Hidup") else say("Off", "Mati"), "plane", AMBER) { to(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }
+    val adapter = runCatching { context.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter }.getOrNull()
+    SetGroup("Bluetooth", SetKind.ANDROID) {
+        if (adapter == null) SetValue("Bluetooth", say("Not on this tablet", "Tiada pada tablet ini")) else {
+            PanelRow("Bluetooth", if (quick.bluetooth.on) say("On", "Hidup") else say("Off", "Mati")) { h.go("bt") }
+            val known = remember(t) { runCatching { bondedDevices(context).map { d -> d.name ?: d.address } }.getOrNull() }
+            SetValue(say("Paired devices", "Peranti dipasangkan"), if (!bluetoothAllowed(context)) say("Needs permission", "Perlu izin") else known?.joinToString(", ")?.ifEmpty { say("None", "Tiada") } ?: notAvailable())
+        }
+        PanelLink(say("Android's Bluetooth page", "Halaman Bluetooth Android"), say("Pair a new device", "Pasangkan peranti baharu")) { to(context, Settings.ACTION_BLUETOOTH_SETTINGS) }
     }
-    val rows = remember(t, malay) { runCatching { networkRows(context) }.getOrDefault(emptyList()) }
-    if (rows.isNotEmpty()) SetGroup(say("Network now", "Rangkaian sekarang"), SetKind.ANDROID) { rows.take(9).forEach { SetValue(it.label, it.value) } }
-    SetGroup(say("Devices", "Peranti"), SetKind.ANDROID) {
+    SetGroup(say("Sound comes out of", "Bunyi keluar di"), SetKind.ANDROID) {
         val out = remember(t) { audioOutputs(context) }
-        SetValue(say("Sound outputs", "Output bunyi"), out.joinToString(", ") { if (it.link == Link.SPEAKER) say("Tablet speaker", "Speaker tablet") else it.name }.ifEmpty { notAvailable() })
-        val known = remember(t) { runCatching { bondedDevices(context).map { d -> d.name ?: d.address } }.getOrNull() }
-        SetValue(say("Paired by Bluetooth", "Dipasangkan melalui Bluetooth"), if (!bluetoothAllowed(context)) say("Needs permission", "Perlu izin") else known?.joinToString(", ")?.ifEmpty { say("None", "Tiada") } ?: notAvailable())
-        PanelRow(say("Manage Bluetooth devices", "Urus peranti Bluetooth"), "", "bluetooth", Color(0xFF3B6FE0)) { h.go("bt") }
+        PanelLink(say("Sound output", "Output bunyi"), out.joinToString(", ") { if (it.link == Link.SPEAKER) say("Tablet speaker", "Speaker tablet") else it.name }.ifEmpty { notAvailable() }) {
+            if (runCatching { context.startActivity(Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", context.packageName)) }.isFailure) h.go("bt")
+        }
+        PanelLink(say("Screen cast", "Siaran skrin"), say("To a TV or display", "Ke TV atau paparan")) { to(context, Settings.ACTION_CAST_SETTINGS) }
     }
-    SetGroup("CinematicOS", SetKind.OWN) { PanelRow(say("Connection hub", "Hab Sambungan"), say("QR, nearby devices, files", "QR, peranti berdekatan, fail"), "qr", Color(0xFF1FA39A)) { h.leave("hub") } }
+    SetGroup(say("Between devices", "Antara peranti"), SetKind.OWN) { PanelRow(say("Connection hub", "Hab Sambungan"), say("QR, nearby devices, files", "QR, peranti berdekatan, fail")) { h.leave("hub") } }
 }
 
 @Composable
@@ -311,7 +326,6 @@ fun MediaPage(h: SetHost) {
         }
         PanelRow("Equalizer", say("Bands, bass and presets", "Jalur bunyi, bass dan pratetap"), "eq", VIOLET) { h.go("eq") }
     }
-    SetGroup(say("Films", "Filem"), SetKind.OWN) { PanelRow(say("Movie trailers", "Trailer filem"), "Viu, iQIYI, YouTube", "play", Color(0xFFC23B5E)) { h.go("stream") } }
 }
 
 @Composable
@@ -324,7 +338,7 @@ fun ProgramsPage(h: SetHost) {
         PanelSwitch(say("Full details", "Butiran lengkap"), say("App use below the icons, new apps and sorting", "Penggunaan app di bawah ikon, app baru dan susunan"), h.prefs.details == 1) { h.set(DETAILS, if (it) 1 else 0) }
         PanelRow(say("Hidden apps", "App tersembunyi"), "${h.prefs.hidden.size}", "hide", GREY) { h.leave("hidden") }
         PanelRow(say("Streaming apps", "Aplikasi strim"), say("Shown in the Movies tab", "Dipapar dalam tab Filem"), "play", RED) { h.leave("video") }
-        PanelRow(say("App for YouTube", "App untuk YouTube"), h.apps.find { it.pkg == h.prefs.youtube }?.name ?: say("Not chosen", "Belum dipilih"), "play", AMBER) { h.leave("tube") }
+        PanelRow(say("Previews in the Movies tab", "Preview dalam tab Filem"), say("Automatic play, sound, data", "Main automatik, suara, data")) { h.go("stream") }
         PanelRow(say("Refresh", "Segar semula"), say("${h.apps.size} in the list", "${h.apps.size} dalam senarai"), "restore", BLUE) { h.refresh(); say(context, say("List read again", "Senarai dibaca semula")) }
     }
     SetGroup(say("Installed apps", "App dipasang"), SetKind.ANDROID) { PanelRow(say("Manage in Android", "Urus dalam Android"), say("Remove, permissions, storage", "Nyahpasang, izin, storan"), "settings", GREY) { to(context, Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) } }
@@ -336,35 +350,56 @@ fun ProgramsPage(h: SetHost) {
     SetGroup("YouTube Kids", SetKind.OWN) {
         val k = h.kids
         SetValue("YouTube Kids", if (k == null) say("Not found yet", "Belum dijumpai") else when (VirtualAppBridge.trial(context, k.pkg)?.opened) { true -> say("Found and opened on this tablet", "Dijumpai dan pernah terbuka pada tablet ini"); false -> say("Found, but opening failed", "Dijumpai, tetapi gagal dibuka"); null -> say("Found, not opened from here yet", "Dijumpai, belum dibuka dari sini") })
-        PanelRow("Kids Zone", say("Player, PIN, list and channels", "Pemain, PIN, senarai dan saluran"), "music", Color(0xFFE0A93A)) { h.go("kids") }
+        PanelRow(say("Kids tab", "Tab Kids"), say("Parent's PIN and what was watched", "PIN penjaga dan yang baru ditonton")) { h.go("kids") }
+    }
+    SetGroup(say("Default apps", "App lalai"), SetKind.OWN) {
+        PanelLink(say("Default launcher", "Launcher utama"), if (VirtualAppBridge.home) "CinematicOS" else say("Another launcher", "Launcher lain")) { to(context, Settings.ACTION_HOME_SETTINGS) }
+        PanelRow(say("App for YouTube", "App untuk YouTube"), h.apps.find { it.pkg == h.prefs.youtube }?.name ?: say("Not chosen", "Belum dipilih")) { h.leave("tube") }
+        PanelRow(say("Music app", "App muzik"), h.apps.find { it.pkg == h.prefs.player }?.name ?: say("Auto: whatever plays", "Auto: apa yang dimainkan")) { h.go("media") }
     }
 }
 
 @Composable
-fun SpeedPage(h: SetHost) {
+fun BatteryPage(h: SetHost) {
     val context = LocalContext.current
-    val t = poll(4000); var cleared by remember { mutableIntStateOf(0) }
-    val space = remember(t) { internalSpace(context) }; val b = remember(t, malay) { battery(context) }; val m = remember(t) { memory(context) }
+    val t = poll(4000)
+    val b = remember(t, malay) { battery(context) }
     SetGroup(say("Now", "Sekarang"), SetKind.ANDROID) {
-        SetValue(say("Storage free", "Storan kosong"), "${formatBytes(space.free)} / ${formatBytes(space.total)}")
-        SetValue(say("Memory free", "Memori kosong"), "${formatBytes(m.availMem)} / ${formatBytes(m.totalMem)}")
-        SetValue(say("Battery", "Bateri"), (b.percent?.let { "$it%" } ?: notAvailable()) + if (b.charging == true) say(" · charging", " · mengecas") else "")
-        SetValue(say("Battery temperature", "Suhu bateri"), b.temperature?.let { "$it °C" } ?: notAvailable())
-        SetValue(say("Battery health", "Kesihatan bateri"), b.health ?: notAvailable())
-        PanelRow(say("System center", "Pusat Sistem"), say("Battery, storage, network, app use", "Bateri, storan, rangkaian, guna app"), "system", GREY) { h.leave("system") }
+        SetValue(say("Charge", "Cas"), (b.percent?.let { "$it%" } ?: notAvailable()) + if (b.charging == true) say(" · charging", " · mengecas") else "")
+        SetValue(say("Temperature", "Suhu"), b.temperature?.let { "$it °C" } ?: notAvailable())
+        SetValue(say("Health", "Kesihatan"), b.health ?: notAvailable())
+        PanelLink(say("Battery saver", "Penjimat bateri"), if (context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) say("On", "Hidup") else say("Off", "Mati")) { to(context, Settings.ACTION_BATTERY_SAVER_SETTINGS) }
+        PanelLink(say("Battery use", "Penggunaan bateri"), say("Which apps used it", "App yang menggunakannya")) { to(context, Intent.ACTION_POWER_USAGE_SUMMARY) }
     }
-    SetGroup(say("Effects and saving", "Kesan dan penjimatan"), SetKind.OWN) {
+    SetGroup(say("Launcher effects", "Kesan launcher"), SetKind.OWN, say("Automatic calms the effects when the battery is low or Android's saver is on.", "Automatik mengurangkan kesan apabila bateri rendah atau penjimat Android hidup.")) {
         val modes = listOf(PerfMode.CINEMATIC, PerfMode.BALANCED, PerfMode.LITE)
         PanelChoice(say("Profile", "Profil"), listOf(say("Cinematic", "Sinematik"), say("Balanced", "Seimbang"), "Lite"), modes.indexOf(h.perf.mode)) { h.perf(h.perf.copy(mode = modes[it], anim = null)) }
         val saves = listOf(SaverChoice.OFF, SaverChoice.ON, SaverChoice.AUTO)
         PanelChoice(say("Launcher's battery saving", "Penjimatan bateri launcher"), listOf(say("Off", "Mati"), say("On", "Hidup"), say("Automatic", "Automatik")), saves.indexOf(h.perf.saver)) { h.perf(h.perf.copy(saver = saves[it])) }
-        PanelRow(say("Animation and speed", "Animasi dan prestasi"), "", "visual", Color(0xFFC8553D)) { h.go("anim") }
-        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar"), "perf", RED) { h.leave("performance") }
+        PanelChoice(say("Home animation", "Animasi Utama"), listOf(say("Off", "Mati"), say("Calm", "Tenang"), say("Cinematic", "Sinematik")), h.prefs.homeAnim) { h.set(HOME_ANIM, it) }
+        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar")) { h.leave("performance") }
     }
-    SetGroup(say("Temporary files", "Fail sementara"), SetKind.OWN, say("Only CinematicOS's own. Android lets no app clear another app's cache.", "Hanya milik CinematicOS. Android tidak membenarkan app membersihkan cache app lain.")) {
-        PanelRow(say("Clear temporary files", "Kosongkan fail sementara"), remember(cleared, t) { formatBytes(tempSize(context)) }, "files", GREEN) { val n = clearTemp(context); cleared++; say(context, say("Freed ", "Dikosongkan ") + formatBytes(n)) }
+    ResetRow(say("Profile, saving and Home animation go back to how they were first.", "Profil, penjimatan dan animasi Utama kembali seperti asal.")) { h.reset(PERF, HOME_ANIM) }
+}
+@Composable
+fun StoragePage(h: SetHost) {
+    val context = LocalContext.current
+    val t = poll(5000); var cleared by remember { mutableIntStateOf(0) }
+    val space = remember(t) { internalSpace(context) }; val m = remember(t) { memory(context) }
+    SetGroup(say("Tablet storage", "Storan tablet"), SetKind.ANDROID) {
+        val used = (space.total - space.free).coerceAtLeast(0L); val part = if (space.total > 0) used / space.total.toFloat() else 0f
+        Column(Modifier.fillMaxWidth().rowLine().padding(vertical = 14.dp), Arrangement.spacedBy(12.dp)) {
+            Text(say("${formatBytes(used)} used of ${formatBytes(space.total)}", "${formatBytes(used)} digunakan daripada ${formatBytes(space.total)}"), style = MaterialTheme.typography.titleLarge)
+            Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = .13f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(part.coerceIn(0f, 1f)).background(MaterialTheme.colorScheme.primary)) }
+            Text(say("${formatBytes(space.free)} free", "${formatBytes(space.free)} kosong"), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodyMedium)
+        }
+        PanelLink(say("Manage storage", "Urus storan"), say("Apps, pictures and files", "App, gambar dan fail")) { to(context, Settings.ACTION_INTERNAL_STORAGE_SETTINGS) }
     }
-    SetGroup(say("Tests", "Ujian"), SetKind.OWN) { PanelRow(say("Compatibility test", "Ujian keserasian"), say("GBox, GSpace, YouTube Kids, music", "GBox, GSpace, YouTube Kids, muzik"), "system", VIOLET) { h.go("compat") } }
+    SetGroup(say("Memory", "Memori"), SetKind.ANDROID) { SetValue(say("Free", "Kosong"), "${formatBytes(m.availMem)} / ${formatBytes(m.totalMem)}") }
+    SetGroup("CinematicOS", SetKind.OWN, say("Android lets no app clear another app's cache.", "Android tidak membenarkan app membersihkan cache app lain.")) {
+        PanelRow(say("Clear temporary files", "Kosongkan fail sementara"), remember(cleared, t) { formatBytes(tempSize(context)) }, end = {}) { val n = clearTemp(context); cleared++; say(context, say("Freed ", "Dikosongkan ") + formatBytes(n)) }
+        PanelRow(say("System center", "Pusat Sistem"), say("Large folders, app use, network", "Folder besar, guna app, rangkaian")) { h.leave("system") }
+    }
 }
 
 @Composable
@@ -409,8 +444,26 @@ fun SafePage(h: SetHost) {
         SetValue("lrclib.net", if (h.prefs.lyrics == 1) say("Song and artist name, for lyrics", "Nama lagu dan artis, untuk lirik") else say("Nothing, lyrics are off", "Tiada, lirik dimatikan"))
         SetValue("itunes.apple.com", say("Search words for songs and app posters", "Kata carian lagu dan poster app"))
         SetValue("api.tvmaze.com", say("Search words for films and series", "Kata carian filem dan siri"))
-        SetValue("youtube.com", say("Official trailers and channel lists", "Trailer rasmi dan senarai saluran"))
+        SetValue("youtube.com", say("Official trailers and channel lists, also for the Kids posters", "Trailer rasmi dan senarai saluran, juga untuk poster Kids"))
         SetValue("open-meteo.com", if (h.prefs.city.isEmpty()) say("Nothing, no city chosen", "Tiada, bandar belum dipilih") else say("Your chosen city", "Bandar yang anda pilih"))
+    }
+}
+
+@Composable
+fun SystemPage(h: SetHost) {
+    val context = LocalContext.current; poll()
+    SetGroup(say("Language and time", "Bahasa dan masa"), SetKind.OWN) {
+        PanelChoice(say("Language of CinematicOS", "Bahasa CinematicOS"), listOf("Bahasa Melayu", "English"), h.prefs.english) { h.set(ENGLISH, it) }
+        PanelLink(say("Date and time", "Tarikh dan masa"), android.text.format.DateFormat.getMediumDateFormat(context).format(java.util.Date()) + " · " + android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date())) { to(context, Settings.ACTION_DATE_SETTINGS) }
+        PanelLink(say("Tablet language and keyboard", "Bahasa dan papan kekunci tablet")) { to(context, Settings.ACTION_LOCALE_SETTINGS) }
+    }
+    SetGroup(say("Launcher", "Launcher"), SetKind.ANDROID) {
+        PanelLink(say("Default launcher", "Launcher utama"), if (VirtualAppBridge.home) "CinematicOS" else say("Another launcher", "Launcher lain")) { to(context, Settings.ACTION_HOME_SETTINGS) }
+        PanelLink(say("Android settings", "Tetapan Android"), say("For anything not found here", "Untuk perkara yang tiada di sini")) { to(context, Settings.ACTION_SETTINGS) }
+    }
+    SetGroup(say("Backup", "Sandaran"), SetKind.OWN) { PanelRow(say("Back up and restore", "Simpan dan pulihkan"), say("Settings, dock and widgets in one file", "Tetapan, dok dan widget dalam satu fail")) { h.go("backup") } }
+    ResetRow(say("Look, panels, tiles, gestures, notifications, animation and media choices go back to how they were first. Your apps, dock, widgets, notes, wallpaper and Kids settings stay.", "Rupa, panel, jubin, gerak isyarat, notifikasi, animasi dan pilihan media kembali seperti asal. App, dok, widget, nota, kertas dinding dan tetapan Kids kekal.")) {
+        h.reset(SYS, CC, PERF, THEME, HOME_ANIM, SONG_WALL, SONG_WIDE, LYRICS, DETAILS, APP_SORT, ICON_SIZE, ICON_ROUND, CARD_FORM, CARD_NAME, SAVER_MIN, SAVER_STYLE, CHARGE_CLOCK)
     }
 }
 
@@ -422,8 +475,6 @@ fun AboutPage(h: SetHost) {
         SetValue(say("Version", "Versi"), info?.versionName ?: notAvailable())
         SetValue(say("Build number", "Nombor binaan"), info?.longVersionCode?.toString() ?: notAvailable())
         SetValue(say("Installed", "Dipasang"), info?.lastUpdateTime?.let { android.text.format.DateFormat.format("d/M/yyyy HH:mm", it).toString() } ?: notAvailable())
-        PanelRow(say("Backup and language", "Sandaran dan bahasa"), say("Save, restore, language", "Simpan, pulihkan, bahasa"), "files", GREEN) { h.go("backup") }
-        PanelRow(say("System", "Sistem"), say("Default launcher, Android settings", "Launcher utama, tetapan Android"), "home", GREY) { h.go("system") }
     }
     val cards = remember(malay) { deviceCards(context) }
     SetGroup(cards[0].first, SetKind.ANDROID) { cards[0].second.dropLast(1).forEach { SetValue(it.label, it.value) }; cards[1].second.forEach { SetValue(it.label, it.value) }; SetValue(say("System build", "Binaan sistem"), Build.DISPLAY) }
@@ -437,14 +488,12 @@ fun AboutPage(h: SetHost) {
         SetValue(say("Keeping the tablet's bar away", "Sekat bar asal"), yes(EdgeGuard.enabled(context), permit))
         SetValue(say("Flashlight", "Lampu suluh"), if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) say("On this tablet", "Ada pada tablet ini") else say("Not on this tablet", "Tiada pada tablet ini"))
         SetValue(say("Wi-Fi, airplane mode, hotspot", "Wi-Fi, mod pesawat, hotspot"), say("Android's panel only", "Melalui panel Android sahaja"))
+        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar")) { h.leave("performance") }
         PanelRow(say("Compatibility test", "Ujian keserasian"), say("GBox, GSpace, YouTube Kids, music", "GBox, GSpace, YouTube Kids, muzik"), "system", VIOLET) { h.go("compat") }
         PanelRow(say("System center", "Pusat Sistem"), say("Sensors, storage, network, app use", "Penderia, storan, rangkaian, guna app"), "perf", GREY) { h.leave("system") }
     }
     SetGroup(say("Credits", "Penghargaan")) {
         SetValue(say("Lyrics", "Lirik"), "LRCLIB"); SetValue(say("Films and series", "Filem dan siri"), "TVmaze (CC BY-SA)"); SetValue(say("Song search and app posters", "Carian lagu dan poster app"), "Apple iTunes Search"); SetValue(say("Weather", "Cuaca"), "Open-Meteo (CC BY)")
         SetValue(say("Built with", "Dibina dengan"), "Kotlin, Jetpack Compose, DataStore, Coil")
-    }
-    ResetRow(say("Look, panels, tiles, gestures, notifications, animation and media choices go back to how they were first. Your apps, dock, widgets, notes, wallpaper and Kids settings stay.", "Rupa, panel, jubin, gerak isyarat, notifikasi, animasi dan pilihan media kembali seperti asal. App, dok, widget, nota, kertas dinding dan tetapan Kids kekal.")) {
-        h.reset(SYS, CC, PERF, THEME, HOME_ANIM, SONG_WALL, SONG_WIDE, LYRICS, DETAILS, APP_SORT, ICON_SIZE, ICON_ROUND, CARD_FORM, CARD_NAME, SAVER_MIN, SAVER_STYLE, CHARGE_CLOCK)
     }
 }

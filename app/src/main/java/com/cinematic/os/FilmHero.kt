@@ -42,7 +42,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
-private suspend fun picture(c: Context, url: String): Bitmap? =
+internal suspend fun picture(c: Context, url: Any): Bitmap? =
     (c.imageLoader.execute(ImageRequest.Builder(c).data(url).allowHardware(false).size(240).build()).drawable as? BitmapDrawable)?.bitmap
 
 /**
@@ -74,7 +74,7 @@ fun FilmBackdrop(state: StreamState, config: StreamConfig, apps: List<App>) {
                     translationX = turn * (k - 1f) * size.width * .022f
                     translationY = -k * size.height * .012f
                 }, contentScale = ContentScale.Crop)
-                else Floating(s, s.poster.isNotEmpty() && s.video.isEmpty(), apps.firstOrNull { channels[it.real] == s.source }, moving) { time.floatValue - start }
+                else Floating(s, s.poster.isNotEmpty() && s.video.isEmpty(), apps.firstOrNull { (serviceOf(it)?.name ?: it.name) == s.source || channels[it.real] == s.source }, moving) { time.floatValue - start }
             }
         }
         if (moving) Canvas(Modifier.fillMaxSize()) {
@@ -130,7 +130,7 @@ fun FilmApps(apps: List<App>, current: String?, open: (App) -> Unit, change: () 
             CompositionLocalProvider(LocalIconPack provides 8, LocalIconLook provides IconLook(round = 100, form = 2)) {
                 apps.forEach { a ->
                     Column(Modifier.width(96.dp).clip(RoundedCornerShape(Radius.medium)).combinedClickable(onLongClick = change) { open(a) }.padding(vertical = 6.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) {
-                        Box(Modifier.border(2.dp, if ((channels[a.real] ?: a.name) == current) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape).padding(4.dp)) { AppIcon(a, a.name, 62.dp) }
+                        Box(Modifier.border(2.dp, if ((serviceOf(a)?.name ?: a.name) == current || channels[a.real] == current) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape).padding(4.dp)) { AppIcon(a, a.name, 62.dp) }
                         Text(a.name, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                     }
                 }

@@ -70,7 +70,7 @@ fun NotificationShade(layout: CcLayout, screen: ImageBitmap?, save: (SysConfig) 
         val wide = if (maxWidth < 600.dp) maxWidth - 32.dp else if (maxHeight > maxWidth) maxWidth * .62f else (maxWidth * .4f).coerceIn(400.dp, 560.dp)
         val quiet = remember { MutableInteractionSource() }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Column(Modifier.width(wide).heightIn(max = maxHeight - 32.dp).clickable(quiet, null) {}, Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.width(wide).heightIn(max = maxHeight - 32.dp - LocalPanelFoot.current).clickable(quiet, null) {}, Arrangement.spacedBy(14.dp)) {
             ShadeClock(u, controls) { settings("alerts") }
             if (sys.shadeMedia) ShadeMedia(u)
             val connected = MediaListener.service != null

@@ -84,17 +84,21 @@ fun rememberTick(): () -> Unit {
 /** Size of the Control Center's keys on this screen. The shade uses the same, so both have one scale. */
 fun panelUnit(wide: Dp, tall: Dp): Dp = minOf(wide * (if (wide < 600.dp) .92f else if (tall > wide) .56f else .325f) / 6.04f, tall * .86f / 8.8f)
 
+val LocalPanelFoot = compositionLocalOf { 0.dp }
 /** The dimmed layer both panels lie on. A press beside them or a push upwards closes. [content] is drawn at the top on its own side.
  *  [tall] is its height in key sizes: a little too tall and everything gets slightly smaller, so nothing is cut off at the bottom. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PanelSheet(side: Side, layout: CcLayout, screen: ImageBitmap?, back: () -> Unit, close: () -> Unit, tall: Float = 0f, content: @Composable BoxWithConstraintsScope.(Glass) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val u = panelUnit(maxWidth, maxHeight).let { if (tall > 0) minOf(it, maxOf(it * .84f, (maxHeight - 34.dp) / tall)) else it }
+    // Android keeps the strip of its hidden navigation bar to itself, so nothing to press may lie there
+    val foot = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
+    val u = panelUnit(maxWidth, maxHeight).let { if (tall > 0) minOf(it, maxOf(it * .84f, (maxHeight - foot - 34.dp) / tall)) else it }
     val perf = LocalPerf.current
     val picture = rememberUpdatedState(screen)
     val place = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val glass = remember(layout.quality, layout.opacity, u, perf.level) { Glass(if (perf.level == AnimLevel.LOW) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
     var pulled by remember { mutableFloatStateOf(0f) }
-    CompositionLocalProvider(LocalGlass provides glass) {
+    CompositionLocalProvider(LocalGlass provides glass, LocalPanelFoot provides foot) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.background(Color.Black.copy(alpha = .24f)).clickable(remember { MutableInteractionSource() }, null) { back() }
             .pointerInput(Unit) { detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled < -60f) close() }) { _, dy -> pulled += dy } }
             .windowInsetsPadding(WindowInsets.displayCutout).padding(16.dp), if (side == Side.LEFT) Alignment.TopStart else Alignment.TopEnd) { this@BoxWithConstraints.content(glass) }

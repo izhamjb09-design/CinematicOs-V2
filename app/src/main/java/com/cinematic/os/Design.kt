@@ -99,6 +99,7 @@ private val LINE_ICONS = mapOf(
     "hub" to "M12 5h.01M5 18h.01M19 18h.01M11 7l-5 9M13 7l5 9M8 18h8",
     "perf" to "M4 18a8 8 0 1 1 16 0M12 16l4-5",
     "voice" to "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4",
+    "disk" to "M5 5.5h14v5.5H5ZM5 13h14v5.500H5ZM8 8.200v.1M8 15.700v.1", "info" to "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0 -16M12 11v5M12 8v.1", "tablet" to "M4 5.500h16v13H4ZM11 16h2", "open" to "M8.500 15.500l7 -7M10 8.500h5.500V14",
     "lock" to "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 15v2",
     "language" to "M12 3a9 9 0 1 0 .01 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
     "home" to "M4 11l8-7 8 7M6 10v10h12V10",

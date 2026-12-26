@@ -120,17 +120,19 @@ fun toggleFocus(context: Context) {
 // ---- Parts of every settings page ----
 
 @Composable
-fun PanelRow(title: String, note: String = "", icon: String? = null, color: Color = Color.Gray, end: @Composable () -> Unit = { LineIcon("right", size = 18.dp) }, click: () -> Unit) {
+fun PanelRow(title: String, note: String = "", icon: String? = null, color: Color = Color.Gray, end: @Composable () -> Unit = { LineIcon("right", LocalContentColor.current.copy(alpha = .7f), 18.dp) }, click: () -> Unit) {
+    val plain = LocalPlainRows.current
+    val space = LocalSys.current.space / 100f
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .97f else 1f, label = "row")
-    Row(Modifier.reveal().fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(18.dp))
-        .background(if (pressed) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-        .clickable(source, ripple(), onClick = click).heightIn(min = 64.dp * (LocalSys.current.space / 100f)).padding(horizontal = 14.dp, vertical = 9.dp * (LocalSys.current.space / 100f)),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        if (icon != null) Box(Modifier.size(44.dp).clip(CircleShape).background(color), Alignment.Center) { LineIcon(icon, Color.White) }
+    val scale by animateFloatAsState(if (pressed && !plain) .97f else 1f, label = "row")
+    val base = if (plain) Modifier.fillMaxWidth().rowLine().clickable(source, ripple(), onClick = click).heightIn(min = 66.dp * space).padding(vertical = 11.dp * space)
+        else Modifier.reveal().fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(18.dp)).background(if (pressed) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+            .clickable(source, ripple(), onClick = click).heightIn(min = 64.dp * space).padding(horizontal = 14.dp, vertical = 9.dp * space)
+    Row(base, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        if (icon != null && !plain) Box(Modifier.size(44.dp).clip(CircleShape).background(color), Alignment.Center) { LineIcon(icon, Color.White) }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium)
             if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         end()
@@ -143,14 +145,17 @@ fun PanelSwitch(title: String, note: String = "", on: Boolean, change: (Boolean)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PanelChoice(title: String, names: List<String>, chosen: Int, pick: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+    val plain = LocalPlainRows.current
+    val ink = MaterialTheme.colorScheme.onBackground
+    Column(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = if (plain) 13.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (plain) 11.dp else 8.dp)) {
+        Text(title, style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             names.forEachIndexed { i, name ->
                 val on = i == chosen
-                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = .1f))
-                    .clickable { pick(i) }.heightIn(min = 46.dp).padding(horizontal = 16.dp), Alignment.Center) {
-                    Text(name, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge)
+                val shape = RoundedCornerShape(if (plain) 11.dp else 14.dp)
+                val look = if (plain) (if (on) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = .32f)) else Modifier.border(1.dp, ink.copy(alpha = .28f), shape)) else Modifier.background(if (on) MaterialTheme.colorScheme.primary else ink.copy(alpha = .1f))
+                Box(Modifier.clip(shape).then(look).clickable { pick(i) }.semantics { selected = on }.heightIn(min = if (plain) 42.dp else 46.dp).padding(horizontal = 16.dp), Alignment.Center) {
+                    Text(name, color = if (on && !plain) MaterialTheme.colorScheme.onPrimary else ink, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -160,6 +165,7 @@ fun PanelChoice(title: String, names: List<String>, chosen: Int, pick: (Int) -> 
 /** Tall slider with its icon inside, used for volume and brightness. */
 @Composable
 fun FatSlider(icon: String, label: String, value: Float, enabled: Boolean = true, change: (Float) -> Unit) {
+    if (LocalPlainRows.current) return PlainSlider(label, "${(value * 100).roundToInt()}%", value.coerceIn(0f, 1f), 0f..1f, enabled, {}, change)
     val latest by rememberUpdatedState(change)
     val fill = MaterialTheme.colorScheme.primary
     Box(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(20.dp)).background(LocalContentColor.current.copy(alpha = .13f))
@@ -186,7 +192,7 @@ fun ColumnScope.SoundPage() {
     val panel = LocalOpenPanel.current
     val poll = rememberPoll()
     var local by remember { mutableIntStateOf(0) }
-    Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (LocalPlainRows.current) 0.dp else 10.dp)) {
         listOf(Triple(AudioManager.STREAM_MUSIC, "music", say("Media", "Media")), Triple(AudioManager.STREAM_RING, "bell", say("Ringtone", "Nada dering")),
             Triple(AudioManager.STREAM_NOTIFICATION, "bell", say("Notifications", "Notifikasi")), Triple(AudioManager.STREAM_ALARM, "focus", say("Alarm", "Penggera"))).forEach { (stream, icon, name) ->
             val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
@@ -266,7 +272,7 @@ fun ColumnScope.DisplayPage() {
     if (!allowed) PanelRow(say("Allow changes once", "Benarkan sekali sahaja"), say("Android asks for this before a launcher may change brightness, rotation and sleep", "Android perlukan izin ini sebelum launcher boleh ubah kecerahan, pusingan dan masa tidur"), "settings", Color(0xFFE0803A)) { system(context, Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }
     val light = remember(poll, local) { read(Settings.System.SCREEN_BRIGHTNESS, 128) / 255f }
     var shown by remember(light) { mutableFloatStateOf(light) }
-    Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+    Box(Modifier.padding(horizontal = if (LocalPlainRows.current) 0.dp else 14.dp, vertical = if (LocalPlainRows.current) 0.dp else 6.dp)) {
         FatSlider("settings", say("Brightness", "Kecerahan"), shown) {
             shown = it.coerceAtLeast(.03f)
             if (allowed) { write(Settings.System.SCREEN_BRIGHTNESS_MODE, 0); write(Settings.System.SCREEN_BRIGHTNESS, (shown * 255).toInt()) }

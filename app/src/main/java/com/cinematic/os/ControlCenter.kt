@@ -458,8 +458,8 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         val full = u * 5 + gap * 4
         val four = u * 4 + gap * 3
         val pageWide = full
-        val pageTall = maxHeight * .86f
-        val roomTall = maxHeight - 32.dp
+        val pageTall = minOf(maxHeight * .86f, maxHeight - 32.dp - LocalPanelFoot.current)
+        val roomTall = maxHeight - 32.dp - LocalPanelFoot.current
         val big = u * 2 + gap
         val quiet = remember { MutableInteractionSource() }
 

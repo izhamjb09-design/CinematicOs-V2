@@ -140,11 +140,11 @@ object Feeds {
     }
     suspend fun today(c: Context) = parseSchedule(fetch(c, "tv-today", "https://api.tvmaze.com/schedule/web?date=${LocalDate.now()}", 6 * HOUR))
 
-    /** Today and the six days before it. A missing older day is skipped. */
-    suspend fun week(c: Context): List<Show> = coroutineScope {
-        val older = (1L..6L).map { back -> async(Dispatchers.Default) {
+    /** Today and the days before it. A missing older day is skipped. */
+    suspend fun week(c: Context, days: Int = 7): List<Show> = coroutineScope {
+        val older = (1L until days).map { back -> async(Dispatchers.Default) {
             val day = LocalDate.now().minusDays(back)
-            try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", 72 * HOUR)) }
+            try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", if (back > 6) 240 * HOUR else 72 * HOUR)) }
             catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
         } }
         (today(c) + older.awaitAll().flatten()).distinctBy { it.id }.sortedByDescending { it.weight }

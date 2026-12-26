@@ -231,8 +231,6 @@ class MainActivity : ComponentActivity() {
         var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
         var timerOpen by remember { mutableStateOf(false) }
         var opening by remember { mutableStateOf(false) }
-        // The first of the two pictures opens the settings, the second only makes the glass softer
-        var settled by remember { mutableStateOf(false) }
         val sys = LocalSys.current
         fun openControls(wait: Long = 0) {
             if (controls || opening) return
@@ -249,8 +247,7 @@ class MainActivity : ComponentActivity() {
         fun openSettings(page: String) {
             if (menu.isNotEmpty()) { menu = page; return }
             if (controls || alerts) { controls = false; alerts = false; menuFirst = page; menu = page; return }
-            blurredScreen(this@MainActivity, cc.quality, sys.blur) { screen = it; if (menu.isEmpty() && !settled) { menuFirst = page; menu = page; settled = true } }
-            settled = false
+            menuFirst = page; menu = page
         }
         val swiped by rememberUpdatedState { left: Boolean -> if (menu.isNotEmpty()) Unit else if (left) openAlerts() else openControls() }
         DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; onDispose { edgeSwipe = null } }
@@ -263,7 +260,7 @@ class MainActivity : ComponentActivity() {
         val tube = Tube(tubeApp?.name, { url -> if (tubeApp != null) openTube(this@MainActivity, tubeApp, url) else { tubeUrl = url; menu = ""; picker = "tube" } }, { tubeUrl = null; menu = ""; picker = "tube" })
         val openFilm = { app: App -> if (app.pkg == "com.google.android.youtube" && tubeApp != null) openTube(this@MainActivity, tubeApp, "") else open(app) }
         val tabs = if (prefs.kids == 1) allTabs else allTabs - "Kids"
-        // The Kids tab is the way into the YouTube Kids app. A press opens it at once; a sideways swipe only shows the tab.
+        // The Kids tab shows a preview of YouTube Kids. A parent may choose that a press opens the app at once.
         val kidsApp = remember(apps, prefs.kidsApp, VirtualAppBridge.off) { findKids(apps, prefs.kidsApp) }
         val goTo: (String) -> Unit = { name -> tab = name; if (name == "Kids" && prefs.kidsDirect == 1 && kidsApp != null) open(kidsApp) }
         LaunchedEffect(tabs) { if (tab !in tabs) tab = "Home" }
@@ -286,7 +283,7 @@ class MainActivity : ComponentActivity() {
         var performance by rememberSaveable { mutableStateOf(false) }
         val perfConfig = remember(prefs.perf) { PerfConfig.decode(prefs.perf) }
         // A full-screen panel hides the scenery, so it stops moving underneath
-        val perf = rememberPerf(perfConfig, !motionAllowed(), controls || connect || system || center || performance || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full || KidsNow.watching)
+        val perf = rememberPerf(perfConfig, !motionAllowed(), controls || connect || system || center || performance || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full)
         val effects = fxConfig.on && perf.touchEffects && !typing
         val savePerf: (PerfConfig) -> Unit = { c -> vm.update(PERF) { c.encode() } }
         var switcher by rememberSaveable { mutableStateOf(false) }
@@ -324,13 +321,12 @@ class MainActivity : ComponentActivity() {
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { MusicTabWallpaper() }
-        val site = if (tab == "Movies" && shown.any { it.pkg == prefs.movie && prefs.isVideo(it) }) sites[prefs.movie] else null
-        val streams = rememberStreams(this@MainActivity, tab == "Movies" && site == null, prefs.streamSource, shown)
-        AnimatedVisibility(tab == "Movies" && site == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, prefs.stream, shown) }
-        remember { KidsGuard.open(this@MainActivity); true }
+        val streaming = remember(shown, prefs.videoAdd, prefs.videoRemove) { shown.filter(prefs::isVideo) }
+        val streams = rememberStreams(this@MainActivity, tab == "Movies", prefs.movie, streaming)
+        AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, prefs.stream, shown) }
+        val kids = rememberKidsPage(tab == "Kids", kidsApp)
+        AnimatedVisibility(tab == "Kids" && kidsApp != null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { KidsBackdrop(kids) }
         // Off unless the parent switched it on, or had already set up its player
-        val kidsList = prefs.kidsList == 1 || prefs.kidsList < 0 && KidsGuard.ready
-        val kids = rememberKids(tab == "Kids" && kidsList, kidsApp)
         EdgeGlow()
         // Sideways swipes that no row, slider or website has used move to the next tab
         val slide = remember { Animatable(0f) }
@@ -342,8 +338,8 @@ class MainActivity : ComponentActivity() {
                 slide.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
             }
         }
-        val swipeTabs = Modifier.pointerInput(widget >= 0 || KidsNow.full, tabs) {
-            if (widget >= 0 || KidsNow.full) return@pointerInput
+        val swipeTabs = Modifier.pointerInput(widget >= 0, tabs) {
+            if (widget >= 0) return@pointerInput
             val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
             var moved = 0f
             detectHorizontalDragGestures(onDragStart = { moved = 0f; speed.resetTracking() }, onDragCancel = { turn(0, 0f) }, onDragEnd = {
@@ -355,8 +351,8 @@ class MainActivity : ComponentActivity() {
         val sliding = Modifier.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
         val facts = rememberAppFacts(shown, prefs.details == 1)
         CompositionLocalProvider(LocalAppFacts provides facts) { Column(Modifier.fillMaxSize().then(swipeTabs)
-            .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = if (KidsNow.full) 0.dp else 32.dp * (sys.space / 100f))) {
-            if (!KidsNow.full) TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
+            .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp * (sys.space / 100f))) {
+            TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)
             val opened = remember(tab) { android.os.SystemClock.uptimeMillis() }
             val grid = key(tab) { rememberLazyGridState() }
@@ -365,10 +361,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { if (tab == "Movies") streams.scroll = { if (grid.firstVisibleItemIndex == 0) grid.firstVisibleItemScrollOffset.toFloat() else 5000f } }
             // Room for the dock below the lists
             val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
-            if (tab == "Movies") SourceBar(video, if (site == null) "" else prefs.movie, { pkg -> vm.update(MOVIE) { pkg } }, openFilm) { picker = "video" }
-            // The chosen service fills the whole tab
-            if (tab == "Kids") KidsScreen(kids, KidsEntry(kidsApp, kidsList, { kidsApp?.let(::open) }) { picker = "kidsapp" }, prefs.stream.quality, foot, menu.isEmpty() && picker.isEmpty() && !controls && !alerts && !connect && !system && !center && !performance, { openSettings("kids") }, Modifier.fillMaxWidth().weight(1f).then(sliding))
-            else if (site != null) SiteView(prefs.movie, site, Modifier.fillMaxWidth().weight(1f).then(sliding))
+            if (tab == "Kids") KidsFront(KidsEntry(kidsApp, { kidsApp?.let(::open) }) { picker = "kidsapp" }, kids, foot, menu.isEmpty() && picker.isEmpty() && !perf.covered, { openSettings("kids") }, Modifier.fillMaxWidth().weight(1f).then(sliding))
             else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f), state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp * (sys.space / 100f)),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
@@ -411,13 +404,13 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             // In view means: more than half of the player is on the screen and nothing lies over it
                             val near by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 170 * resources.displayMetrics.density } }
-                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), prefs.watch, keep, { i -> vm.set(STREAM_SOURCE, i) }, openFilm) { openSettings("stream") }
+                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), prefs.watch, keep, { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, openFilm) { openSettings("stream") }
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) { TrendingTrailers(streams, prefs.stream.quality, prefs.watch, keep, pick) }
-                        item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(shown.filter(prefs::isVideo), streams.now?.source, openFilm) { picker = "video" } }
-                        item(span = { GridItemSpan(maxLineSpan) }) { CategoryRow(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(streaming, streams.now?.source, openFilm) { picker = "video" } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { CategoryRow(streams.sources, prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { LibraryRows(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
-                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, openFilm) { vm.toggle(WATCH, it) } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, openFilm, pick) { vm.toggle(WATCH, it) } }
                     }
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -462,7 +455,7 @@ class MainActivity : ComponentActivity() {
         } }
         if (picker.isNotEmpty() && picker != "search") PanelTheme {
             when (picker) {
-                "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { vm.setVideo(it.pkg, !prefs.isVideo(it)) }) { picker = "" }
+                "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { a -> val on = !prefs.isVideo(a); vm.setVideo(a.pkg, on); if (on) vm.update(MOVIE) { a.pkg } }) { picker = "" }
                 "game" -> AppPicker(tr("Games"), shown, prefs::isGame, { vm.setGame(it.pkg, !prefs.isGame(it)) }) { picker = "" }
                 "tube" -> AppPicker(say("App for YouTube · those that open videos come first", "App untuk YouTube · yang boleh buka video di atas sekali"), remember(shown) { tubeApps(this@MainActivity, shown) }, { it.pkg == prefs.youtube }, { app ->
                     vm.update(YOUTUBE_APP) { app.pkg }; picker = ""
@@ -478,7 +471,7 @@ class MainActivity : ComponentActivity() {
         }
         // The search bar takes the place of the dock while it is open
         if (picker == "search") PanelTheme { SearchDock(shown, { picker = ""; open(it) }) { picker = "" } }
-        else if (prefs.dockOn == 1 && site == null && widget < 0 && !KidsNow.watching) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
+        else if (prefs.dockOn == 1 && widget < 0) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
         LaunchedEffect(tab) { if (tab != "Music") SongNow.full = false }
         AnimatedVisibility(SongNow.full && tab == "Music", enter = fadeIn(tween(420)), exit = fadeOut(tween(260))) { LyricsScreen { SongNow.full = false } }
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
@@ -542,11 +535,11 @@ class MainActivity : ComponentActivity() {
                 "wallpaper" -> pickWall.launch(arrayOf("image/*")); "center" -> center = true; "system" -> system = true; "performance" -> performance = true; "hub" -> connect = true
                 "controls" -> openControls(350); else -> picker = what
             } } }, ::open)
-            SettingsApp(menu.ifEmpty { lastMenu }, screen, menuFirst, go, { menu = "" }) { page ->
+            SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
                     "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
-                    "cc" -> ControlPage(host); "tiles" -> TilesPage(host); "links" -> LinksPage(host); "media" -> MediaPage(host); "programs" -> ProgramsPage(host)
-                    "speed" -> SpeedPage(host); "safe" -> SafePage(host); "about" -> AboutPage(host)
+                    "cc" -> ControlPage(host); "tiles" -> TilesPage(host); "net" -> NetPage(host); "links" -> LinksPage(host); "media" -> MediaPage(host); "programs" -> ProgramsPage(host)
+                    "battery" -> BatteryPage(host); "storage" -> StoragePage(host); "system" -> SystemPage(host); "safe" -> SafePage(host); "about" -> AboutPage(host)
                     else -> SetGroup { when (page) {
                     "past" -> PastPage(sys)
                     "look" -> {
@@ -565,7 +558,7 @@ class MainActivity : ComponentActivity() {
                         PanelRow(say("Restore the first set", "Pulihkan set asal"), "", "restore", Color(0xFF7A7F8A)) { vm.update(WIDGETS) { "" } }
                     }
                     "sound" -> SoundPage()
-                    "kids" -> KidsGuardPage(kidsChannels(), prefs.kids == 1, { vm.set(KIDS_TAB, if (it) 1 else 0) }, prefs.kidsDirect == 1, { vm.set(KIDS_DIRECT, if (it) 1 else 0) }, kidsList) { vm.set(KIDS_LIST, if (it) 1 else 0) }
+                    "kids" -> KidsGuardPage(prefs.kids == 1, { vm.set(KIDS_TAB, if (it) 1 else 0) }, prefs.kidsDirect == 1, { vm.set(KIDS_DIRECT, if (it) 1 else 0) })
                     "virtual" -> VirtualPage(apps, prefs.hidden, { vm.toggle(HIDDEN, it.pkg) }, ::open, vm::refresh) { menu = "compat" }
                     "compat" -> CompatPage(apps, kidsApp, ::open)
                     "stream" -> {
@@ -603,12 +596,6 @@ class MainActivity : ComponentActivity() {
                     "backup" -> {
                         PanelRow(tr("Back up settings"), say("Save to a file", "Simpan ke fail"), "files", Color(0xFF4C9A4F)) { leave { saveBackup.launch("cinematic-os-backup.json") } }
                         PanelRow(tr("Restore settings"), say("From a backup file", "Dari fail sandaran"), "restore", Color(0xFF2F8FD8)) { leave { loadBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } }
-                        PanelChoice(tr("Language"), listOf("Bahasa Melayu", "English"), prefs.english) { vm.set(ENGLISH, it) }
-                    }
-                    "system" -> {
-                        PanelRow(say("System center", "Pusat Sistem"), say("Battery, storage, network, app use", "Bateri, storan, rangkaian, guna app"), "system", Color(0xFF7A7F8A)) { leave { system = true } }
-                        PanelRow(tr("Set as launcher"), say("Android asks you to confirm", "Android minta pengesahan"), "home", Color(0xFF4C9A4F)) { start(Intent(Settings.ACTION_HOME_SETTINGS)) }
-                        PanelRow(say("Android settings", "Tetapan Android"), say("For anything not found here", "Untuk perkara yang tiada di sini"), "settings", Color(0xFFE0803A)) { start(Intent(Settings.ACTION_SETTINGS)) }
                     }
                     } }
                 }
@@ -634,7 +621,7 @@ class MainActivity : ComponentActivity() {
         AnimatedVisibility(performance, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { PerformanceScreen(perfConfig, savePerf) { performance = false } }
         }
-        Screensaver(if (SongNow.full && SongNow.playing || KidsNow.playing) 0 else prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
+        Screensaver(if (SongNow.full && SongNow.playing) 0 else prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
         }
         }
         }

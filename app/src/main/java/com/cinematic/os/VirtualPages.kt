@@ -32,7 +32,7 @@ import kotlinx.coroutines.delay
 @Composable
 private fun Title(text: String) = Text(text, Modifier.padding(start = 14.dp, top = 20.dp, bottom = 6.dp), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
 @Composable
-private fun Small(text: String) = Text(text, Modifier.padding(horizontal = 14.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .75f), style = MaterialTheme.typography.bodyMedium)
+private fun Small(text: String) = Text(text, Modifier.padding(horizontal = 0.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .75f), style = MaterialTheme.typography.bodyMedium)
 private fun note(c: Context, text: String) = Toast.makeText(c, text, Toast.LENGTH_SHORT).show()
 
 /** Settings page: the containers, how to add an app from them, and what has been added. */
@@ -49,12 +49,12 @@ fun ColumnScope.VirtualPage(apps: List<App>, hidden: Set<String>, hide: (App) ->
     }
     ShortcutHealth(apps)
     Title(say("How to add an app", "Cara menambah app"))
-    Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { ShortcutSteps(say("the app", "app itu")) }
+    Box(Modifier.padding(horizontal = 0.dp, vertical = 4.dp)) { ShortcutSteps(say("the app", "app itu")) }
     val added = apps.filter { isShortcut(it.pkg) }
     Title(say("Added apps", "App yang sudah ditambah") + if (added.isEmpty()) "" else " (${added.size})")
     if (added.isEmpty()) Small(say("None yet.", "Belum ada."))
     added.forEach { a ->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open(a) }.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open(a) }.padding(horizontal = 0.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Image(a.icon, null, Modifier.size(44.dp).clip(RoundedCornerShape(11.dp)))
             Column(Modifier.weight(1f)) {
                 Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
@@ -250,7 +250,7 @@ fun ColumnScope.CompatPage(apps: List<App>, kids: App?, open: (App) -> Unit) {
     val list = remember(apps, kids, tick, VirtualAppBridge.hosts, VirtualAppBridge.home, VirtualAppBridge.offers) { checks(context, apps, kids) }
     Small(say("\"Supported\" appears only after this tablet has really done it. After an update of the app, the line is tested again.", "\"Disokong\" hanya keluar selepas tablet ini benar-benar melakukannya. Selepas app itu dikemas kini, baris itu diuji semula."))
     list.forEach { r ->
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 0.dp, vertical = 10.dp), Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Text(r.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text(r.grade.word(), Modifier.background(r.grade.color(), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelMedium)
@@ -266,7 +266,7 @@ fun ColumnScope.CompatPage(apps: List<App>, kids: App?, open: (App) -> Unit) {
         inside.forEach { a ->
             val t = remember(a, tick) { VirtualAppBridge.trial(context, a.pkg) }
             val ready = remember(a, tick) { VirtualAppBridge.targetReady(context, a.pkg) }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open(a) }.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open(a) }.padding(horizontal = 0.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Image(a.icon, null, Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
                 Column(Modifier.weight(1f)) {
                     Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)

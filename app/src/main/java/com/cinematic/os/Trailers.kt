@@ -15,21 +15,50 @@ import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 
 /*
- * Streaming previews. Viu and iQIYI offer no public trailer API to other apps, so their trailers come from their own
- * official YouTube channels: the channel's public feed gives titles, dates and views, and YouTube's own embedded
- * player shows the video. Nothing is taken from the apps, no website is read and no video address is extracted.
+ * Streaming previews. The services offer no public trailer list to other apps, so their trailers come from their own official YouTube
+ * channels: the channel's public feed gives titles, dates and views, and YouTube's own embedded player shows the video. Nothing is taken
+ * from the apps, no website is read and no video address is extracted. An app without a known official channel gets its store pictures.
  */
 
 class Channel(val id: String, val name: String)
-/** One choice in the selector. [pkgs] are the apps that open it. */
-class Source(val name: String, val pkgs: List<String>, val web: String, val channels: List<Channel>)
+/** One choice in the selector. [pkgs] are the apps that open it, [guide] is its name in TVmaze's schedule, [app] the installed app. */
+class Source(val name: String, val pkgs: List<String>, val web: String, val channels: List<Channel>, val guide: String = name, val app: App? = null) {
+    val key get() = app?.pkg ?: pkgs.first()
+    fun of(a: App?) = Source(name, pkgs, web, channels, guide, a)
+}
 
-/** Channel numbers were checked against the official channel pages on 25 December 2026. */
-val sources = listOf(
-    Source("Viu", listOf("com.vuclip.viu"), "https://www.viu.com/", listOf(Channel("UCHCwqz2P5b8MMCx1z8N96fg", "Viu Malaysia"))),
-    Source("iQIYI", listOf("com.iqiyi.i18n"), "https://www.iq.com/", listOf(Channel("UChb0JSDGfsffclCj_VfgyMA", "iQIYI Malaysia"))),
-    Source("YouTube", listOf("com.google.android.youtube"), "https://www.youtube.com/", listOf(Channel("UCWOA1ZGywLbqmigxE4Qlvuw", "Netflix"), Channel("UCjmJDM5pRKbUlVIzDYYWb6g", "Warner Bros."),
-        Channel("UCz97F7dMxBNOfGYu3rx8aCw", "Sony Pictures"), Channel("UCq0OueAsdxH6b8nyAspwViw", "Universal Pictures"))))
+private fun source(name: String, pkg: String, web: String, channel: String, id: String, guide: String = name) = Source(name, listOf(pkg), web, listOf(Channel(id, channel)), guide)
+/** Always offered. Channel numbers were checked against the official channel pages on 25 and 26 December 2026. */
+private val basic = listOf(
+    source("Viu", "com.vuclip.viu", "https://www.viu.com/", "Viu Malaysia", "UCHCwqz2P5b8MMCx1z8N96fg"),
+    source("iQIYI", "com.iqiyi.i18n", "https://www.iq.com/", "iQIYI Malaysia", "UChb0JSDGfsffclCj_VfgyMA"),
+    Source("YouTube", listOf("com.google.android.youtube"), "https://www.youtube.com/", listOf(Channel("UCjmJDM5pRKbUlVIzDYYWb6g", "Warner Bros."),
+        Channel("UCz97F7dMxBNOfGYu3rx8aCw", "Sony Pictures"), Channel("UCq0OueAsdxH6b8nyAspwViw", "Universal Pictures")), ""))
+/** Offered as soon as the app is among the streaming apps. */
+private val more = listOf(
+    source("Netflix", "com.netflix.mediaclient", "https://www.netflix.com/", "Netflix Malaysia", "UCZoC-XeDO7HxbAdeCaRPPCw"),
+    source("bilibili", "com.bstar.intl", "https://www.bilibili.tv/", "Made By Bilibili", "UCQFyMGc6h30NMCd6HCk0ZPA", "Bilibili"),
+    source("Disney+", "com.disney.disneyplus", "https://www.disneyplus.com/", "Disney Plus", "UCIrgJInjLS2BhlHOMDW7v0g"),
+    source("Prime Video", "com.amazon.avod.thirdpartyclient", "https://www.primevideo.com/", "Prime Video", "UCQJWtTnAHhEG5w4uN0udnUQ"),
+    source("WeTV", "com.tencent.qqlivei18n", "https://wetv.vip/", "WeTV Malaysia", "UC7b6yHzI7GLLU1RoKyXWuHQ", "Tencent QQ"),
+    source("Apple TV", "com.apple.atve.androidtv.appletv", "https://tv.apple.com/", "Apple TV", "UC1Myj674wRVXB9I4c6Hm5zA"),
+    source("Crunchyroll", "com.crunchyroll.crunchyroid", "https://www.crunchyroll.com/", "Crunchyroll", "UCj6MO6Ys5Vw71ebN4SMRKvg"))
+val known = basic + more
+/** The services behind "New this week". */
+val WEEKLY = listOf("Netflix", "Viu", "iQIYI", "bilibili")
+fun knownSource(name: String) = known.firstOrNull { it.name == name || it.guide.isNotEmpty() && it.guide == name }
+
+private fun simple(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+/** The service an app stands for, by its package or, inside GBox and GSpace, by its name. */
+fun serviceOf(a: App): Source? = known.firstOrNull { a.real in it.pkgs } ?: if (isShortcut(a.pkg)) known.firstOrNull { simple(it.name) == simple(a.name) } else null
+
+/** The selector: the three that are always there, then every streaming app the person has added, each once. */
+fun sourcesFor(apps: List<App>): List<Source> {
+    val by = apps.map { it to serviceOf(it) }
+    val first = basic.map { b -> b.of(by.firstOrNull { it.second?.name == b.name }?.first) }
+    val rest = by.filter { (_, s) -> s == null || basic.none { it.name == s.name } }.map { (a, s) -> s?.of(a) ?: Source(a.name, listOf(a.real), "", emptyList(), "", a) }
+    return (first + rest).distinctBy { it.name.lowercase() }
+}
 
 /** [trailer] is false for an ordinary official video, which is only shown while a channel has no trailer. */
 class Trailer(val id: String, val title: String, val channel: String, val about: String, val time: Long, val views: Long, val trailer: Boolean) {
@@ -158,8 +187,9 @@ data class StreamConfig(val mode: Int = 0, val mobile: Boolean = false, val save
     val quality get() = if (saver) 2 else picture
 }
 
-class StreamState {
-    var source by mutableIntStateOf(0)
+class StreamState(first: Source) {
+    var sources by mutableStateOf(listOf(first))
+    var source by mutableStateOf(first)
     var list by mutableStateOf<List<Content>?>(null)
     var failed by mutableStateOf(false)
     var again by mutableIntStateOf(0)
@@ -196,44 +226,71 @@ class StreamState {
     fun reset() { back.clear(); now = null; wanted = ""; playing = false; trouble = false }
 }
 
+/** Store pictures of an app that has no known official channel. Its own name must match the store's. */
+private suspend fun storePictures(c: Context, source: Source): List<Content> {
+    val app = source.app ?: return emptyList()
+    val page = Feeds.app(c, app)
+    val facts = listOfNotNull(page?.genre, page?.rating).filter { it.isNotEmpty() }
+    return page?.shots.orEmpty().take(6).mapIndexed { i, url -> Content("p${app.pkg}$i", source.name, source.name, "", facts, page?.about.orEmpty(), url, "", "", false, "") }
+        .ifEmpty { listOf(Content("p${app.pkg}", source.name, source.name, "", emptyList(), say("There is no official preview for this app. It opens as usual.", "Tiada preview rasmi untuk app ini. App ini dibuka seperti biasa."), "", "", "", false, "")) }
+}
+
 /** Trailers of the chosen source with its current shows in between, so moving scenes and videos take turns. */
-private suspend fun loadContents(c: Context, index: Int, apps: List<App>): List<Content> {
-    val source = sources[index]
+private suspend fun loadContents(c: Context, source: Source): List<Content> {
+    if (source.channels.isEmpty()) return storePictures(c, source)
     var problem: Exception? = null
     suspend fun <T> attempt(load: suspend () -> T): T? = try { load() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e; null }
     val trailers = attempt { loadTrailers(c, source) }.orEmpty()
-    val names = if (index == 2) apps.mapNotNull { channels[it.real] }.toSet() - setOf("Viu", "iQIYI") else setOf(source.name)
-    val shows = attempt { Feeds.week(c) }.orEmpty().filter { it.channel in names }.take(4).map { s -> s.content(trailers, attempt { Feeds.scene(c, s.id) }.orEmpty()) }
+    val shows = if (source.guide.isEmpty()) emptyList() else attempt { Feeds.week(c) }.orEmpty().filter { it.channel == source.guide }.take(4).map { s -> s.content(trailers, attempt { Feeds.scene(c, s.id) }.orEmpty()) }
     val videos = trailers.take(16).map { it.content(source.name) }
     val mixed = videos.chunked(2).flatMapIndexed { i, pair -> pair + listOfNotNull(shows.getOrNull(i)) } + shows.drop((videos.size + 1) / 2)
     if (mixed.isEmpty()) problem?.let { throw it }
     return mixed.distinctBy { it.key }
 }
 
+/** [apps] are the streaming apps, [chosen] the app or service on show. */
 @Composable
-fun rememberStreams(context: Context, on: Boolean, start: Int, apps: List<App>): StreamState {
-    val state = remember { StreamState().apply { source = start.coerceIn(sources.indices) } }
-    LaunchedEffect(start) { state.source = start.coerceIn(sources.indices) }
-    val latest by rememberUpdatedState(apps)
-    if (on) LaunchedEffect(state.source, state.again) {
+fun rememberStreams(context: Context, on: Boolean, chosen: String, apps: List<App>): StreamState {
+    val list = remember(apps) { sourcesFor(apps) }
+    val now = list.firstOrNull { it.key == chosen || chosen in it.pkgs } ?: list.first()
+    val state = remember { StreamState(now) }
+    SideEffect { state.sources = list; state.source = now }
+    if (on) LaunchedEffect(now.name, now.key, state.again) {
         FilmShelf.open(context)
         state.failed = false; state.list = null; state.reset()
-        try { state.list = loadContents(context, state.source, latest); state.now = state.list?.firstOrNull() }
+        try { state.list = loadContents(context, now); state.now = state.list?.firstOrNull() }
         catch (e: CancellationException) { throw e } catch (e: Exception) { state.failed = true }
     }
     return state
+}
+
+/** A title for "New this week": a show of the schedule, or an official trailer of a service that has few shows there. */
+class Fresh(val service: String, val show: Show?, val trailer: Trailer?) { val key get() = show?.let { "s${it.id}" } ?: "v${trailer?.id}" }
+/** What Netflix, Viu, iQIYI and bilibili brought out lately, taking turns. No free source lists their whole Malaysian catalogue. */
+suspend fun loadFresh(c: Context): List<Fresh> = coroutineScope {
+    val week = async { try { Feeds.week(c, if (metered(c)) 7 else 14) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
+    val rows = WEEKLY.map { name -> async {
+        val s = knownSource(name)!!
+        val shows = week.await().orEmpty().filter { it.channel == s.guide }.take(12).map { Fresh(name, it, null) }
+        val videos = if (shows.size >= 8) emptyList() else try { loadTrailers(c, s) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        shows + videos.filter { v -> shows.none { v.title.contains(it.show!!.title, true) } }.take(8 - minOf(8, shows.size)).map { Fresh(name, null, it) }
+    } }.awaitAll()
+    if (rows.all { it.isEmpty() }) throw java.io.IOException("nothing")
+    (0 until rows.maxOf { it.size }).flatMap { i -> rows.mapNotNull { it.getOrNull(i) } }
 }
 
 val categories get() = listOf(say("Trending movies", "Filem sohor kini"), say("Popular drama", "Drama popular"), say("Korean drama", "Drama Korea"), "Anime", say("Action movies", "Filem aksi"),
     say("Romance", "Romantik"), say("Comedy", "Komedi"), say("Documentary", "Dokumentari"), say("Latest trailers", "Trailer terbaharu"), say("Recommended", "Dicadangkan"))
 
 /** One category, read only when it is opened. Movies: iTunes charts. Shows: this week's TVmaze schedule. */
-suspend fun loadCategory(c: Context, index: Int, watch: Set<String>): List<Content> {
+suspend fun loadCategory(c: Context, index: Int, watch: Set<String>, sources: List<Source>): List<Content> {
     val trailers = coroutineScope { sources.map { s -> async { try { loadTrailers(c, s).map { s to it } } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() } } }.awaitAll().flatten() }
     if (index == 8) return trailers.filter { it.second.trailer }.sortedByDescending { it.second.time }.take(24).map { (s, t) -> t.content(s.name) }
     val only = trailers.map { it.second }
     suspend fun movies(genre: Int?) = Feeds.movies(c, genre).map { it.content(only) }
-    suspend fun shows(test: (Show) -> Boolean) = Feeds.week(c).filter(test).take(20).map { it.content(only) }
+    // Only what the person's own services show, together with those of "New this week"
+    val mine = sources.map { it.guide }.toSet() + WEEKLY.map { knownSource(it)!!.guide }
+    suspend fun shows(test: (Show) -> Boolean) = Feeds.week(c).filter { it.channel in mine && test(it) }.take(20).map { it.content(only) }
     fun mix(a: List<Content>, b: List<Content>) = (0 until maxOf(a.size, b.size)).flatMap { listOfNotNull(a.getOrNull(it), b.getOrNull(it)) }.take(24)
     return when (index) {
         0 -> movies(null)

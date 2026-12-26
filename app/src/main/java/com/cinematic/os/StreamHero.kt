@@ -188,7 +188,8 @@ private fun Glassy(click: () -> Unit, label: String? = null, words: @Composable 
 
 /** The app behind a title: a known streaming service, or null for a source without an app here. */
 private class Home(val name: String, val pkg: String, val web: String)
-private fun homeOf(source: String): Home? = sources.firstOrNull { it.name == source }?.let { Home(it.name, it.pkgs.first(), it.web) }
+private fun homeOf(source: String, apps: List<App>): Home? = knownSource(source)?.let { Home(it.name, it.pkgs.first(), it.web) }
+    ?: apps.firstOrNull { it.name == source }?.let { Home(it.name, it.pkg, "https://appgallery.huawei.com/") }
     ?: channels.entries.firstOrNull { it.value == source }?.let { Home(source, it.key, sites[it.key]?.home ?: "https://appgallery.huawei.com/") }
 
 /**
@@ -196,7 +197,7 @@ private fun homeOf(source: String): Home? = sources.firstOrNull { it.name == sou
  * [active] is false when it is scrolled away, covered or another tab is open.
  */
 @Composable
-fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, watch: Set<String>, toggle: (String) -> Unit, choose: (Int) -> Unit, openApp: (App) -> Unit, settings: () -> Unit) {
+fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, watch: Set<String>, toggle: (String) -> Unit, choose: (Source) -> Unit, add: () -> Unit, openApp: (App) -> Unit, settings: () -> Unit) {
     val context = LocalContext.current
     val t = state.now
     var details by remember { mutableStateOf<Content?>(null) }
@@ -233,8 +234,8 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
     LaunchedEffect(active) { if (!active) { delay(20_000); state.wanted = ""; state.playing = false } }
 
     val tube = LocalTube.current
-    val home = t?.let { homeOf(it.source) }
-    val app = home?.let { h -> apps.firstOrNull { it.real == h.pkg } }
+    val home = t?.let { homeOf(it.source, apps) }
+    val app = home?.let { h -> state.sources.firstOrNull { it.name == h.name }?.app ?: apps.firstOrNull { it.real == h.pkg || it.pkg == h.pkg } }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             val wide = maxWidth > 760.dp
@@ -242,14 +243,18 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
             val words: @Composable (Modifier) -> Unit = { m ->
                 Column(m, Arrangement.spacedBy(13.dp)) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                        sources.forEachIndexed { i, s ->
-                            val own = apps.firstOrNull { it.real in s.pkgs }
-                            val on = i == state.source
-                            Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = .13f)).clickable { state.alone = 0; left = false; choose(i) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        state.sources.forEach { s ->
+                            val own = s.app ?: apps.firstOrNull { it.real in s.pkgs }
+                            val on = s.name == state.source.name
+                            Row(Modifier.clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = .13f)).clickable { state.alone = 0; left = false; choose(s) }.padding(horizontal = 14.dp, vertical = 10.dp),
                                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                                 if (own != null) Image(own.icon, null, Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)))
                                 Text(s.name, color = if (on) Color(0xFF10141B) else Color.White, style = MaterialTheme.typography.labelLarge)
                             }
+                        }
+                        // An added app gets a preview of its own at once
+                        Row(Modifier.clip(CircleShape).border(1.dp, Color.White.copy(alpha = .45f), CircleShape).clickable(onClick = add).padding(horizontal = 14.dp, vertical = 10.dp).heightIn(min = 22.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            LineIcon("plus", Color.White, 15.dp); Text(say("Add app", "Tambah app"), color = Color.White, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     AnimatedContent(t, transitionSpec = { (fadeIn(tween(500, 200)) + slideInVertically(tween(600, 200)) { it / 10 }) togetherWith fadeOut(tween(220)) }, contentKey = { it?.key }, label = "title") { v ->
@@ -264,13 +269,13 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                     if (state.failed) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Glassy({ state.again++ }) { Text(say("Try again", "Cuba lagi")) } }
                     if (t != null) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            Surface({ if (t.video.isNotEmpty()) tube.open("https://www.youtube.com/watch?v=${t.video}") else if (app != null) openApp(app) else view(context, t.link) },
+                            Surface({ if (t.video.isNotEmpty()) tube.open("https://www.youtube.com/watch?v=${t.video}") else if (app != null) openApp(app) else if (t.link.isNotEmpty()) view(context, t.link) else if (home != null) install(context, home.pkg, home.web) },
                                 shape = CircleShape, color = Color.White, contentColor = Color(0xFF10141B)) {
-                                Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LineIcon("play", Color(0xFF10141B), 16.dp); Text(say("Watch now", "Tonton sekarang")) }
+                                Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LineIcon("play", Color(0xFF10141B), 16.dp); Text(if (t.link.isEmpty() && t.video.isEmpty()) say("Open app", "Buka app") else say("Watch now", "Tonton sekarang")) }
                             }
                             if (home?.name == "YouTube") {
                                 Glassy({ if (tube.name != null) tube.open("") else tube.choose() }) { Text(tube.name?.let { say("Open ", "Buka ") + it } ?: say("Choose YouTube app", "Pilih app YouTube")) }
-                            } else if (home != null) Glassy({ if (app != null) openApp(app) else install(context, home.pkg, home.web) }) { Text((if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name) }
+                            } else if (home != null && t.link.isNotEmpty()) Glassy({ if (app != null) openApp(app) else install(context, home.pkg, home.web) }) { Text((if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name) }
                             Glassy({ details = t }) { Text(say("More details", "Butiran lanjut")) }
                             if (home?.name == "YouTube" && tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
                         }
@@ -334,7 +339,7 @@ private fun ContentDetails(t: Content, quality: Int, saved: Boolean, keep: () ->
                 Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                     if (t.video.isNotEmpty()) Button({ tube.open("https://www.youtube.com/watch?v=${t.video}") }) { Text(tube.name?.let { say("Watch in ", "Tonton di ") + it } ?: say("Watch on YouTube", "Tonton di YouTube")) }
                     FilledTonalButton(keep) { Text(if (saved) say("In watchlist", "Dalam senarai tonton") else say("Add to watchlist", "Tambah ke senarai tonton")) }
-                    if (t.video.isEmpty() || t.poster.isNotEmpty()) TextButton({ view(context, t.link) }) { Text(if (t.source == "iTunes") "iTunes" else "TVmaze") }
+                    if (t.link.isNotEmpty() && (t.video.isEmpty() || t.poster.isNotEmpty())) TextButton({ view(context, t.link) }) { Text(if (t.source == "iTunes") "iTunes" else "TVmaze") }
                     TextButton(close) { Text(say("Close", "Tutup")) }
                 }
             }
@@ -382,17 +387,17 @@ fun TrendingTrailers(state: StreamState, quality: Int, watch: Set<String>, toggl
     var info by remember { mutableStateOf<Content?>(null) }
     info?.let { ContentDetails(it, quality, it.title in watch, { toggle(it.title) }) { info = null } }
     val videos = remember(state.list) { state.list.orEmpty().filter { it.key.startsWith("v") }.sortedWith(compareByDescending<Content> { it.official }.thenByDescending { it.views }) }
-    ContentRow((if (videos.all { it.official }) say("Trending trailers", "Trailer sohor kini") else if (videos.none { it.official }) say("Latest official videos", "Video rasmi terbaharu") else say("Trailers and official videos", "Trailer dan video rasmi")) + " · " + sources[state.source].name, videos, false, quality, state.now?.key, { info = it }, pick)
+    ContentRow((if (videos.all { it.official }) say("Trending trailers", "Trailer sohor kini") else if (videos.none { it.official }) say("Latest official videos", "Video rasmi terbaharu") else say("Trailers and official videos", "Trailer dan video rasmi")) + " · " + state.source.name, videos, false, quality, state.now?.key, { info = it }, pick)
 }
 
 /** Ten categories in one row of names; only the opened one is loaded. */
 @Composable
-fun CategoryRow(quality: Int, now: String?, watch: Set<String>, toggle: (String) -> Unit, pick: (Content) -> Unit) {
+fun CategoryRow(sources: List<Source>, quality: Int, now: String?, watch: Set<String>, toggle: (String) -> Unit, pick: (Content) -> Unit) {
     val context = LocalContext.current
     var at by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var info by remember { mutableStateOf<Content?>(null) }
     info?.let { ContentDetails(it, quality, it.title in watch, { toggle(it.title) }) { info = null } }
-    val feed = rememberFeed(at to if (at == 9) watch else null) { loadCategory(context, at, watch) }
+    val feed = rememberFeed(Triple(at, if (at == 9) watch else null, sources.map { it.name })) { loadCategory(context, at, watch, sources) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { categories.forEachIndexed { i, name -> FilterChip(at == i, { at = i }, { Text(name) }) } }
         val list = feed.data
@@ -437,7 +442,7 @@ fun ColumnScope.StreamSettings(config: StreamConfig, set: StreamKeys) {
     Text(say("YouTube itself chooses the quality of its videos.", "Kualiti video dipilih oleh YouTube sendiri."), Modifier.padding(horizontal = 14.dp), color = LocalContentColor.current.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
     PanelRow(say("Clear preview cache", "Kosongkan cache preview"), say("Saved pictures and lists", "Gambar dan senarai yang disimpan"), "restore", Color(0xFF7A7F8A)) { Toast.makeText(context, say("Freed ", "Dikosongkan ") + formatBytes(clearPreviews(context)), Toast.LENGTH_SHORT).show() }
     PanelRow(say("Clear trailer history", "Kosongkan sejarah trailer"), say("Recently selected and played", "Baru dipilih dan dimainkan"), "close", Color(0xFFC8553D)) { FilmShelf.forget(context); Toast.makeText(context, say("History cleared", "Sejarah dikosongkan"), Toast.LENGTH_SHORT).show() }
-    Text(say("Viu and iQIYI offer no public trailer service to other apps, so their official YouTube channels are used. Your progress inside those apps is not available here. YouTube may show ads in its player.",
-        "Viu dan iQIYI tidak menyediakan perkhidmatan trailer awam untuk app lain, jadi saluran YouTube rasmi mereka digunakan. Kemajuan tontonan anda dalam app itu tidak boleh dilihat di sini. YouTube mungkin memaparkan iklan dalam pemainnya."),
+    Text(say("The streaming services offer no public trailer service to other apps, so their official YouTube channels are used. Your progress inside those apps is not available here. YouTube may show ads in its player.",
+        "Perkhidmatan strim tidak menyediakan trailer awam untuk app lain, jadi saluran YouTube rasmi mereka digunakan. Kemajuan tontonan anda dalam app itu tidak boleh dilihat di sini. YouTube mungkin memaparkan iklan dalam pemainnya."),
         Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = LocalContentColor.current.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
 }

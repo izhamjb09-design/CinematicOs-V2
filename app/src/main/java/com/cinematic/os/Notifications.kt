@@ -42,6 +42,7 @@ class MediaListener : NotificationListenerService() {
     override fun onListenerDisconnected() { service = null; active = emptyList() }
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         refresh()
+        KidsSeen.look(applicationContext)
         // A player's notification changes with every song; the song name goes to the "played" list on this tablet
         if (sbn?.notification?.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) runCatching {
             musicSessions(this)?.find { it.packageName == sbn.packageName }?.metadata?.let { m ->

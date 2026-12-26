@@ -231,40 +231,41 @@ fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit,
 
 // ---- Movies ----
 
+/** Search in TVmaze, and below it what Netflix, Viu, iQIYI and bilibili brought out lately. */
 @Composable
-fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, toggle: (String) -> Unit) {
+fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: (Content) -> Unit, toggle: (String) -> Unit) {
     var chosen by remember { mutableStateOf<Show?>(null) }
-    chosen?.let { s -> ShowDetails(s, s.title in watch, apps.find { channels[it.real] == s.channel }, { toggle(s.title) }, open) { chosen = null } }
+    chosen?.let { s -> ShowDetails(s, s.title in watch, apps.find { serviceOf(it)?.guide == s.channel || channels[it.real] == s.channel }, { toggle(s.title) }, open) { chosen = null } }
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
-    val feed = rememberFeed(query.trim(), if (query.isBlank()) 0 else 500) {
-        if (query.isBlank()) Feeds.week(context).filter { it.channel in channels.values }.take(20) else Feeds.shows(context, query)
-    }
+    val title = query.trim()
+    var only by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val fresh = rememberFeed("fresh") { loadFresh(context) }
+    val found = rememberFeed(title, if (title.isEmpty()) 0 else 500) { if (title.isEmpty()) emptyList() else Feeds.shows(context, title) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SearchField(query, { query = it }, say("Search shows and series", "Cari drama dan siri"))
-        val title = query.trim()
         if (title.isNotEmpty() && title !in watch) TextButton({ toggle(title); query = "" }) {
             Text(say("Add \"$title\" to watchlist", "Tambah \"$title\" ke senarai tonton"))
         }
         Text(if (title.isEmpty()) say("New this week", "Baharu minggu ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
-        FeedStatus(feed)
-        if (feed.data?.isEmpty() == true) Text(tr("No matches."))
-        LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(feed.data.orEmpty(), key = { it.id }) { show ->
-                val saved = show.title in watch
-                Column(Modifier.width(170.dp).clip(RoundedCornerShape(Radius.medium)).clickable { chosen = show }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box {
-                        AsyncImage(show.image, null, Modifier.size(170.dp, 240.dp).clip(RoundedCornerShape(Radius.medium))
-                            .background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
-                        if (show.rating.isNotEmpty()) Text("★ ${show.rating}", Modifier.align(Alignment.BottomStart).padding(8.dp).clip(CircleShape).background(Color(0xCC080B10)).padding(horizontal = 9.dp, vertical = 4.dp), color = Color(0xFFFFD66B), style = MaterialTheme.typography.labelMedium)
-                        Surface({ toggle(show.title) }, Modifier.align(Alignment.TopEnd).padding(8.dp).semantics { contentDescription = tr("Watchlist") }, shape = CircleShape, color = Color(0xB3080B10), contentColor = Color.White) {
-                            Box(Modifier.padding(9.dp)) { LineIcon(if (saved) "check" else "plus", size = 16.dp) }
-                        }
-                    }
-                    Text(show.title, Modifier.padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                    Text(listOf(show.channel, show.detail).filter { it.isNotEmpty() }.joinToString(" · "), Modifier.padding(horizontal = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-                    Text(show.genres.take(2).joinToString(", ") { genreName(it) }, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .65f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        if (title.isEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (listOf("") + WEEKLY).forEach { n -> FilterChip(only == n, { only = n }, { Text(n.ifEmpty { tr("All") }) }) }
+            }
+            FeedStatus(fresh)
+            val list = fresh.data.orEmpty().filter { only.isEmpty() || it.service == only }
+            if (fresh.data != null && list.isEmpty()) Text(say("The sources list nothing new from $only now.", "Sumber tidak menyenaraikan apa-apa yang baharu daripada $only sekarang."))
+            LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = rememberGlide()) {
+                items(list, key = { it.key }) { f ->
+                    if (f.show != null) ShowCard(f.show, f.service, f.show.title in watch, { toggle(f.show.title) }) { chosen = f.show }
+                    else if (f.trailer != null) TrailerCard(f.trailer, f.service) { pick(f.trailer.content(f.service)) }
                 }
+            }
+        } else {
+            FeedStatus(found)
+            if (found.data?.isEmpty() == true) Text(tr("No matches."))
+            LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = rememberGlide()) {
+                items(found.data.orEmpty(), key = { it.id }) { show -> ShowCard(show, show.channel, show.title in watch, { toggle(show.title) }) { chosen = show } }
             }
         }
         if (watch.isNotEmpty()) {
@@ -273,9 +274,32 @@ fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, toggle
                 items(watch.sorted()) { InputChip(true, { toggle(it) }, { Text(it) }, trailingIcon = { LineIcon("close", size = 14.dp) }) }
             }
         }
-        Text(say("Show data: TVmaze.com", "Data rancangan: TVmaze.com"), style = MaterialTheme.typography.labelSmall)
+        Text(say("Shows: TVmaze.com. Trailers: the services' official YouTube channels.", "Rancangan: TVmaze.com. Trailer: saluran YouTube rasmi setiap perkhidmatan."), style = MaterialTheme.typography.labelSmall)
     }
 }
+
+@Composable
+private fun CardFrame(picture: String, badge: String, title: String, line: String, genre: String, corner: @Composable BoxScope.() -> Unit, click: () -> Unit) =
+    Column(Modifier.width(170.dp).clip(RoundedCornerShape(Radius.medium)).clickable(onClick = click), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box {
+            AsyncImage(picture, null, Modifier.size(170.dp, 240.dp).clip(RoundedCornerShape(Radius.medium)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
+            if (badge.isNotEmpty()) Text(badge, Modifier.align(Alignment.BottomStart).padding(8.dp).clip(CircleShape).background(Color(0xCC080B10)).padding(horizontal = 9.dp, vertical = 4.dp), color = if (badge.startsWith("★")) Color(0xFFFFD27A) else Color.White, style = MaterialTheme.typography.labelSmall)
+            corner()
+        }
+        Text(title, Modifier.padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+        Text(line, Modifier.padding(horizontal = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        Text(genre, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .65f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+    }
+@Composable
+private fun ShowCard(show: Show, service: String, saved: Boolean, toggle: () -> Unit, click: () -> Unit) =
+    CardFrame(show.image, if (show.rating.isNotEmpty()) "★ ${show.rating}" else "", show.title, listOf(service, show.detail).filter { it.isNotEmpty() }.joinToString(" · "), show.genres.take(2).joinToString(", ") { genreName(it) }, {
+        Surface(toggle, Modifier.align(Alignment.TopEnd).padding(8.dp).semantics { contentDescription = tr("Watchlist") }, shape = CircleShape, color = Color(0xB3080B10), contentColor = Color.White) {
+            Box(Modifier.padding(9.dp)) { LineIcon(if (saved) "check" else "plus", size = 16.dp) }
+        }
+    }, click)
+@Composable
+private fun TrailerCard(t: Trailer, service: String, click: () -> Unit) =
+    CardFrame("https://i.ytimg.com/vi/${t.id}/hqdefault.jpg", if (t.trailer) "Trailer" else "Video", t.title, service, if (t.time > 0) ago(t.time) else "", {}, click)
 
 // ---- Music ----
 

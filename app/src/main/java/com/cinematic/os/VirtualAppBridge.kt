@@ -95,7 +95,7 @@ object VirtualAppBridge {
     private fun placeOf(pkg: String): Place? = hosts.find { it.pkg == pkg }?.place ?: containerOf(pkg, "")
     /** Whether something Android reports under [pkg], such as a media session, can come from the entry [key]. */
     fun belongs(pkg: String, key: String) = ownerOf(key).let { it == pkg || isShortcut(key) && placeOf(pkg) != null && placeOf(pkg) == placeOf(it) }
-    private fun mainOf(pkg: String) = placeOf(pkg)?.let { p -> hosts.find { it.place == p }?.pkg } ?: pkg
+    fun mainOf(pkg: String) = placeOf(pkg)?.let { p -> hosts.find { it.place == p }?.pkg } ?: pkg
     /** Whether becoming or losing the default launcher has changed what may be read. */
     fun rightsChanged(c: Context) = allowed(apps(c)) != home
 
@@ -281,6 +281,7 @@ object VirtualAppBridge {
 
     fun launch(c: Context, key: String, name: String): LaunchResult {
         val r = if (isShortcut(key)) openShortcut(c, key) else openNative(c, key)
+        if (r.ok) KidsSeen.start(c, key)
         if (isShortcut(key) || key == YT_KIDS || key == YT_MUSIC) {
             save(c, Trial(key, name, System.currentTimeMillis(), r.state.name, if (r.ok) null else false, r.detail))
             running = if (r.ok) Running(key, SystemClock.elapsedRealtime()) else null
