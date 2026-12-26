@@ -90,7 +90,7 @@ fun Big(size: Number, text: String, modifier: Modifier = Modifier, color: Color 
 // ---- Icons that the line icons of the launcher do not have ----
 
 private class Ico(val d: String, val turns: Int = 1, val fill: Boolean = false, val more: String = "")
-private val ICONS = mapOf(
+private val MOD_ICONS = mapOf(
     "snow" to Ico("M12 12V2.6M9.5 4.3L12 6.7l2.5-2.4", 6), "autoa" to Ico("M4.2 9.6A8.3 8.3 0 0 1 19.3 8M19.8 14.4A8.3 8.3 0 0 1 4.7 16M20.6 4.900l-1 3.700l-3.500-1.200M3.400 19.100l1-3.700l3.500 1.200M9 15.500l3-7.500l3 7.500M10 13.100h4"),
     "drop" to Ico("M12 3c3.700 4.500 6 7.500 6 10.700a6 6 0 0 1-12 0C6 10.500 8.300 7.500 12 3z"), "fan" to Ico("M12.6 11.2C9.7 9.8 8.3 5 11.5 2.7c2.8-2 6.9.2 6.7 3.900c-.2 2.900-2.700 4.400-5.600 4.600z", 4, true),
     "swing" to Ico("M12 2.8v18.4M2.8 12h18.4M9.2 5.6L12 2.8l2.8 2.8M9.2 18.400l2.800 2.800l2.800-2.800M5.600 9.200L2.800 12l2.800 2.800M18.400 9.200l2.800 2.800l-2.800 2.800"),
@@ -109,7 +109,7 @@ private val ICONS = mapOf(
 /** Icons with fine lines; names unknown here come from the launcher's own set. */
 @Composable
 fun ModIcon(name: String, size: Dp, color: Color = LocalContentColor.current, line: Float = 1.8f) {
-    val ico = ICONS[name] ?: return LineIcon(name, color, size)
+    val ico = MOD_ICONS[name] ?: return LineIcon(name, color, size)
     val (main, more) = remember(name) {
         val one = PathParser().parsePathString(ico.d).toPath().asAndroidPath()
         val all = android.graphics.Path()

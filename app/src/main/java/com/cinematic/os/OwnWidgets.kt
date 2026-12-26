@@ -152,7 +152,8 @@ private fun BoxScope.Face(w: HomeWidget, o: Own, city: String, live: Boolean, ch
                         Big(14, "${Math.round(x.low)}° ${Math.round(x.high)}°") } } }
                 else -> { val n = rememberTime(); val today = d.days[0]; val a = LocalTime.parse(today.rise).toSecondOfDay(); val b = LocalTime.parse(today.set).toSecondOfDay(); val part = ((n.toLocalTime().toSecondOfDay() - a).toFloat() / (b - a)).coerceIn(0f, 1f)
                     Column(body, Arrangement.SpaceBetween) {
-                        Canvas(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp, vertical = 9.dp)) { fun at(k: Float) = Offset(size.width * k, size.height * (1 - 4 * k * (1 - k))); val whole = Path(); val done = Path(); for (i in 0..60) { val p = at(i / 60f); if (i == 0) whole.moveTo(p.x, p.y) else whole.lineTo(p.x, p.y); val q = at(i / 60f * part); if (i == 0) done.moveTo(q.x, q.y) else done.lineTo(q.x, q.y) }
+                        Canvas(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp, vertical = 9.dp)) { fun at(k: Float): Offset { return Offset(size.width * k, size.height * (1 - 4 * k * (1 - k))) }
+                            val whole = Path(); val done = Path(); for (i in 0..60) { val p = at(i / 60f); if (i == 0) whole.moveTo(p.x, p.y) else whole.lineTo(p.x, p.y); val q = at(i / 60f * part); if (i == 0) done.moveTo(q.x, q.y) else done.lineTo(q.x, q.y) }
                             drawPath(whole, ink.copy(alpha = .4f), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 7.dp.toPx())))); if (part > 0f && part < 1f) { drawPath(done, accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)); drawCircle(accent, 8.dp.toPx(), at(part)) } }
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Big(15, say("Sunrise ", "Terbit ") + today.rise); Big(15, say("Sunset ", "Terbenam ") + today.set) } } }
             } }
