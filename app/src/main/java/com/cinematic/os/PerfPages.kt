@@ -116,7 +116,7 @@ fun PerfHome(h: SetHost) {
         SetValue(say("Refresh rate asked for", "Kadar yang diminta"), wishText(E.wish))
         SetValue(say("Refresh rate measured", "Kadar yang diukur"), if (hz == null) say("Measuring…", "Mengukur…") else hzText(hz))
     }
-    SetGroup(say("Automatic optimisation", "Pengoptimuman automatik"), SetKind.OWN, say("Works by itself on what Android reports. Only CinematicOS is changed; other apps are never closed.", "Berjalan sendiri ikut laporan Android. Hanya CinematicOS diubah; app lain tidak pernah ditutup.")) {
+    SetGroup(say("Automatic", "Automatik"), SetKind.OWN, say("Works by itself on what Android reports. Only CinematicOS is changed; other apps are never closed.", "Berjalan sendiri ikut laporan Android. Hanya CinematicOS diubah; app lain tidak pernah ditutup.")) {
         PanelSwitch(say("Automatic optimisation", "Pengoptimuman automatik"), say("Main switch", "Suis utama"), c.auto) { h.perf(c.copy(auto = it)) }
         if (c.auto) {
             PanelSwitch(say("Memory", "Memori"), say("Clears the launcher's cache when Android runs low", "Kosongkan cache launcher bila memori rendah"), c.ram) { h.perf(c.copy(ram = it)) }
