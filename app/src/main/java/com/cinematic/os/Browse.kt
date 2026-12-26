@@ -233,24 +233,27 @@ fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit,
 
 /** Search in TVmaze, and below it what Netflix, Viu, iQIYI and bilibili brought out lately. */
 @Composable
-fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: (Content) -> Unit, toggle: (String) -> Unit) {
+fun ShowBrowser(sources: List<Source>, watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: (Content) -> Unit, toggle: (String) -> Unit) {
     var chosen by remember { mutableStateOf<Show?>(null) }
     chosen?.let { s -> ShowDetails(s, s.title in watch, apps.find { serviceOf(it)?.guide == s.channel || channels[it.real] == s.channel }, { toggle(s.title) }, open) { chosen = null } }
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val title = query.trim()
     var only by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    val fresh = rememberFeed("fresh") { loadFresh(context) }
+    // Only the added apps; one without a programme list of its own has nothing to say here
+    val mine = sources.filter { it.guide.isNotEmpty() }
+    val fresh = rememberFeed("fresh" + mine.map { it.name }) { if (mine.isEmpty()) emptyList() else loadFresh(context, mine) }
+    if (only.isNotEmpty() && mine.none { it.name == only }) only = ""
     val found = rememberFeed(title, if (title.isEmpty()) 0 else 500) { if (title.isEmpty()) emptyList() else Feeds.shows(context, title) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SearchField(query, { query = it }, say("Search shows and series", "Cari drama dan siri"))
         if (title.isNotEmpty() && title !in watch) TextButton({ toggle(title); query = "" }) {
             Text(say("Add \"$title\" to watchlist", "Tambah \"$title\" ke senarai tonton"))
         }
-        Text(if (title.isEmpty()) say("New this week", "Baharu minggu ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
-        if (title.isEmpty()) {
+        if (title.isNotEmpty() || mine.isNotEmpty()) Text(if (title.isEmpty()) say("New this week", "Baharu minggu ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
+        if (title.isEmpty()) { if (mine.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf("") + WEEKLY).forEach { n -> FilterChip(only == n, { only = n }, { Text(n.ifEmpty { tr("All") }) }) }
+                (listOf("") + mine.map { it.name }).forEach { n -> FilterChip(only == n, { only = n }, { Text(n.ifEmpty { tr("All") }) }) }
             }
             FeedStatus(fresh)
             val list = fresh.data.orEmpty().filter { only.isEmpty() || it.service == only }
@@ -261,7 +264,7 @@ fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: 
                     else if (f.trailer != null) TrailerCard(f.trailer, f.service) { pick(f.trailer.content(f.service)) }
                 }
             }
-        } else {
+        } } else {
             FeedStatus(found)
             if (found.data?.isEmpty() == true) Text(tr("No matches."))
             LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = rememberGlide()) {

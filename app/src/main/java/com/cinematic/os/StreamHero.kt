@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -181,13 +182,11 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                 }
             }
             // An added app gets posters of its own at once
-            Row(Modifier.clip(CircleShape).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), CircleShape).clickable(onClick = add).padding(horizontal = 14.dp, vertical = 10.dp).heightIn(min = 22.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                LineIcon("plus", Color.White, 15.dp); Text(say("Add app", "Tambah app"), color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), CircleShape).clickable(onClick = add).semantics { contentDescription = say("Add app", "Tambah app") }, Alignment.Center) { LineIcon("plus", Color.White, 18.dp) }
         }
-        PosterTitle(reel, t?.key, t?.title ?: when { state.failed && !online(context) -> say("No internet connection", "Tiada sambungan internet"); state.failed -> say("The posters could not load", "Poster tidak dapat dimuatkan")
+        PosterTitle(reel, t?.key, t?.title ?: when { state.sources.isEmpty() -> say("Add a movie app", "Tambah app filem"); state.failed && !online(context) -> say("No internet connection", "Tiada sambungan internet"); state.failed -> say("The posters could not load", "Poster tidak dapat dimuatkan")
             state.list?.isEmpty() == true -> say("Nothing new from this source", "Tiada yang baharu daripada sumber ini"); else -> say("Loading…", "Memuatkan…") },
-            if (t != null) (listOf(t.source) + t.facts).joinToString("  ·  ") else "", t?.short.orEmpty())
+            if (t != null) (listOf(t.source) + t.facts).joinToString("  ·  ") else "", if (state.sources.isEmpty()) say("Press + and choose the apps you watch in. Only their titles are shown here.", "Tekan + dan pilih app yang awak guna. Hanya tajuk daripada app itu dipaparkan di sini.") else t?.short.orEmpty())
         if (state.failed) Glassy({ state.again++ }) { Text(say("Try again", "Cuba lagi")) }
         if (t != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val youtube = home?.name == "YouTube"
@@ -226,13 +225,14 @@ fun PosterWords(reel: Reel, many: Boolean, tall: Dp, turn: (Int) -> Unit, tap: (
 @Composable
 fun PosterTitle(reel: Reel, key: String?, title: String, line: String, about: String) {
     val shade = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = .55f), androidx.compose.ui.geometry.Offset(0f, 2f), 18f)
-    AnimatedContent(listOf(key.orEmpty(), title, line, about), Modifier.followReel(reel), transitionSpec = { (fadeIn(tween(460, 80)) + slideInVertically(tween(520, 80)) { it / 12 }) togetherWith fadeOut(tween(140)) }, contentKey = { it[0] + it[1] }, label = "title") { (_, head, small, text) ->
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val size = when { head.length <= 26 -> MaterialTheme.typography.displayMedium; head.length <= 52 -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineMedium }
-            Text(head, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = size.copy(shadow = shade))
-            if (small.isNotEmpty()) Text(small, color = Color.White.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(shadow = shade))
-            if (text.isNotEmpty()) Text(text, color = Color.White.copy(alpha = .86f), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(shadow = shade))
-        }
+    // New words begin unseen and rise; the old ones are gone at once, for they have already left with their poster
+    val rise = remember(key, title) { Animatable(0f) }
+    LaunchedEffect(key, title) { rise.animateTo(1f, tween(480, 40)) }
+    Column(Modifier.followReel(reel).graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 22.dp.toPx() }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val size = when { title.length <= 26 -> MaterialTheme.typography.displayMedium; title.length <= 52 -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineMedium }
+        Text(title, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = size.copy(shadow = shade))
+        if (line.isNotEmpty()) Text(line, color = Color.White.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(shadow = shade))
+        if (about.isNotEmpty()) Text(about, color = Color.White.copy(alpha = .86f), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(shadow = shade))
     }
 }
 
@@ -304,9 +304,10 @@ fun PosterRow(state: StreamState, quality: Int, watch: Set<String>, toggle: (Str
 @Composable
 fun CategoryRow(sources: List<Source>, quality: Int, now: String?, watch: Set<String>, toggle: (String) -> Unit, pick: (Content) -> Unit) {
     val context = LocalContext.current
-    var at by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    var at by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(1) }
     var info by remember { mutableStateOf<Content?>(null) }
     info?.let { ContentDetails(it, quality, it.title in watch, { toggle(it.title) }) { info = null } }
+    if (sources.none { it.guide.isNotEmpty() }) return
     val feed = rememberFeed(Triple(at, if (at == 9) watch else null, sources.map { it.name })) { loadCategory(context, at, watch, sources) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { categories.forEach { (i, name) -> FilterChip(at == i, { at = i }, { Text(name) }) } }
@@ -316,7 +317,7 @@ fun CategoryRow(sources: List<Source>, quality: Int, now: String?, watch: Set<St
             if (list == null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (feed.failed) { Text(say("Could not load. Check the internet connection.", "Tidak dapat dimuatkan. Semak sambungan internet."), color = MaterialTheme.colorScheme.onBackground); TextButton(feed.retry) { Text(say("Try again", "Cuba lagi")) } }
                 else { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text(say("Loading…", "Memuatkan…"), color = MaterialTheme.colorScheme.onBackground) }
-            } else if (list.isEmpty()) Text(if (at == 9) say("Add shows to your watchlist and matching titles appear here.", "Tambah drama ke senarai tonton, dan tajuk yang sepadan akan keluar di sini.") else say("The sources list nothing here this week.", "Sumber tidak menyenaraikan apa-apa di sini minggu ini."), color = MaterialTheme.colorScheme.onBackground)
+            } else if (list.isEmpty()) Text(if (at == 9) say("Add shows to your watchlist and matching titles appear here.", "Tambah drama ke senarai tonton, dan tajuk yang sepadan akan keluar di sini.") else say("Your apps list nothing here lately.", "App anda tiada senarai baharu di sini buat masa ini."), color = MaterialTheme.colorScheme.onBackground)
             else ContentRow("", list, true, quality, now, { info = it }, pick)
         }
     }

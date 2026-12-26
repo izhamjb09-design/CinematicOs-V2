@@ -44,21 +44,16 @@ private val more = listOf(
     source("Apple TV", "com.apple.atve.androidtv.appletv", "https://tv.apple.com/", "Apple TV", "UC1Myj674wRVXB9I4c6Hm5zA"),
     source("Crunchyroll", "com.crunchyroll.crunchyroid", "https://www.crunchyroll.com/", "Crunchyroll", "UCj6MO6Ys5Vw71ebN4SMRKvg"))
 val known = basic + more
-/** The services behind "New this week". */
-val WEEKLY = listOf("Netflix", "Viu", "iQIYI", "bilibili")
 fun knownSource(name: String) = known.firstOrNull { it.name == name || it.guide.isNotEmpty() && it.guide == name }
 
 private fun simple(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 /** The service an app stands for, by its package or, inside GBox and GSpace, by its name. */
 fun serviceOf(a: App): Source? = known.firstOrNull { a.real in it.pkgs } ?: if (isShortcut(a.pkg)) known.firstOrNull { simple(it.name) == simple(a.name) } else null
 
-/** The selector: the three that are always there, then every streaming app the person has added, each once. */
-fun sourcesFor(apps: List<App>): List<Source> {
-    val by = apps.map { it to serviceOf(it) }
-    val first = basic.map { b -> b.of(by.firstOrNull { it.second?.name == b.name }?.first) }
-    val rest = by.filter { (_, s) -> s == null || basic.none { it.name == s.name } }.map { (a, s) -> s?.of(a) ?: Source(a.name, listOf(a.real), "", emptyList(), "", a) }
-    return (first + rest).distinctBy { it.name.lowercase() }
-}
+/** The selector: only the streaming apps the person has, each once. */
+fun sourcesFor(apps: List<App>): List<Source> = apps.map { a -> serviceOf(a)?.of(a) ?: Source(a.name, listOf(a.real), "", emptyList(), "", a) }.distinctBy { it.name.lowercase() }
+/** Stands there while no app has been added. */
+private val nobody = Source("", listOf(""), "", emptyList(), "")
 
 /** [trailer] is false for an ordinary official video, which is only shown while a channel has no trailer. */
 class Trailer(val id: String, val title: String, val channel: String, val about: String, val time: Long, val views: Long, val trailer: Boolean) {
@@ -242,6 +237,7 @@ private suspend fun storePictures(c: Context, source: Source): List<Content> {
 
 /** Pictures of the chosen source's newest official videos with its current shows in between. */
 private suspend fun loadContents(c: Context, source: Source): List<Content> {
+    if (source === nobody) return emptyList()
     if (source.channels.isEmpty()) return storePictures(c, source)
     var problem: Exception? = null
     suspend fun <T> attempt(load: suspend () -> T): T? = try { load() } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = e; null }
@@ -257,7 +253,7 @@ private suspend fun loadContents(c: Context, source: Source): List<Content> {
 @Composable
 fun rememberStreams(context: Context, on: Boolean, chosen: String, apps: List<App>): StreamState {
     val list = remember(apps) { sourcesFor(apps) }
-    val now = list.firstOrNull { it.key == chosen || chosen in it.pkgs } ?: list.first()
+    val now = list.firstOrNull { it.key == chosen || chosen in it.pkgs } ?: list.firstOrNull() ?: nobody
     val reel = rememberReel()
     val state = remember { StreamState(now, reel) }
     SideEffect { state.sources = list; state.source = now }
@@ -272,11 +268,11 @@ fun rememberStreams(context: Context, on: Boolean, chosen: String, apps: List<Ap
 
 /** A title for "New this week": a show of the schedule, or an official trailer of a service that has few shows there. */
 class Fresh(val service: String, val show: Show?, val trailer: Trailer?) { val key get() = show?.let { "s${it.id}" } ?: "v${trailer?.id}" }
-/** What Netflix, Viu, iQIYI and bilibili brought out lately, taking turns. No free source lists their whole Malaysian catalogue. */
-suspend fun loadFresh(c: Context): List<Fresh> = coroutineScope {
+/** What the services of the added apps brought out lately, taking turns. No free source lists their whole Malaysian catalogue. */
+suspend fun loadFresh(c: Context, sources: List<Source>): List<Fresh> = coroutineScope {
     val week = async { try { Feeds.week(c, if (metered(c)) 7 else 14) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
-    val rows = WEEKLY.map { name -> async {
-        val s = knownSource(name)!!
+    val rows = sources.map { s -> async {
+        val name = s.name
         val shows = week.await().orEmpty().filter { it.channel == s.guide }.take(12).map { Fresh(name, it, null) }
         val videos = if (shows.size >= 8) emptyList() else try { loadTrailers(c, s) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
         shows + videos.filter { v -> shows.none { v.title.contains(it.show!!.title, true) } }.take(8 - minOf(8, shows.size)).map { Fresh(name, null, it) }
@@ -285,31 +281,27 @@ suspend fun loadFresh(c: Context): List<Fresh> = coroutineScope {
     (0 until rows.maxOf { it.size }).flatMap { i -> rows.mapNotNull { it.getOrNull(i) } }
 }
 
-val categories get() = listOf(0 to say("Trending movies", "Filem sohor kini"), 1 to say("Popular drama", "Drama popular"), 2 to say("Korean drama", "Drama Korea"), 3 to "Anime", 4 to say("Action movies", "Filem aksi"),
-    5 to say("Romance", "Romantik"), 6 to say("Comedy", "Komedi"), 7 to say("Documentary", "Dokumentari"), 9 to say("Recommended", "Dicadangkan"))
+val categories get() = listOf(1 to say("Popular drama", "Drama popular"), 2 to say("Korean drama", "Drama Korea"), 3 to "Anime", 4 to say("Action", "Aksi"),
+    5 to say("Romance", "Romantik"), 6 to say("Comedy", "Komedi"), 9 to say("Recommended", "Dicadangkan"))
 
-/** One category, read only when it is opened. Movies: iTunes charts. Shows: this week's TVmaze schedule. */
+/** One category, read only when it is opened: this fortnight's TVmaze schedule, and of that only what the added apps themselves show. */
 suspend fun loadCategory(c: Context, index: Int, watch: Set<String>, sources: List<Source>): List<Content> {
-    val only = emptyList<Trailer>()
-    suspend fun movies(genre: Int?) = Feeds.movies(c, genre).map { it.content(only) }
-    // Only what the person's own services show, together with those of "New this week"
-    val mine = sources.map { it.guide }.toSet() + WEEKLY.map { knownSource(it)!!.guide }
-    suspend fun shows(test: (Show) -> Boolean) = Feeds.week(c).filter { it.channel in mine && test(it) }.take(20).map { it.content(only) }
-    fun mix(a: List<Content>, b: List<Content>) = (0 until maxOf(a.size, b.size)).flatMap { listOfNotNull(a.getOrNull(it), b.getOrNull(it)) }.take(24)
-    return when (index) {
-        0 -> movies(null)
-        1 -> shows { "Drama" in it.genres }
-        2 -> shows { it.language == "Korean" }
-        3 -> shows { "Anime" in it.genres }
-        4 -> movies(4401)
-        5 -> mix(shows { "Romance" in it.genres }, movies(4412))
-        6 -> mix(movies(4404), shows { "Comedy" in it.genres })
-        7 -> movies(4405)
+    val mine = sources.map { it.guide }.filter { it.isNotEmpty() }.toSet()
+    if (mine.isEmpty()) return emptyList()
+    val all = Feeds.week(c, if (metered(c)) 7 else 14).filter { it.channel in mine }
+    val found = when (index) {
+        1 -> all.filter { "Drama" in it.genres }
+        2 -> all.filter { it.language == "Korean" }
+        3 -> all.filter { "Anime" in it.genres }
+        4 -> all.filter { "Action" in it.genres }
+        5 -> all.filter { "Romance" in it.genres }
+        6 -> all.filter { "Comedy" in it.genres }
         else -> {
             val taste = watch.take(5).flatMap { t -> Feeds.shows(c, t).firstOrNull()?.genres.orEmpty() }.groupingBy { it }.eachCount()
-            if (taste.isEmpty()) emptyList() else Feeds.week(c).filter { it.title !in watch && it.genres.any(taste::containsKey) }.sortedByDescending { s -> s.genres.sumOf { taste[it] ?: 0 } }.take(20).map { it.content(only) }
+            all.filter { it.title !in watch && it.genres.any(taste::containsKey) }.sortedByDescending { s -> s.genres.sumOf { taste[it] ?: 0 } }
         }
-    }.distinctBy { it.key }
+    }
+    return found.take(20).map { it.content(emptyList()) }.distinctBy { it.key }
 }
 
 /** Removes saved feeds, trailer lists and pictures. Favourites, history and settings stay. Returns the freed bytes. */

@@ -34,7 +34,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -104,7 +107,7 @@ private fun coverColours(art: Bitmap?): Pair<Color, Color>? = runCatching {
  * [room] is the height of the page without the dock; [open] says that the cover's own picture moves behind the whole tab.
  */
 @Composable
-fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open: Boolean, select: (String) -> Unit, openApp: (App) -> Unit) {
+fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open: Boolean, restyle: (Int) -> Unit, select: (String) -> Unit, openApp: (App) -> Unit) {
     val context = LocalContext.current
     val heard = rememberHeard(selected)
     val track = heard.track
@@ -123,7 +126,7 @@ fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open:
             }
             // A player that hands over no session may still show a media notification
             val note = if (track == null) rememberNoteMedia(heard.sessions, selected) else null
-            if (note != null) NoteCard(note) else Stage(track, app, apps, selected, lyrics, room, bare, select, openApp)
+            if (note != null) NoteCard(note) else Stage(track, app, apps, selected, lyrics, room, bare, restyle, select, openApp)
             // Below the control bar: the next songs, or something to start with when nothing plays
             if (track != null) UpNext(track, app?.name ?: say("this app", "app ini")) else if (app != null) AppMusic(app.pkg, app.name)
         }
@@ -131,8 +134,9 @@ fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open:
 }
 
 @Composable
-private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, lyrics: Boolean, room: Dp, bare: Boolean, select: (String) -> Unit, openApp: (App) -> Unit) {
+private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, lyrics: Boolean, room: Dp, bare: Boolean, restyle: (Int) -> Unit, select: (String) -> Unit, openApp: (App) -> Unit) {
     val context = LocalContext.current
+    val style = LocalSys.current.player
     val title = track?.title; val artist = track?.artist.orEmpty()
     val words = rememberLyrics(lyrics, title, artist, track?.length ?: 0L, if (lyrics) ownWords(track?.data) else null, app?.name.orEmpty())
     val song = "$title|$artist"
@@ -149,7 +153,7 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(card.fillMaxWidth()) {
             val wide = maxWidth > 760.dp
-            val side = (if (wide) minOf(maxWidth * .44f, room - 172.dp - if (bare) 0.dp else 44.dp) else minOf(maxWidth * .62f, 460.dp)).coerceIn(220.dp, 640.dp)
+            val side = (if (wide) minOf(maxWidth * .44f, room - (PLAYER_HEIGHT[style] + 28).dp - if (bare) 0.dp else 44.dp) else minOf(maxWidth * .62f, 460.dp)).coerceIn(220.dp, 640.dp)
             val main = minOf(if (wide) maxWidth.value * .046f else maxWidth.value * .062f, 58f).coerceAtLeast(28f).sp
             val between = (maxWidth * .045f).coerceIn(28.dp, 60.dp)
             Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -160,7 +164,7 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
                     Cover(track, app, apps, selected, side, select, openApp)
                     if (lyrics) Words(words, line, main, !title.isNullOrBlank(), Modifier.fillMaxWidth().height(300.dp))
                 }
-                Controls(track, app, wide, words.lyrics?.let { it.timed && it.lines.size > 1 } == true, shift, seek, openApp)
+                Controls(track, app, wide, words.lyrics?.let { it.timed && it.lines.size > 1 } == true, shift, seek, openApp, style) { restyle((style + 1) % PLAYER_STYLES.size) }
             }
         }
     }
@@ -271,9 +275,9 @@ private fun rememberClock(track: Track?): MutableLongState {
 
 /** Numbers that roll like a counter. */
 @Composable
-fun RollingTime(text: String, size: TextUnit, color: Color, bold: Boolean) = Row(Modifier.clearAndSetSemantics { contentDescription = text }, verticalAlignment = Alignment.CenterVertically) {
+fun RollingTime(text: String, size: TextUnit, color: Color, weight: FontWeight, font: androidx.compose.ui.text.font.FontFamily? = null) = Row(Modifier.clearAndSetSemantics { contentDescription = text }, verticalAlignment = Alignment.CenterVertically) {
     val calm = LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }
-    val style = TextStyle(color = color, fontSize = size, lineHeight = size * 1.2f, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, fontFeatureSettings = "tnum")
+    val style = TextStyle(color = color, fontSize = size, lineHeight = size * 1.2f, fontWeight = weight, fontFamily = font, fontFeatureSettings = "tnum")
     text.forEachIndexed { i, c -> key(text.length - i) {
         if (c == ':' || calm) Text("$c", style = style)
         else AnimatedContent(c, Modifier.clipToBounds(), transitionSpec = {
@@ -282,50 +286,84 @@ fun RollingTime(text: String, size: TextUnit, color: Color, bold: Boolean) = Row
     } }
 }
 
-/** A ruler of the song: one mark for every few seconds, a taller one at each minute. The marks around the running second rise and it glows. A press or drag jumps there. */
+/** The part of the song that has been played, drawn by [draw] in the style of the bar. A press or drag jumps there. */
 @Composable
-private fun TimeRuler(clock: LongState, length: Long, enabled: Boolean, drag: MutableState<Float?>, modifier: Modifier, seek: (Long) -> Unit) {
+private fun SongTime(clock: LongState, length: Long, enabled: Boolean, drag: MutableState<Float?>, modifier: Modifier, seek: (Long) -> Unit, draw: DrawScope.(now: Float, total: Float) -> Unit) {
     val latest by rememberUpdatedState(seek)
-    Canvas(modifier.height(48.dp).semantics {
-        contentDescription = say("Song time", "Masa lagu"); stateDescription = clockText(clock.longValue / 5000 * 5000) + " / " + clockText(length)
-        if (enabled) setProgress { latest((it * length).toLong()); true }
-        progressBarRangeInfo = ProgressBarRangeInfo(if (length > 0) (clock.longValue / 5000 * 5000 / length.toFloat()).coerceIn(0f, 1f) else 0f, 0f..1f)
-    }.pointerInput(enabled, length) { if (enabled) detectTapGestures { latest(((it.x / size.width).coerceIn(0f, 1f) * length).toLong()) } }
+    Canvas(modifier.songSemantics(clock, length, enabled) { latest(it) }.pointerInput(enabled, length) { if (enabled) detectTapGestures { latest(((it.x / size.width).coerceIn(0f, 1f) * length).toLong()) } }
         .pointerInput(enabled, length) { if (enabled) detectHorizontalDragGestures(onDragEnd = { drag.value?.let { latest((it * length).toLong()) }; drag.value = null }, onDragCancel = { drag.value = null }) { c, _ -> c.consume(); drag.value = (c.position.x / size.width).coerceIn(0f, 1f) } }) {
-        val seconds = (length / 1000f).coerceAtLeast(1f)
-        val step = listOf(1, 2, 3, 5, 10, 15, 30, 60, 120, 300).firstOrNull { seconds / it * 9.dp.toPx() <= size.width } ?: 600
-        val count = (seconds / step).toInt()
-        val now = drag.value?.times(seconds) ?: if (length > 0) clock.longValue / 1000f else 0f
-        val p = now / step
-        val wide = 3.dp.toPx(); val minute = 60 / step.coerceAtMost(60)
-        val lit = p.toInt()
-        for (i in 0..count) {
-            val x = wide / 2 + (size.width - wide) * (i * step / seconds)
-            val rise = exp(-(i - p) * (i - p) / 9f)
-            val high = ((if (i % minute == 0) 21.dp else 11.dp).toPx() + rise * 22.dp.toPx()).coerceAtMost(size.height)
-            if (i == lit && length > 0) for (g in 3 downTo 1) drawRoundRect(Color.White.copy(alpha = .11f), Offset(x - wide * (.5f + g), (size.height - high) / 2 - g * 2.dp.toPx()), Size(wide * (1 + 2 * g), high + g * 4.dp.toPx()), CornerRadius(wide * (1 + g)))
-            drawRoundRect(Color.White.copy(alpha = if (i <= lit && length > 0) 1f else .33f), Offset(x - wide / 2, (size.height - high) / 2), Size(wide, high), CornerRadius(wide / 2))
-        }
+        val total = (length / 1000f).coerceAtLeast(1f)
+        draw(if (length <= 0) 0f else (drag.value?.times(total) ?: (clock.longValue / 1000f)).coerceIn(0f, total), total)
     }
+}
+private fun Modifier.songSemantics(clock: LongState, length: Long, enabled: Boolean, seek: (Long) -> Unit) = semantics {
+    val at = clock.longValue / 5000 * 5000
+    contentDescription = say("Song time", "Masa lagu"); stateDescription = clockText(at) + " / " + clockText(length)
+    if (enabled) setProgress { seek((it * length).toLong()); true }
+    progressBarRangeInfo = ProgressBarRangeInfo(if (length > 0) (at / length.toFloat()).coerceIn(0f, 1f) else 0f, 0f..1f)
+}
+
+/** One mark for every few seconds, a taller one at each minute. The marks around the running second rise and it glows. */
+private fun DrawScope.ruler(now: Float, total: Float) {
+    val step = listOf(1, 2, 3, 5, 10, 15, 30, 60, 120, 300).firstOrNull { total / it * 9.dp.toPx() <= size.width } ?: 600
+    val p = now / step; val lit = p.toInt()
+    val wide = 3.dp.toPx(); val minute = 60 / step.coerceAtMost(60)
+    for (i in 0..(total / step).toInt()) {
+        val x = wide / 2 + (size.width - wide) * (i * step / total)
+        val rise = exp(-(i - p) * (i - p) / 9f)
+        val high = ((if (i % minute == 0) 21.dp else 11.dp).toPx() + rise * 22.dp.toPx()).coerceAtMost(size.height)
+        if (i == lit) for (g in 3 downTo 1) drawRoundRect(Color.White.copy(alpha = .11f), Offset(x - wide * (.5f + g), (size.height - high) / 2 - g * 2.dp.toPx()), Size(wide * (1 + 2 * g), high + g * 4.dp.toPx()), CornerRadius(wide * (1 + g)))
+        drawRoundRect(Color.White.copy(alpha = if (i <= lit) 1f else .33f), Offset(x - wide / 2, (size.height - high) / 2), Size(wide, high), CornerRadius(wide / 2))
+    }
+}
+private fun DrawScope.line(part: Float, high: Dp, ink: Color, rest: Color, grip: Dp) {
+    val h = high.toPx(); val y = center.y; val x = h / 2 + (size.width - h) * part
+    drawLine(rest, Offset(h / 2, y), Offset(size.width - h / 2, y), h, StrokeCap.Round)
+    drawLine(ink, Offset(h / 2, y), Offset(x, y), h, StrokeCap.Round)
+    if (grip.value > 0) drawCircle(ink, grip.toPx(), Offset(x.coerceIn(grip.toPx(), size.width - grip.toPx()), y))
+}
+/** The played part is a wave that runs on as the seconds pass. */
+private fun DrawScope.wave(now: Float, total: Float, path: Path) {
+    val y = center.y; val x = size.width * now / total; val high = 9.dp.toPx(); val long = 7.dp.toPx(); val w = 5.dp.toPx()
+    drawLine(Color.White.copy(alpha = .28f), Offset(x, y), Offset(size.width - w / 2, y), w, StrokeCap.Round)
+    path.rewind(); path.moveTo(w / 2, y + kotlin.math.sin(w / 2 / long - now * 5f) * high)
+    var i = w / 2; while (i < x) { path.lineTo(i, y + kotlin.math.sin(i / long - now * 5f) * high * minOf(1f, (x - i) / (18.dp.toPx()) + .25f)); i += 4f }
+    drawPath(path, Color.White, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawRoundRect(Color.White, Offset(x - 3.dp.toPx(), y - 16.dp.toPx()), Size(6.dp.toPx(), 32.dp.toPx()), CornerRadius(3.dp.toPx()))
+}
+private fun DrawScope.blocks(part: Float, one: Color, two: Color) {
+    val n = (size.width / 22.dp.toPx()).toInt().coerceIn(12, 60); val gap = 4.dp.toPx(); val w = (size.width - gap * (n - 1)) / n; val h = 22.dp.toPx(); val top = (size.height - h) / 2
+    repeat(n) { i ->
+        val on = i < part * n; val c = lerp(one, two, i / (n - 1f)); val at = Offset(i * (w + gap), top)
+        if (on) for (g in 2 downTo 1) drawRoundRect(c.copy(alpha = .16f), Offset(at.x - g * 3f, at.y - g * 3f), Size(w + g * 6f, h + g * 6f), CornerRadius(5.dp.toPx() + g * 3f))
+        drawRoundRect(if (on) c else Color.White.copy(alpha = .12f), at, Size(w, h), CornerRadius(5.dp.toPx()))
+    }
+}
+private fun DrawScope.dots(part: Float) {
+    val columns = (size.width / 15.dp.toPx()).toInt().coerceIn(16, 80); val r = 3.dp.toPx(); val lit = (part * columns * 3).toInt()
+    for (c in 0 until columns) for (k in 0..2) { val i = c * 3 + k
+        drawCircle(if (i == lit) Color(0xFFFF3B30) else if (i < lit) Color.White else Color.White.copy(alpha = .18f), if (i == lit) r * 1.25f else r, Offset(r * 1.3f + (size.width - r * 2.6f) * c / (columns - 1), center.y + (k - 1) * 11.dp.toPx())) }
 }
 
 /** A plain line with a round grip. */
 @Composable
-private fun LineSlider(value: Float, name: String, modifier: Modifier, change: (Float) -> Unit) {
+private fun LineSlider(value: Float, name: String, ink: Color, modifier: Modifier, change: (Float) -> Unit) {
     val latest by rememberUpdatedState(change)
     Canvas(modifier.height(44.dp).semantics { contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f); setProgress { latest(it); true } }
         .pointerInput(Unit) { detectTapGestures { latest((it.x / size.width).coerceIn(0f, 1f)) } }
-        .pointerInput(Unit) { detectHorizontalDragGestures { c, _ -> c.consume(); latest((c.position.x / size.width).coerceIn(0f, 1f)) } }) {
-        val line = 7.dp.toPx(); val r = 9.dp.toPx(); val x = r + (size.width - 2 * r) * value.coerceIn(0f, 1f)
-        drawLine(Color.White.copy(alpha = .3f), Offset(line / 2, center.y), Offset(size.width - line / 2, center.y), line, StrokeCap.Round)
-        drawLine(Color.White, Offset(line / 2, center.y), Offset(x, center.y), line, StrokeCap.Round)
-        drawCircle(Color.White, r, Offset(x, center.y))
-    }
+        .pointerInput(Unit) { detectHorizontalDragGestures { c, _ -> c.consume(); latest((c.position.x / size.width).coerceIn(0f, 1f)) } }) { line(value.coerceIn(0f, 1f), 7.dp, ink, ink.copy(alpha = .28f), 9.dp) }
 }
+
+/** The looks of the control bar. Every one of them has the same functions. */
+val PLAYER_STYLES get() = listOf(say("Ruler", "Pembaris"), say("Capsule", "Kapsul"), say("Wave", "Gelombang"), "Dail", say("Cassette", "Kaset"), "Minimal", "Neon", say("Dots", "Titik"))
+/** Height of each on a wide screen, so the cover above it can be as large as possible. */
+internal val PLAYER_HEIGHT = listOf(144, 94, 144, 144, 178, 140, 148, 148)
+private val PAPER = Brush.verticalGradient(listOf(Color(0xFFE9DFC9), Color(0xFFCDBF9F)))
+private val COCOA = Color(0xFF2A241A)
 
 /** One wide bar below cover and words. */
 @Composable
-private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, shift: Long, seek: ((Long) -> Unit)?, openApp: (App) -> Unit) {
+private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, shift: Long, seek: ((Long) -> Unit)?, openApp: (App) -> Unit, style: Int, restyle: () -> Unit) {
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
     val clock = rememberClock(track)
@@ -333,53 +371,158 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     // Without a length from the player, a known one is shown, but nothing can be moved then
     val guess = if (track != null && track.length == 0L) SongLengths.of(track.title.orEmpty(), track.artist)?.ms ?: 0L else 0L
     val length = track?.length?.takeIf { it > 0 } ?: guess
-    val shape = RoundedCornerShape(28.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = .3f)).border(1.dp, Color.White.copy(alpha = .17f), shape).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(2.dp)) {
-        val seconds by remember(length) { derivedStateOf { drag.value?.let { (it * length).toLong() / 1000 } ?: (clock.longValue / 1000) } }
-        val elapsed: @Composable () -> Unit = { RollingTime(clockText(seconds * 1000), 30.sp, Color.White, true) }
-        val total: @Composable () -> Unit = { Text((if (guess > 0) "≈ " else "") + if (length > 0) clockText(length) else "–:––", color = Color.White.copy(alpha = .74f), style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")) }
-        val ruler: @Composable (Modifier) -> Unit = { m -> TimeRuler(clock, length, seek != null, drag, m) { ms -> clock.longValue = ms; seek?.invoke(ms) } }
-        if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { elapsed(); ruler(Modifier.weight(1f)); total() }
-        else { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { elapsed(); total() }; ruler(Modifier.fillMaxWidth()) }
+    val ink = if (style == 4) COCOA else Color.White
+    // Bright versions of the cover's own colours, for the neon look
+    val theme = MaterialTheme.colorScheme.primary
+    val glow = remember(track?.key, theme) { (coverColours(track?.art) ?: (theme to theme)).let { (a, b) -> lit(a, .62f, 0f) to lit(b, .74f, 34f) } }
+    val seconds by remember(length) { derivedStateOf { drag.value?.let { (it * length).toLong() / 1000 } ?: (clock.longValue / 1000) } }
+    val jump: (Long) -> Unit = { ms -> clock.longValue = ms; seek?.invoke(ms) }
 
-        val audio = remember { context.getSystemService(AudioManager::class.java) }
-        val max = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-        var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()) }
-        WhileVisible(Unit) { while (true) { val v = audio.getStreamVolume(AudioManager.STREAM_MUSIC); if ((volume * max).roundToInt() != v) volume = v / max.toFloat(); delay(900) } }
-        val loud: @Composable (Modifier) -> Unit = { m ->
-            Row(m, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { LineIcon("volume", Color.White, 20.dp); LineSlider(volume, tr("Volume"), Modifier.weight(1f)) { volume = it; if (!audio.isVolumeFixed) runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * max).roundToInt(), 0) } } }
-        }
-        val controls = track?.player?.transportControls
-        val playing = track?.playing == true
-        @Composable fun key(icon: String, label: String, on: Boolean, size: Dp = 26.dp, click: () -> Unit) = IconButton(click, Modifier.size(52.dp).semantics { contentDescription = label }, enabled = on) { LineIcon(icon, if (on) Color.White else Color.White.copy(alpha = .35f), size) }
-        val keys: @Composable (Modifier) -> Unit = { m ->
-            Row(m, Arrangement.spacedBy(if (wide) 14.dp else 6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                val shuffle = track?.custom("shuffle"); val repeat = track?.custom("repeat")
-                key("shuffle", tr("Shuffle"), shuffle != null, 23.dp) { shuffle?.let { controls?.sendCustomAction(it, null) } }
-                key("prev", tr("Previous"), controls != null) { controls?.skipToPrevious() }
-                val corner by animateDpAsState(if (playing) 22.dp else 31.dp, label = "corner")
-                Surface({ if (playing) controls?.pause() else if (controls != null) controls.play() else app?.let(openApp) }, Modifier.size(92.dp, 62.dp).semantics { contentDescription = if (playing) tr("Pause") else tr("Play") },
-                    shape = RoundedCornerShape(corner), color = Color.White, contentColor = Color(0xFF15171C)) { Box(contentAlignment = Alignment.Center) { LineIcon(if (playing) "pause" else "play", Color(0xFF15171C), 29.dp) } }
-                key("next", tr("Next"), controls != null) { controls?.skipToNext() }
-                key("repeat", tr("Repeat"), repeat != null, 23.dp) { repeat?.let { controls?.sendCustomAction(it, null) } }
-            }
-        }
-        val tools: @Composable (Modifier) -> Unit = { m ->
-            Row(m, Arrangement.End, Alignment.CenterVertically) {
-                if (timed) {
-                    Text(say("Lyric time", "Masa lirik"), color = Color.White.copy(alpha = .84f), maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                    key("minus", say("Lyrics later", "Lambatkan lirik"), true, 18.dp) { SongNow.move(-500) }
-                    Text((if (shift > 0) "+" else "") + "%.1fs".format(shift / 1000f), Modifier.widthIn(min = 40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, style = MaterialTheme.typography.labelLarge)
-                    key("plus", say("Lyrics earlier", "Awalkan lirik"), true, 18.dp) { SongNow.move(500) }
-                }
-                key("full", say("Lyrics on the whole screen", "Lirik penuh skrin"), !track?.title.isNullOrBlank(), 20.dp) { SongNow.full = true }
-                key("eq", "Equalizer", true, 22.dp) { openPanel("eq") }
-            }
-        }
-        if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { loud(Modifier.widthIn(max = 280.dp)) }; keys(Modifier); tools(Modifier.weight(1f))
-        } else { keys(Modifier.fillMaxWidth()); loud(Modifier.fillMaxWidth()); tools(Modifier.fillMaxWidth()) }
+    @Composable fun elapsed(size: TextUnit, weight: FontWeight, colour: Color = ink) = RollingTime(clockText(seconds * 1000), size, colour, weight, if (style == 7) androidx.compose.ui.text.font.FontFamily.Monospace else null)
+    @Composable fun total(size: TextUnit, colour: Color = ink) = Text((if (guess > 0) "≈ " else "") + if (length > 0) clockText(length) else "–:––", color = colour.copy(alpha = .76f), maxLines = 1, style = TextStyle(fontSize = size, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", fontFamily = if (style == 7) androidx.compose.ui.text.font.FontFamily.Monospace else null))
+    @Composable fun time(modifier: Modifier, draw: DrawScope.(Float, Float) -> Unit) = SongTime(clock, length, seek != null, drag, modifier, jump, draw)
+
+    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    val max = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()) }
+    WhileVisible(Unit) { while (true) { val v = audio.getStreamVolume(AudioManager.STREAM_MUSIC); if ((volume * max).roundToInt() != v) volume = v / max.toFloat(); delay(900) } }
+    @Composable fun loud(modifier: Modifier, colour: Color = ink) = Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        LineIcon("volume", colour, 20.dp)
+        LineSlider(volume, tr("Volume"), if (style == 4) Color(0xFFE8662C) else colour, Modifier.weight(1f)) { volume = it; if (!audio.isVolumeFixed) runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * max).roundToInt(), 0) } }
     }
+
+    val controls = track?.player?.transportControls
+    val playing = track?.playing == true
+    val shuffle = track?.custom("shuffle"); val repeat = track?.custom("repeat")
+    val play = { if (playing) controls?.pause() else if (controls != null) controls.play() else app?.let(openApp); Unit }
+    val word = if (playing) tr("Pause") else tr("Play")
+    @Composable fun key(icon: String, label: String, on: Boolean, size: Dp = 26.dp, click: () -> Unit) = IconButton(click, Modifier.size(if (wide) 52.dp else 46.dp).semantics { contentDescription = label }, enabled = on) { LineIcon(icon, if (on) ink else ink.copy(alpha = .35f), size) }
+    @Composable fun before() = key("prev", tr("Previous"), controls != null) { controls?.skipToPrevious() }
+    @Composable fun after() = key("next", tr("Next"), controls != null) { controls?.skipToNext() }
+    @Composable fun mixed() = key("shuffle", tr("Shuffle"), shuffle != null, 23.dp) { shuffle?.let { controls?.sendCustomAction(it, null) } }
+    @Composable fun again() = key("repeat", tr("Repeat"), repeat != null, 23.dp) { repeat?.let { controls?.sendCustomAction(it, null) } }
+    @Composable fun main() {
+        val corner by animateDpAsState(if (style == 7) 14.dp else if (playing) 22.dp else 31.dp, label = "corner")
+        val face = when (style) { 6 -> Modifier.background(Brush.linearGradient(listOf(glow.first, glow.second))); 7 -> Modifier.background(Color(0xFFFF3B30)); 5 -> Modifier; else -> Modifier.background(Color.White) }
+        Box(Modifier.size(if (style == 5) 60.dp else 92.dp, 62.dp).clip(RoundedCornerShape(corner)).then(face).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) {
+            LineIcon(if (playing) "pause" else "play", if (style == 5 || style == 7) Color.White else Color(0xFF15171C), if (style == 5) 34.dp else 29.dp)
+        }
+    }
+    @Composable fun keys(modifier: Modifier) = Row(modifier, Arrangement.spacedBy(if (wide) 14.dp else 6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { mixed(); before(); main(); after(); again() }
+    @Composable fun tools(modifier: Modifier) = Row(modifier, Arrangement.End, Alignment.CenterVertically) {
+        if (timed) {
+            key("minus", say("Lyrics later", "Lambatkan lirik"), true, 18.dp) { SongNow.move(-500) }
+            Text((if (shift > 0) "+" else "") + "%.1fs".format(shift / 1000f), Modifier.widthIn(min = 40.dp), color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+            key("plus", say("Lyrics earlier", "Awalkan lirik"), true, 18.dp) { SongNow.move(500) }
+        }
+        key("full", say("Lyrics on the whole screen", "Lirik penuh skrin"), !track?.title.isNullOrBlank(), 20.dp) { SongNow.full = true }
+        key("eq", "Equalizer", true, 22.dp) { openPanel("eq") }
+        key("theme", say("Style of this bar: ", "Gaya bar ini: ") + PLAYER_STYLES[style], true, 21.dp, restyle)
+    }
+    /** Volume on the left, keys in the middle, the rest on the right; one below the other on a narrow screen. */
+    @Composable fun lower() = if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Box(Modifier.weight(1f)) { loud(Modifier.widthIn(max = 270.dp)) }; keys(Modifier); tools(Modifier.weight(1f)) }
+        else { keys(Modifier.fillMaxWidth()); loud(Modifier.fillMaxWidth()); tools(Modifier.fillMaxWidth()) }
+    @Composable fun upper(first: TextUnit, weight: FontWeight, second: TextUnit, high: Dp, draw: DrawScope.(Float, Float) -> Unit) = if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { elapsed(first, weight); time(Modifier.weight(1f).height(high), draw); total(second) }
+        else { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { elapsed(first, weight); total(second) }; time(Modifier.fillMaxWidth().height(high), draw) }
+
+    val round = RoundedCornerShape(if (style == 1 && wide) 48.dp else if (style == 7) 22.dp else 28.dp)
+    val shell = when (style) {
+        1 -> Modifier.clip(round).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .26f), Color.White.copy(alpha = .11f)))).border(1.2.dp, Color.White.copy(alpha = .5f), round).padding(horizontal = if (wide) 20.dp else 14.dp, vertical = 9.dp)
+        4 -> Modifier.clip(round).background(PAPER).border(1.dp, Color.White.copy(alpha = .5f), round).padding(horizontal = if (wide) 20.dp else 14.dp, vertical = 12.dp)
+        5 -> Modifier.padding(horizontal = 4.dp)
+        6 -> Modifier.drawBehind { for (g in 4 downTo 1) { val o = g * 3.dp.toPx(); drawRoundRect(glow.first.copy(alpha = .08f), Offset(-o, -o), Size(size.width + o * 2, size.height + o * 2), CornerRadius(28.dp.toPx() + o)) } }
+            .clip(round).background(Color(0xD607060F)).border(2.dp, Brush.linearGradient(listOf(glow.first, glow.second)), round).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 12.dp)
+        7 -> Modifier.clip(round).background(Color(0xFF0A0A0A)).border(1.dp, Color.White.copy(alpha = .15f), round).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 12.dp)
+        else -> Modifier.clip(round).background(Color.Black.copy(alpha = .3f)).border(1.dp, Color.White.copy(alpha = .17f), round).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 12.dp)
+    }
+    val path = remember { Path() }
+    Column(Modifier.fillMaxWidth().then(shell), Arrangement.spacedBy(if (style == 4) 8.dp else 2.dp)) {
+        when (style) {
+            1 -> {
+                val small: @Composable () -> Unit = { Row(verticalAlignment = Alignment.CenterVertically) { before(); IconButton(play, Modifier.size(58.dp).semantics { contentDescription = word }) { LineIcon(if (playing) "pause" else "play", Color.White, 32.dp) }; after() } }
+                val card: @Composable (Modifier) -> Unit = { m ->
+                    Row(m.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .42f)).padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        Box(Modifier.size(56.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = .14f)), Alignment.Center) { track?.art?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: LineIcon("music", Color.White, 20.dp) }
+                        Column(Modifier.weight(1f)) {
+                            Text(listOf(track?.title ?: say("Choose a song", "Pilih satu lagu"), track?.artist.orEmpty()).filter { it.isNotEmpty() }.joinToString("  ·  "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { elapsed(14.sp, FontWeight.Medium); time(Modifier.weight(1f).height(28.dp)) { now, all -> line(now / all, 6.dp, Color.White, Color.White.copy(alpha = .28f), 0.dp) }; total(14.sp) }
+                        }
+                    }
+                }
+                if (wide) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { small(); card(Modifier.weight(1f)); tools(Modifier) }
+                else { card(Modifier.fillMaxWidth()); Box(Modifier.fillMaxWidth(), Alignment.Center) { small() }; tools(Modifier.fillMaxWidth()) }
+            }
+            3 -> {
+                val dial: @Composable () -> Unit = {
+                    val latest by rememberUpdatedState(jump)
+                    Box(Modifier.size(120.dp).songSemantics(clock, length, seek != null, jump).pointerInput(length, seek != null) {
+                        if (seek == null || length <= 0) return@pointerInput
+                        fun part(p: Offset): Float { val a = kotlin.math.atan2(p.x - size.width / 2f, size.height / 2f - p.y) / (2 * Math.PI.toFloat()); return (a + 1f) % 1f }
+                        androidx.compose.foundation.gestures.detectDragGestures(onDragEnd = { drag.value?.let { latest((it * length).toLong()) }; drag.value = null }, onDragCancel = { drag.value = null }) { c, _ -> c.consume(); drag.value = part(c.position) }
+                    }.pointerInput(length, seek != null) { if (seek != null) detectTapGestures { p -> val a = kotlin.math.atan2(p.x - size.width / 2f, size.height / 2f - p.y) / (2 * Math.PI.toFloat()); latest((((a + 1f) % 1f) * length).toLong()) } }, Alignment.Center) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val part = if (length > 0) drag.value ?: (clock.longValue / length.toFloat()).coerceIn(0f, 1f) else 0f
+                            val w = 8.dp.toPx(); val room = Size(size.width - w, size.height - w); val at = Offset(w / 2, w / 2)
+                            drawArc(Color.White.copy(alpha = .22f), 0f, 360f, false, at, room, style = Stroke(w)); drawArc(Color.White, -90f, 360f * part, false, at, room, style = Stroke(w, cap = StrokeCap.Round))
+                            val a = (part * 2 * Math.PI - Math.PI / 2).toFloat(); val r = (size.width - w) / 2
+                            drawCircle(Color.White, 8.dp.toPx(), Offset(center.x + kotlin.math.cos(a) * r, center.y + kotlin.math.sin(a) * r))
+                        }
+                        Box(Modifier.size(84.dp).clip(CircleShape).background(Color.White).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) { LineIcon(if (playing) "pause" else "play", Color(0xFF15171C), 34.dp) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (wide) 18.dp else 8.dp), Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { elapsed(if (wide) 30.sp else 20.sp, FontWeight.Bold); if (wide) loud(Modifier.weight(1f).widthIn(max = 200.dp)); Spacer(Modifier.weight(if (wide) .3f else 1f)); if (wide) mixed(); before() }
+                    dial()
+                    Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { after(); if (wide) again(); if (wide) tools(Modifier.weight(1f)) else Spacer(Modifier.weight(1f)); total(if (wide) 24.sp else 18.sp) }
+                }
+                if (!wide) { loud(Modifier.fillMaxWidth()); tools(Modifier.fillMaxWidth()) }
+            }
+            4 -> {
+                val cream = Color(0xFFF3EAD6)
+                val tape: @Composable (Modifier) -> Unit = { m ->
+                    Row(m.clip(RoundedCornerShape(16.dp)).background(COCOA).padding(horizontal = if (wide) 18.dp else 10.dp, vertical = 8.dp), Arrangement.spacedBy(if (wide) 18.dp else 10.dp), Alignment.CenterVertically) {
+                        val side = if (wide) 82.dp else 58.dp
+                        Wheel(clock, length, false, Modifier.size(side))
+                        Column(Modifier.weight(1f)) {
+                            Text(track?.title ?: say("Choose a song", "Pilih satu lagu"), color = cream, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Text(track?.artist.orEmpty(), Modifier.weight(1f), color = cream.copy(alpha = .8f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium); elapsed(20.sp, FontWeight.Bold, cream); Text("/", color = cream.copy(alpha = .6f)); total(16.sp, cream) }
+                            time(Modifier.fillMaxWidth().height(24.dp)) { now, all -> line(now / all, 6.dp, Color(0xFFFF9A4D), cream.copy(alpha = .3f), 0.dp) }
+                        }
+                        Wheel(clock, length, true, Modifier.size(side))
+                    }
+                }
+                val push: @Composable (Modifier) -> Unit = { m -> Row(m, Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    @Composable fun square(icon: String, label: String, on: Boolean, hot: Boolean = false, click: () -> Unit) = Box(Modifier.size(if (wide) 56.dp else 50.dp, 56.dp).clip(RoundedCornerShape(9.dp)).background(if (hot) Color(0xFF8C3A14) else Color(0xFF8F8263)).padding(bottom = 4.dp).clip(RoundedCornerShape(9.dp))
+                        .background(if (hot) Color(0xFFE8662C) else Color(0xFFF7F0DF)).clickable(enabled = on, onClick = click).semantics { contentDescription = label; role = Role.Button }, Alignment.Center) { LineIcon(icon, if (hot) Color.White else if (on) COCOA else COCOA.copy(alpha = .35f), 24.dp) }
+                    square("shuffle", tr("Shuffle"), shuffle != null) { shuffle?.let { controls?.sendCustomAction(it, null) } }
+                    square("prev", tr("Previous"), controls != null) { controls?.skipToPrevious() }
+                    square(if (playing) "pause" else "play", word, true, true, play)
+                    square("next", tr("Next"), controls != null) { controls?.skipToNext() }
+                    square("repeat", tr("Repeat"), repeat != null) { repeat?.let { controls?.sendCustomAction(it, null) } }
+                } }
+                if (wide) { Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) { tape(Modifier.weight(1f)); push(Modifier) }
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { loud(Modifier.width(280.dp)); tools(Modifier) } }
+                else { tape(Modifier.fillMaxWidth()); push(Modifier.fillMaxWidth()); loud(Modifier.fillMaxWidth()); tools(Modifier.fillMaxWidth()) }
+            }
+            2 -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> wave(now, all, path) }; lower() }
+            5 -> { upper(50.sp, FontWeight.Light, 22.sp, 44.dp) { now, all -> line(now / all, 2.dp, Color.White, Color.White.copy(alpha = .4f), 6.dp) }; lower() }
+            6 -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> blocks(now / all, glow.first, glow.second) }; lower() }
+            7 -> { upper(28.sp, FontWeight.Bold, 22.sp, 48.dp) { now, all -> dots(now / all) }; lower() }
+            else -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> ruler(now, all) }; lower() }
+        }
+    }
+}
+private fun lit(c: Color, light: Float, turn: Float): Color { val h = FloatArray(3); androidx.core.graphics.ColorUtils.colorToHSL(c.toArgb(), h); return Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf((h[0] + turn) % 360, maxOf(h[1], .62f), light))) }
+
+/** One reel of the cassette. The tape goes from the left one to the right one as the song passes, and both turn with its time. */
+@Composable
+private fun Wheel(clock: LongState, length: Long, right: Boolean, modifier: Modifier) = Canvas(modifier) {
+    val part = if (length > 0) (clock.longValue / length.toFloat()).coerceIn(0f, 1f) else 0f
+    val r = size.width / 2; val full = if (right) part else 1f - part
+    drawCircle(Color(0xFF5B4630), r * (.52f + .46f * full))
+    drawCircle(Color(0xFFF3EAD6), r * .46f); drawCircle(COCOA, r * .37f)
+    val turn = clock.longValue / 1000f * 1.4f
+    repeat(6) { i -> val a = turn + i * Math.PI.toFloat() / 3; drawLine(Color(0xFFF3EAD6), Offset(center.x + kotlin.math.cos(a) * r * .2f, center.y + kotlin.math.sin(a) * r * .2f), Offset(center.x + kotlin.math.cos(a) * r * .4f, center.y + kotlin.math.sin(a) * r * .4f), r * .1f, StrokeCap.Round) }
 }
 
 /** The next songs, exactly as the playing app lists them, with the minutes of each. A press plays that one in the app. */

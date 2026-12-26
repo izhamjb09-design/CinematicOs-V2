@@ -168,14 +168,14 @@ import re,html
 u=open('/tmp/u.xml',errors='ignore').read()
 for n in re.findall(r'<node[^>]*>',u):
     t=html.unescape(re.search(r' text=\"([^\"]*)\"',n).group(1)); b=list(map(int,re.search(r'bounds=\"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]\"',n).groups()))
-    if len(t)>3 and b[0]<60 and 150<b[1]<470 and b[3]-b[1]>=28 and b[2]-b[0]>60 and not t.startswith('Buka'): print(t[:60]); break"; }
+    if len(t)>3 and b[0]<60 and 120<b[1]<560 and b[3]-b[1]>=34 and b[2]-b[0]>60 and not t.startswith('Buka'): print(t[:60]); break"; }
 A=$(T); adb shell input swipe 1000 300 650 305 250; sleep 2; B=$(T); echo "LQ note poster: $A | $B"; [ -n "$A" ] && [ "$A" != "$B" ]; say $? "a slide goes to the next poster"; shot f_next 0; adb shell input swipe 700 300 1100 305 250; sleep 2; C=$(T); echo "LQ note back at $C"; [ "$A" = "$C" ]; say $? "a slide back returns to the first"; look; has "the tab did not change" 'text="Buka Viu"'
 (adb shell input swipe 1000 300 500 302 7000 &); sleep 2; shot f_drag 0; sleep 7
-adb shell input swipe 900 300 905 150 300; sleep 1; look; has "scrolling up and down still works" "Poster daripada Viu"; adb shell input swipe 900 300 905 600 300; sleep 1
+adb shell input swipe 900 300 905 150 300; sleep 1; look; has "scrolling up and down still works" "Aplikasi strim anda"; adb shell input swipe 900 300 905 600 300; sleep 1
 sleep 14; D=$(T); echo "LQ note after waiting: $D"; press Netflix 0 14; shot f_netflix 0; look; has "Netflix has posters" "Buka Netflix"; press bilibili 0 12; shot f_bili 0
 adb logcat -c; press "Buka bilibili"; echo "LQ opens $(top)"; adb shell input keyevent BACK; sleep 3; look; has "back from the app stays on Movies" "Buka bilibili"
-for n in 1 2 3 4 5 6 7 8 9; do look; grep -q 'text="Baharu minggu ini"' /tmp/u.xml && break; adb shell input swipe 700 650 700 250 500; sleep 2; done; shot f_cat 0; look; hasnt "no trailer category" 'Trailer terbaharu'; adb shell input swipe 700 600 700 300 500; sleep 5; shot f_week 0; look; hasnt "no trailer badges" 'text="(Trailer|Video)"'
-press Tetapan 0 3; side Aplikasi; seek "Poster dalam tab Filem"; shot f_set 0; look; has "poster settings" "Masa setiap poster"; hasnt "nothing about trailers there" "[Tt]railer"; echo "LQ player pages loaded: $(adb logcat -d | grep -c -i 'youtube.com/iframe\|CineTrailer')"
+look; has "a bare plus" 'content-desc="Tambah app"'; hasnt "no words beside it" 'text="Tambah app"'; for n in 1 2 3 4 5 6 7 8 9; do look; grep -q 'text="Baharu minggu ini"' /tmp/u.xml && break; adb shell input swipe 700 650 700 250 500; sleep 2; done; shot f_cat 0; look; hasnt "no trailer category" 'Trailer terbaharu'; hasnt "nothing from iTunes" 'iTunes'; adb shell input swipe 700 600 700 300 500; sleep 5; shot f_week 0; look; hasnt "no trailer badges" 'text="(Trailer|Video)"'
+press Tetapan 0 3; side Aplikasi; seek "Poster dalam tab Filem"; shot f_set 0; look; has "poster settings" "Tukar sendiri"; hasnt "nothing about trailers there" "[Tt]railer"; echo "LQ player pages loaded: $(adb logcat -d | grep -c -i 'youtube.com/iframe\|CineTrailer')"
 elif [ "$FOCUS" = v66kids ]; then
 echo "LQ 30 kids"; tab Kids; sleep 13; shot k_1 0; look; has "poster Upin & Ipin" "Upin"; adb shell input swipe 1000 300 650 305 250; sleep 2; look; has "a slide shows BoBoiBoy" "Monsta"; shot k_2 0; sleep 6; shot k_3 0; adb shell input swipe 700 300 1100 305 250; sleep 2; look; has "and back again" "Les' Copaque|Les&#39; Copaque"; hasnt "no arrows" 'content-desc="(Sebelum|Seterusnya)"'
 adb logcat -c; press "BabyBus" -1; echo "LQ a programme opens $(top) with $(adb logcat -d | grep 'START u0' | grep -oE 'dat=[^ ]*' | tail -1)"; adb shell input keyevent BACK; sleep 3; look; has "back stays on Kids" "Rancangan kanak-kanak"
@@ -191,7 +191,9 @@ press "Awalkan lirik"; look; has "timing changed" 'text="[+]0.5s"'; press "Lamba
 has "next songs in the page" "Lagu seterusnya di"; adb shell input swipe 1240 640 1240 260 500; sleep 7; shot m_next 0; look; has "next song is listed" "Giliran ujian 6|Silent Night"; has "and says when it starts" "main dalam"; echo "LQ note $(grep -oE 'text="[^"]{2,}"' /tmp/u.xml | tr '\n' ' ' | cut -c1-900)"
 press "Giliran ujian 7" 0 3; echo "LQ note a pressed song plays: $(Q 'description=[^,]*')"; adb shell input swipe 1240 260 1240 720 500; sleep 1; press "Sebelumnya"; press "Sebelumnya" 0 9; echo "LQ note $(Q 'description=[^,]*')"; shot m_words 0; look; echo "LQ note $(grep -oE 'text="[^"]{2,}"' /tmp/u.xml | tr '\n' ' ' | cut -c1-600)"
 press "Lirik penuh skrin" 0 4; shot m_full 0; adb shell input keyevent BACK; sleep 2; look; has "back closes the full lyrics only" "Masa lagu"
-press "YT Music"; shot m_choose 0; look; has "choice of the music app" "Auto: app yang sedang main"; press "YT Music" 1; adb shell settings put system user_rotation 1; sleep 7; shot m_port 0; adb shell settings put system user_rotation 0; sleep 5
+press "YT Music"; shot m_choose 0; look; has "choice of the music app" "Auto: app yang sedang main"; press "Auto: app yang sedang main"
+for N in Kapsul Gelombang Dail Kaset Minimal Neon Titik Pembaris; do press "Gaya bar ini: .*"; sleep 1; look; has "control style $N" "Gaya bar ini: $N"; has "$N: keys and time" 'content-desc="(Jeda|Main)"'; shot m_s_$N 0; Z=$(Q 'position=[0-9]+'); W=($(pos "Masa lagu" 0 box)); [ "$N" = Dail ] && adb shell input tap $(( (W[0]+W[2])/2 )) $(( W[3]-5 )) || adb shell input tap $(( W[0] + (W[2]-W[0])/2 )) $(( (W[1]+W[3])/2 )); sleep 1; echo "LQ note $N ${W[*]}: $Z then $(Q 'position=[0-9]+')"; done
+adb shell settings put system user_rotation 1; sleep 7; shot m_port 0; adb shell settings put system user_rotation 0; sleep 5
 elif [ "$FOCUS" = v66nav ]; then
 # The name of the chosen tab: the words that lie inside the node marked as selected
 on(){ python3 - <<'PP'

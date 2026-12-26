@@ -105,6 +105,7 @@ fun PersonalPage(h: SetHost) {
     }
     SetGroup(say("Animation", "Animasi"), SetKind.OWN) {
         PanelChoice(say("Style of the tabs", "Gaya tab"), TAB_EFFECTS, sys.tabs) { h.sys(sys.copy(tabs = it)) }
+        PanelChoice(say("Style of the music controls", "Gaya kawalan muzik"), PLAYER_STYLES, sys.player) { h.sys(sys.copy(player = it)) }
         MotionChoices(h)
     }
     ResetRow(say("Theme, accent, glass, corners, density and animation go back to how they were first. Wallpaper and icons stay.", "Tema, aksen, kaca, bucu, kerapatan dan animasi kembali seperti asal. Kertas dinding dan ikon kekal.")) {
@@ -318,6 +319,7 @@ fun MediaPage(h: SetHost) {
         if (!on) PanelRow(tr("Allow access"), say("Android shares the playing song only with notification access", "Android hanya berkongsi lagu yang dimainkan melalui akses notifikasi"), "bell", AMBER) { to(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
         val players = remember(h.apps) { musicApps(context, h.apps) }
         PanelChoice(say("Music app", "App muzik"), listOf(say("Auto: whatever plays", "Auto: apa yang dimainkan")) + players.map { it.name }, players.indexOfFirst { it.pkg == h.prefs.player } + 1) { h.player(if (it == 0) "" else players[it - 1].pkg) }
+        PanelChoice(say("Style of the controls", "Gaya kawalan"), PLAYER_STYLES, sys.player) { h.sys(sys.copy(player = it)) }
     }
     SetGroup(say("Album picture", "Gambar album"), SetKind.OWN) {
         PanelChoice(say("Music control background", "Latar kawalan muzik"), listOf(say("Off", "Mati"), say("Flowing colours", "Warna mengalir"), say("Moving cover", "Kulit album bergerak")), h.prefs.songWall) { h.set(SONG_WALL, it) }

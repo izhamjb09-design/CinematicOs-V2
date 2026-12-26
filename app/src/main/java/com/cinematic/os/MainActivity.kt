@@ -436,11 +436,11 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(streaming, streams.now?.source, openFilm) { picker = "video" } }
                         item(span = { GridItemSpan(maxLineSpan) }) { CategoryRow(streams.sources, prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { LibraryRows(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
-                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(prefs.watch, shown, openFilm, pick) { vm.toggle(WATCH, it) } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { ShowBrowser(streams.sources, prefs.watch, shown, openFilm, pick) { vm.toggle(WATCH, it) } }
                     }
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            MusicTab(shown.sortedByDescending { it.real in music }, prefs.player, prefs.lyrics == 1, with(LocalDensity.current) { high.toDp() } - maxOf(foot, 84.dp), prefs.songWide == 1, vm::setPlayer, ::open)
+                            MusicTab(shown.sortedByDescending { it.real in music }, prefs.player, prefs.lyrics == 1, with(LocalDensity.current) { high.toDp() } - maxOf(foot, 84.dp), prefs.songWide == 1, { n -> vm.update(SYS) { sys.copy(player = n).encode() } }, vm::setPlayer, ::open)
                         }
                     }
                     "Gaming" -> {
