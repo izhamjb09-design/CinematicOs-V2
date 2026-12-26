@@ -119,6 +119,13 @@ object KidsSeen {
     }
     fun picture(c: Context, clip: Clip): File? = if (clip.art.isEmpty()) null else File(folder(c), clip.art).takeIf { it.exists() }
 
+    /** The launcher is in front. A container passes through several windows while it opens, so it counts only when the launcher stays there. */
+    fun back(context: Context, inFront: () -> Boolean) {
+        if (from == 0L) return
+        val c = context.applicationContext
+        main.postDelayed({ if (inFront()) stop(c) }, 1500)
+    }
+
     /** The launcher is in front again: one last look, then nothing is followed any more. */
     fun stop(c: Context, last: Boolean = true) {
         if (from == 0L) return

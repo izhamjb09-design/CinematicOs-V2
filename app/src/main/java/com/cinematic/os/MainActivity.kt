@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
-    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; vm.refreshIfChanged(); PerfStats.watch(window)
+    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
         guard() }
     override fun onPause() { vm.visible = false; EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
     override fun onStart() { super.onStart(); VirtualAppBridge.uncovered(this) }
