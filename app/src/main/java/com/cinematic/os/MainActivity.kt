@@ -216,13 +216,19 @@ class MainActivity : ComponentActivity() {
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
     override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
-        if (away || leaving) backFromApp = android.os.SystemClock.uptimeMillis(); away = false; leaving = false; guard() }
-    @Deprecated("Every way of opening something from this screen ends here") override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { leaving = true; @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
-    override fun onPause() { vm.visible = false; EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
-    /** True from the moment another app covers the launcher until it is back in front. */
-    private var away = false
-    /** Something was opened from here. Android may report only seconds later that it covers the launcher. */
+        android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard() }
+    @Deprecated("Every way of opening something from this screen ends here") override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { leave(); @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
+    override fun onPause() { vm.visible = false; goneAt = android.os.SystemClock.uptimeMillis(); EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
+    /** When the launcher last stopped being in front; 0 while it is. */
+    private var goneAt = 0L
+    /** Something was opened from here. */
     private var leaving = false
+    private fun leave() { leaving = true; window.decorView.postDelayed({ if (goneAt == 0L) leaving = false }, 3000) }
+    /**
+     * Whether the person was somewhere else. A swipe up on the launcher itself may also cover it for a moment, with the tablet's own animation;
+     * that is short and nothing was opened, so it does not count.
+     */
+    private fun elsewhere(now: Long) = leaving || goneAt > 0 && now - goneAt > 1500
     /** When the launcher came back from another app. The press that brought it back may arrive just after that. */
     private var backFromApp = 0L
     /**
@@ -232,11 +238,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); 
-            vm.homeFrom = away || leaving || backFromApp > 0 && android.os.SystemClock.uptimeMillis() - backFromApp < 900
+            val now = android.os.SystemClock.uptimeMillis()
+            vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 900
             vm.homes.intValue++ }
     }
     override fun onStart() { super.onStart(); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
-    override fun onStop() { away = true; SmartPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
+    override fun onStop() { SmartPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
@@ -244,7 +251,7 @@ class MainActivity : ComponentActivity() {
 
     private fun open(app: App) {
         // The app starts first; the list of recent apps is saved once its window is up
-        if (VirtualAppBridge.open(this, app.pkg, app.name).also { if (it) leaving = true }) window.decorView.postDelayed({ vm.opened(app.pkg) }, 700)
+        if (VirtualAppBridge.open(this, app.pkg, app.name).also { if (it) leave() }) window.decorView.postDelayed({ vm.opened(app.pkg) }, 700)
     }
 
     private fun pin(app: App) {
@@ -278,7 +285,7 @@ class MainActivity : ComponentActivity() {
         var gallery by remember { mutableStateOf("") }
         val eq = remember(prefs.eq) { EqConfig.decode(prefs.eq) }
         LaunchedEffect(eq) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { EqEngine.apply(this@MainActivity, eq) } }
-        LaunchedEffect(tab) { widget = -1 }
+        LaunchedEffect(tab) { widget = -1; vm.keepTab() }
         val cc = remember(prefs.cc) { CcLayout.decode(prefs.cc) }
         // The picture behind the glass is taken just before the panel opens
         var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }

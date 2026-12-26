@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.UserHandle
 import androidx.datastore.preferences.core.*
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,7 +31,7 @@ data class Prefs(
     fun isGame(a: App) = a.pkg !in removed && (a.pkg in added || a.category == ApplicationInfo.CATEGORY_GAME)
 }
 
-class LauncherViewModel(app: Application) : AndroidViewModel(app) {
+class LauncherViewModel(app: Application, private val kept: SavedStateHandle) : AndroidViewModel(app) {
     private val repo = AppRepository(app)
     val apps = MutableStateFlow<List<App>>(emptyList())
     val prefs = app.store.data.map {
@@ -43,8 +44,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             it[KIDS_APP].orEmpty(), it[KIDS_DIRECT] ?: 0, it[KIDS_LIST] ?: -1, it[SYS].orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs.FIRST)
 
-    /** Survives rotation but not a crash, so a website that crashed is never reopened by itself. */
-    val tab = androidx.compose.runtime.mutableStateOf("Home")
+    /** Android keeps it with the screen, so the same tab is there again when the tablet had to close the launcher behind another app. */
+    val tab = androidx.compose.runtime.mutableStateOf(kept.get<String>("tab") ?: "Home")
+    fun keepTab() { kept["tab"] = tab.value }
     /** Goes up with every press of the Home key or gesture. */
     val homes = androidx.compose.runtime.mutableIntStateOf(0)
     /** Whether that press came from another app. */
