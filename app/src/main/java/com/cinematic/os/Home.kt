@@ -86,7 +86,7 @@ fun KeepFullScreen() {
     LaunchedEffect(window) {
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).run {
             systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            hide(SystemBars.hidden(view.context))
         }
     }
 }

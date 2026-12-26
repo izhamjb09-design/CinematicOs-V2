@@ -249,29 +249,6 @@ fun rememberLine(l: Lyrics, state: PlaybackState?, shift: Long): Int {
     return at
 }
 
-private class Verse(val at: Int, val before: String, val now: String, val after: String)
-
-/** The line before, the line being sung in large letters, and the line after it. They slide up together when the song moves on. */
-@Composable
-fun LyricLines(l: Lyrics, at: Int, main: TextUnit, side: TextUnit, modifier: Modifier = Modifier, rows: Int = 3) {
-    fun line(i: Int) = l.lines.getOrNull(i)?.text?.ifEmpty { "♪" }.orEmpty()
-    val calm = LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }
-    val shadow = Shadow(Color.Black.copy(alpha = .4f), Offset(0f, 2f), 14f)
-    AnimatedContent(Verse(at, line(at - 1), if (at < 0) "♪" else line(at), line(at + 1)), modifier, contentKey = { "${it.at}|${it.now}" }, contentAlignment = Alignment.CenterStart, label = "lyrics", transitionSpec = {
-        val up = if (targetState.at >= initialState.at) 1 else -1
-        val enter = if (calm) fadeIn(tween(250)) else slideInVertically(tween(450, easing = FastOutSlowInEasing)) { it * up / 4 } + fadeIn(tween(380))
-        val exit = if (calm) fadeOut(tween(200)) else slideOutVertically(tween(450, easing = FastOutSlowInEasing)) { -it * up / 4 } + fadeOut(tween(220))
-        enter togetherWith exit using SizeTransform(clip = false)
-    }) { v ->
-        Column(verticalArrangement = Arrangement.spacedBy((main.value * .16f).dp)) {
-            val small = TextStyle(color = Color.White.copy(alpha = .8f), fontSize = side, lineHeight = side * 1.25f, fontWeight = FontWeight.SemiBold, shadow = shadow)
-            Text(v.before, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(v.now, style = TextStyle(color = Color.White, fontSize = main, lineHeight = main * 1.12f, fontWeight = FontWeight.ExtraBold, shadow = shadow), maxLines = rows, overflow = TextOverflow.Ellipsis)
-            Text(v.after, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
 /** Lets the person add an LRC file of their own to the playing song, or take it away again. */
 @Composable
 fun LrcButton() {
@@ -292,20 +269,16 @@ fun LrcButton() {
     }
 }
 
-/** The words inside the music control. A tap opens them on the whole screen. */
+/** What is said when a song has no words to show. */
 @Composable
-fun LyricStrip(s: LyricState, at: Int) = Box(Modifier.fillMaxWidth().animateContentSize(tween(350)), Alignment.CenterStart) {
-    val l = s.lyrics
-    val open = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.medium)).clickable(onClickLabel = say("Open lyrics", "Buka lirik")) { SongNow.full = true }
-    val quiet = Color.White.copy(alpha = .68f)
-    when {
-        l != null && l.timed -> Box(open.height(140.dp).semantics { contentDescription = say("Lyrics", "Lirik") }, Alignment.CenterStart) { LyricLines(l, at, 32.sp, 16.sp, Modifier.fillMaxWidth(), 2) }
-        l != null -> Text(say("Lyrics without timing. Tap to read.", "Lirik tanpa masa. Ketik untuk baca."), open.padding(vertical = 12.dp), color = Color.White)
-        s.note == SEEKING -> Text(say("Looking for lyrics…", "Mencari lirik…"), color = quiet, style = MaterialTheme.typography.bodyMedium)
-        s.note == NO_WORDS -> Text(say("Instrumental, no lyrics", "Instrumental, tiada lirik"), color = quiet, style = MaterialTheme.typography.bodyMedium)
-        s.note == OFFLINE -> Row(verticalAlignment = Alignment.CenterVertically) { Text(say("Lyrics could not load.", "Lirik tidak dapat dimuatkan."), color = quiet, style = MaterialTheme.typography.bodyMedium); TextButton(s.retry) { Text(say("Try again", "Cuba lagi"), color = Color.White) } }
+fun LyricStrip(s: LyricState) = Box(Modifier.fillMaxWidth(), Alignment.CenterStart) {
+    val quiet = Color.White.copy(alpha = .74f)
+    when (s.note) {
+        SEEKING -> Text(say("Looking for lyrics…", "Mencari lirik…"), color = quiet, style = MaterialTheme.typography.titleMedium)
+        NO_WORDS -> Text(say("Instrumental, no lyrics", "Instrumental, tiada lirik"), color = quiet, style = MaterialTheme.typography.titleMedium)
+        OFFLINE -> Row(verticalAlignment = Alignment.CenterVertically) { Text(say("Lyrics could not load.", "Lirik tidak dapat dimuatkan."), color = quiet, style = MaterialTheme.typography.titleMedium); TextButton(s.retry) { Text(say("Try again", "Cuba lagi"), color = Color.White) } }
         else -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(say("No lyrics found for this song", "Tiada lirik dijumpai untuk lagu ini"), color = quiet, style = MaterialTheme.typography.bodyMedium)
+            Text(say("No lyrics found for this song", "Tiada lirik dijumpai untuk lagu ini"), color = quiet, style = MaterialTheme.typography.titleMedium)
             LrcButton()
         }
     }
@@ -355,9 +328,9 @@ fun LyricsScreen(close: () -> Unit) {
                     Box(m, Alignment.CenterStart) {
                         val l = s?.lyrics
                         when {
-                            l != null && l.timed -> LyricLines(l, SongNow.line, main, (main.value * .42f).sp, Modifier.fillMaxWidth())
+                            l != null && l.timed -> LyricStage(l, SongNow.line, main, Modifier.fillMaxSize(), SongNow.seek)
                             l != null -> Column(Modifier.fillMaxSize().smoothScroll(), Arrangement.spacedBy(6.dp)) { l.lines.forEach { Text(it.text, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold) } }
-                            s != null -> LyricStrip(s, -1)
+                            s != null -> LyricStrip(s)
                         }
                     }
                 }

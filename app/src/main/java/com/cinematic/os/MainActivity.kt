@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,7 +87,8 @@ class MainActivity : ComponentActivity() {
     /** Full screen. A swipe from the edge shows the system bars for a moment. */
     private fun hideBars() = WindowCompat.getInsetsController(window, window.decorView).run {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        hide(WindowInsetsCompat.Type.systemBars())
+        if (SystemBars.keepsBottom(this@MainActivity)) show(WindowInsetsCompat.Type.navigationBars())
+        hide(SystemBars.hidden(this@MainActivity))
     }
     /**
      * Android always lets a swipe from the top edge reveal its bar, and no ordinary app may forbid it. Asking for
@@ -102,7 +104,7 @@ class MainActivity : ComponentActivity() {
     private fun guard() = EdgeGuard.attach(edgeLevel) { left -> edgeAt = android.os.SystemClock.uptimeMillis(); listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn); edgeSwipe?.invoke(left) }
     private val hideAgain = Runnable { hideBars() }
     private val endReveal = Runnable {
-        WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+        WindowCompat.getInsetsController(window, window.decorView).show(SystemBars.hidden(this))
         window.decorView.postDelayed(hideAgain, 32)
     }
     private fun endRevealIn(ms: Long) { window.decorView.postDelayed(endReveal, ms) }
@@ -150,11 +152,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(state)
         lastMode = resources.configuration.uiMode
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The gesture line lies on the launcher's own picture
+        @Suppress("DEPRECATION") run { window.navigationBarColor = android.graphics.Color.TRANSPARENT }
+        window.isNavigationBarContrastEnforced = false
         hideBars()
         // Android 10 drops the request by itself, for one when the screen turns. It reports that here, so it is asked again.
         @Suppress("DEPRECATION")
         if (android.os.Build.VERSION.SDK_INT < 30) window.decorView.setOnSystemUiVisibilityChangeListener { seen ->
-            val wanted = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            val wanted = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or if (SystemBars.keepsBottom(this)) 0 else android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
             if (seen and wanted != wanted) window.decorView.postDelayed(hideAgain, 250)
         }
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
@@ -165,7 +170,7 @@ class MainActivity : ComponentActivity() {
             SideEffect { malay = prefs.english == 0 }
             val theme = themes.getOrElse(prefs.theme) { themes[0] }
             val sys = remember(prefs.sys) { SysConfig.decode(prefs.sys) }
-            SideEffect { Radius.part = sys.radius / 100f; MediaListener.keepPast = sys.past; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
+            SideEffect { Radius.part = sys.radius / 100f; MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
             val colours = adapt(theme.scheme().calm(theme.top), Vp(prefs.vp)).let { if (sys.accent == 0) it else it.copy(primary = Color(ACCENTS[sys.accent - 1]), onPrimary = Color(0xFF0C1018)) }
             val density = LocalDensity.current
             MaterialTheme(colours, AppShapes, AppType) {
@@ -181,6 +186,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
         guard() }
     override fun onPause() { vm.visible = false; EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
+    /** The Home key or gesture always leads to the Home tab, with everything else closed. Android sends it here because this is the launcher. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); vm.homes.intValue++ }
+    }
     override fun onStart() { super.onStart(); VirtualAppBridge.uncovered(this) }
     override fun onStop() { VirtualAppBridge.covered(this); super.onStop() }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) vm.trim() }
@@ -301,6 +311,15 @@ class MainActivity : ComponentActivity() {
             if (key == "tasks") switcher = true
             else if (key !in windows.split(",")) windows = "$windows,$key"
         }
+        val homes = vm.homes.intValue
+        var homeSeen by remember { mutableIntStateOf(homes) }
+        LaunchedEffect(homes) {
+            if (homes == homeSeen) return@LaunchedEffect
+            homeSeen = homes
+            controls = false; alerts = false; opening = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false; performance = false
+            switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
+            slide.snapTo(0f); tab = "Home"
+        }
         fun hide(key: String) { windows = windows.split(",").filter { it != key }.joinToString(",") }
         val scene = weatherScene(vp)
         // Banner pictures are only loaded for the one icon pack that shows them
@@ -328,9 +347,9 @@ class MainActivity : ComponentActivity() {
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { MusicTabWallpaper() }
         val streaming = remember(shown, prefs.videoAdd, prefs.videoRemove) { shown.filter(prefs::isVideo) }
         val streams = rememberStreams(this@MainActivity, tab == "Movies", prefs.movie, streaming)
-        AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, prefs.stream, shown) }
+        AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, shown) }
         val kids = rememberKidsPage(tab == "Kids", kidsApp)
-        AnimatedVisibility(tab == "Kids" && kidsApp != null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { KidsBackdrop(kids) }
+        AnimatedVisibility(tab == "Kids" && kidsApp != null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(kids.film, shown) }
         // Off unless the parent switched it on, or had already set up its player
         EdgeGlow()
         // Sideways swipes that no row, slider or website has used move to the next tab
@@ -362,10 +381,13 @@ class MainActivity : ComponentActivity() {
             val gridNow by rememberUpdatedState(grid)
             QuietWhile { gridNow.isScrollInProgress }
             SideEffect { if (tab == "Movies") streams.scroll = { if (grid.firstVisibleItemIndex == 0) grid.firstVisibleItemScrollOffset.toFloat() else 5000f } }
+            var high by remember { mutableIntStateOf((resources.displayMetrics.heightPixels * .91f).toInt()) }
+            // Home goes to the top of the page as well
+            LaunchedEffect(vm.homes.intValue) { if (vm.homes.intValue > 0 && tab == "Home") grid.scrollToItem(0) }
             // Room for the dock below the lists
             val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
             if (tab == "Kids") KidsFront(KidsEntry(kidsApp, { kidsApp?.let(::open) }) { picker = "kidsapp" }, kids, foot, menu.isEmpty() && picker.isEmpty() && !perf.covered, { openSettings("kids") }, Modifier.fillMaxWidth().weight(1f).then(sliding))
-            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f), state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp * (sys.space / 100f)),
+            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f).onSizeChanged { high = it.height }, state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp * (sys.space / 100f)),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(tr(text), Modifier.reveal(), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
@@ -407,9 +429,9 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             // In view means: more than half of the player is on the screen and nothing lies over it
                             val near by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 170 * resources.displayMetrics.density } }
-                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), prefs.watch, keep, { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, openFilm) { openSettings("stream") }
+                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, openFilm) { openSettings("stream") }
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { TrendingTrailers(streams, prefs.stream.quality, prefs.watch, keep, pick) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { PosterRow(streams, prefs.stream.quality, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(streaming, streams.now?.source, openFilm) { picker = "video" } }
                         item(span = { GridItemSpan(maxLineSpan) }) { CategoryRow(streams.sources, prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { LibraryRows(prefs.stream.quality, streams.now?.key, prefs.watch, keep, pick) }
@@ -417,11 +439,11 @@ class MainActivity : ComponentActivity() {
                     }
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            MediaControls(shown.sortedByDescending { it.real in music }, prefs.player, prefs.lyrics == 1, vm::setPlayer, ::open)
+                            MusicTab(shown.sortedByDescending { it.real in music }, prefs.player, prefs.lyrics == 1, with(LocalDensity.current) { high.toDp() } - maxOf(foot, 84.dp), prefs.songWide == 1, vm::setPlayer, ::open)
                         }
-                        item(span = { GridItemSpan(maxLineSpan) }) { MusicBrowser(prefs.player, apps) }
                     }
                     "Gaming" -> {
+                        item(span = { GridItemSpan(maxLineSpan) }) { Row { ShopBadge() } }
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             GamePosters(shown.filter(prefs::isGame), prefs.gamePosters, { vm.toggle(GPOSTERS, it) }, ::open)
                         }
@@ -429,10 +451,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AddButton(say("Add game", "Tambah permainan")) { picker = "game" }
-                                AddButton(tr("Open AppGallery"), "right") {
-                                    start(packageManager.getLaunchIntentForPackage("com.huawei.appmarket")
-                                        ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://appgallery.huawei.com")))
-                                }
+                                if (Shops.now != null) AddButton(say("Open ", "Buka ") + shopName, "right") { Shops.open(this@MainActivity) }
                             }
                         }
                     }
@@ -566,8 +585,7 @@ class MainActivity : ComponentActivity() {
                     "compat" -> CompatPage(apps, kidsApp, ::open)
                     "stream" -> {
                         fun bit(on: Boolean) = if (on) 1 else 0
-                        StreamSettings(prefs.stream, StreamKeys({ vm.set(STREAM_MODE, it) }, { vm.set(STREAM_ROTATE, bit(it)) }, { vm.set(STREAM_SECONDS, it) }, { vm.set(STREAM_MUTED, bit(it)) }, { vm.set(STREAM_MOBILE, bit(!it)) },
-                            { vm.set(STREAM_SAVER, bit(it)) }, { vm.set(STREAM_RESUME, bit(it)) }, { vm.set(STREAM_PICTURE, it) }))
+                        StreamSettings(prefs.stream, StreamKeys({ vm.set(STREAM_ROTATE, bit(it)) }, { vm.set(STREAM_SECONDS, it) }, { vm.set(STREAM_SAVER, bit(it)) }, { vm.set(STREAM_PICTURE, it) }))
                     }
                     "eq" -> EqualizerPage(eq) { next -> vm.update(EQ) { next.encode() } }
                     "display" -> { GuardHint(true); DisplayPage() }

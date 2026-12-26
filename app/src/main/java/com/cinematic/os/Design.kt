@@ -107,7 +107,8 @@ private val LINE_ICONS = mapOf(
     "hide" to "M6 9l6 6 6-6",
     "show" to "M6 15l6-6 6 6",
     "left" to "M15 6l-6 6 6 6", "right" to "M9 6l6 6-6 6",
-    "plus" to "M12 5v14M5 12h14", "full" to "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", "small" to "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5", "check" to "M5 12.5l5 5 9-10", "close" to "M6 6l12 12M18 6L6 18",
+    "plus" to "M12 5v14M5 12h14", "minus" to "M5 12h14",
+    "film" to "M4 5h16v14H4zM8 5v14M16 5v14M4 9.7h4M4 14.300h4M16 9.700h4M16 14.300h4", "kid" to "M12 3.500a8.500 8.500 0 1 0 .01 0M8.500 14.200q3.500 3.400 7 0M9 9.700v.4M15 9.700v.4", "apps" to "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", "full" to "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", "small" to "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5", "check" to "M5 12.5l5 5 9-10", "close" to "M6 6l12 12M18 6L6 18",
     "shuffle" to "M4 7h3l9 10h4M4 17h3l3-3.3M13 10.3L16 7h4M18 4l3 3-3 3M18 14l3 3-3 3",
     "repeat" to "M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3")
 

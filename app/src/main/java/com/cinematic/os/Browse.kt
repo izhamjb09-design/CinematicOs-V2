@@ -274,7 +274,7 @@ fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: 
                 items(watch.sorted()) { InputChip(true, { toggle(it) }, { Text(it) }, trailingIcon = { LineIcon("close", size = 14.dp) }) }
             }
         }
-        Text(say("Shows: TVmaze.com. Trailers: the services' official YouTube channels.", "Rancangan: TVmaze.com. Trailer: saluran YouTube rasmi setiap perkhidmatan."), style = MaterialTheme.typography.labelSmall)
+        Text(say("Pictures: TVmaze.com and the services' official YouTube channels.", "Gambar: TVmaze.com dan saluran YouTube rasmi setiap perkhidmatan."), style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -301,104 +301,4 @@ private fun ShowCard(show: Show, service: String, saved: Boolean, toggle: () -> 
     }, click)
 @Composable
 private fun TrailerCard(t: Trailer, service: String, click: () -> Unit) =
-    CardFrame("https://i.ytimg.com/vi/${t.id}/hqdefault.jpg", if (t.trailer) "Trailer" else "Video", t.title, service, if (t.time > 0) ago(t.time) else "", {}, click)
-
-// ---- Music ----
-
-private class Sampler {
-    var playing by mutableStateOf("")
-    private var player: MediaPlayer? = null
-    fun stop() { player?.release(); player = null; playing = "" }
-    fun play(song: Song, failed: () -> Unit) {
-        stop()
-        playing = song.id
-        val next = MediaPlayer()
-        player = next
-        runCatching {
-            next.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            next.setOnPreparedListener { it.start() }
-            next.setOnCompletionListener { stop() }
-            next.setOnErrorListener { _, _, _ -> stop(); failed(); true }
-            next.setDataSource(song.preview)
-            next.prepareAsync()
-        }.onFailure { stop(); failed() }
-    }
-}
-
-@Composable
-fun MusicBrowser(selected: String, apps: List<App>) {
-    val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
-    var album by remember { mutableStateOf<Album?>(null) }
-    val sampler = remember { Sampler() }
-    DisposableEffect(Unit) { onDispose { sampler.stop() } }
-    val wait = if (query.isBlank()) 0L else 500L
-    val now = rememberNowPlaying(selected)
-    // Songs picked here go to the app that is playing, unless another one was chosen
-    val app = selected.ifEmpty { now?.let { VirtualAppBridge.player(apps, it.pkg, "")?.pkg ?: it.pkg } ?: remember(apps) { musicApps(context, apps) }.firstOrNull()?.pkg.orEmpty() }
-    val scope = rememberCoroutineScope()
-    var sending by remember { mutableStateOf("") }
-    // Without a search, the lists follow the artist that is playing
-    val artist = now?.artist.orEmpty().trim()
-    val term = query.trim().ifEmpty { artist }
-    val albums = rememberFeed(term, wait) { Feeds.albums(context, term).ifEmpty { if (query.isBlank()) Feeds.albums(context, "") else emptyList() } }
-    val songs = rememberFeed(term to album?.id, if (album == null) wait else 0) {
-        album?.let { Feeds.tracks(context, it.id) } ?: Feeds.songs(context, term).ifEmpty { if (query.isBlank()) Feeds.songs(context, "") else emptyList() }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        AppMusic(now, app, apps)
-        SearchField(query, { query = it; album = null }, say("Search songs, albums or artists", "Cari lagu, album atau artis"))
-        // Albums are only listed for a search
-        if (query.isNotBlank()) {
-        Text(say("Albums", "Album"), style = MaterialTheme.typography.titleLarge)
-        FeedStatus(albums)
-        LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(albums.data.orEmpty(), key = { it.id }) { a ->
-                Column(Modifier.width(140.dp).clip(RoundedCornerShape(Radius.medium)).clickable { album = if (album?.id == a.id) null else a },
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AsyncImage(a.art, null, Modifier.size(140.dp).clip(RoundedCornerShape(Radius.medium)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
-                    Text(a.title, Modifier.padding(horizontal = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge,
-                        color = if (album?.id == a.id) MaterialTheme.colorScheme.primary else Color.Unspecified)
-                    Text(a.artist, Modifier.padding(start = 6.dp, end = 4.dp, bottom = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(album?.title ?: if (query.isBlank() && artist.isNotEmpty()) say("More from ", "Lagi daripada ") + artist else if (query.isBlank()) say("Popular songs", "Lagu popular") else say("Songs", "Lagu"),
-                Modifier.weight(1f, false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
-            if (album != null) TextButton({ album = null }) { Text(say("Back", "Kembali")) }
-        }
-        FeedStatus(songs)
-        if (songs.data?.isEmpty() == true) Text(tr("No matches."))
-        BoxWithConstraints {
-            val columns = if (maxWidth >= 720.dp) 2 else 1
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                songs.data.orEmpty().chunked(columns).forEach { row ->
-                    Row(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { song ->
-                            Surface({ sampler.stop(); if (sending.isEmpty()) scope.launch { sending = song.id; try { sendSong(context, app, song.title, song.artist) } finally { sending = "" } } }, Modifier.weight(1f), shape = RoundedCornerShape(Radius.small),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = .6f), contentColor = MaterialTheme.colorScheme.onBackground) {
-                                Row(Modifier.padding(8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                                    AsyncImage(song.art, null, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentScale = ContentScale.Crop)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                                        Text(if (sending == song.id) say("Starting…", "Memulakan…") else song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                                        if (song.detail.isNotEmpty()) Text(song.detail, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .62f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    val on = sampler.playing == song.id
-                                    if (song.preview.startsWith("https://")) TextButton({
-                                        if (on) sampler.stop() else sampler.play(song) { toast(context, say("This sample could not play", "Cebisan ini tidak dapat dimainkan")) }
-                                    }) { Text(if (on) say("Stop", "Henti") else say("30s", "30 saat")) }
-                                }
-                            }
-                        }
-                        if (row.size < columns) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-        Text(say("Song details and samples provided courtesy of iTunes. Tap a song to play it in your music app.",
-            "Maklumat dan cebisan lagu ihsan iTunes. Ketik lagu untuk mainkannya di aplikasi muzik anda."), style = MaterialTheme.typography.labelSmall)
-    }
-}
+    CardFrame("https://i.ytimg.com/vi/${t.id}/hqdefault.jpg", "", posterTitle(t.title, service), service, if (t.time > 0) ago(t.time) else "", {}, click)

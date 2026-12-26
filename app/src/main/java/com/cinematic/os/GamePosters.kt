@@ -22,7 +22,7 @@ import kotlinx.coroutines.delay
 
 private const val SEP = "\u001F"
 
-// AppGallery has no public list of games, so new games come from the App Store chart and are looked up in AppGallery
+// Neither AppGallery nor Google Play has a public list of games, so new games come from the App Store chart and are looked up in the tablet's own store
 @Composable
 fun GamePosters(games: List<App>, saved: Set<String>, toggle: (String) -> Unit, open: (App) -> Unit) {
     val context = LocalContext.current
@@ -39,20 +39,18 @@ fun GamePosters(games: List<App>, saved: Set<String>, toggle: (String) -> Unit, 
     }
     fun start(intent: Intent?) = runCatching { context.startActivity(intent!!) }
     fun view(url: String) {
-        start(if (url.isEmpty()) context.packageManager.getLaunchIntentForPackage("com.huawei.appmarket") else Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             .onFailure { Toast.makeText(context, say("Can't open this on this device", "Tidak boleh dibuka pada peranti ini"), Toast.LENGTH_SHORT).show() }
     }
-    fun findInStore(title: String) {
-        if (start(Intent(Intent.ACTION_VIEW, Uri.parse("appmarket://search?q=" + Uri.encode(title))).setPackage("com.huawei.appmarket")).isFailure)
-            view("https://appgallery.huawei.com/search/" + Uri.encode(title))
-    }
+    fun findInStore(title: String) = Shops.search(context, title)
+    val shop = shopName
     val ads = rememberFeed(Unit) { Feeds.games(context) }
     val slides = own.map { (raw, p) ->
-        Slide(raw, p[1], tr("Your poster"), p[0], actions = listOf(tr("View in AppGallery") to { if (p[2].isEmpty()) findInStore(p[1]) else view(p[2]) }, tr("Remove") to { toggle(raw) }))
+        Slide(raw, p[1], tr("Your poster"), p[0], actions = listOf(say("Find in ", "Cari di ") + shop to { if (p[2].isEmpty()) findInStore(p[1]) else view(p[2]) }, tr("Remove") to { toggle(raw) }))
     } + ads.data.orEmpty().map { g ->
         Slide(g.id, g.name, "${g.maker} · " + say("Released ", "Dikeluarkan ") + g.released, g.shots.first(), true, credit = say("Popular new games · App Store Malaysia", "Permainan baharu popular · App Store Malaysia"),
-            actions = listOf(say("Search in AppGallery", "Cari di AppGallery") to { findInStore(g.name) }), facts = g.facts(), about = g.about)
-    } + games.map { Slide(it.pkg, it.name, say("Installed", "Sudah dipasang"), null, icon = it.icon, actions = listOf(tr("Play") to { open(it) })) }
+            actions = listOf(say("Find in ", "Cari di ") + shop to { findInStore(g.name) }), facts = g.facts(), about = g.about)
+    } + games.map { Slide(it.pkg, it.name, say("Installed", "Sudah dipasang"), null, icon = it.icon, actions = listOfNotNull(tr("Play") to { open(it) }, if (Shops.now == null || isShortcut(it.pkg)) null else say("Page in ", "Halaman di ") + shop to { if (!Shops.page(context, it.pkg)) findInStore(it.name) })) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Banner(slides, listOf(tr("Add poster") to { image = ""; name = ""; link = ""; adding = true }),
             if (ads.failed) say("New games could not load", "Permainan baharu tidak dapat dimuatkan") else say("Loading new games…", "Memuatkan permainan baharu…"))
@@ -78,7 +76,7 @@ fun GamePosters(games: List<App>, saved: Set<String>, toggle: (String) -> Unit, 
         }
     }
     if (adding) {
-        val valid = link.isBlank() || link.startsWith("https://") || link.startsWith("appmarket://")
+        val valid = link.isBlank() || link.startsWith("https://") || link.startsWith("appmarket://") || link.startsWith("market://")
         AlertDialog(
             onDismissRequest = { adding = false },
             title = { Text(tr("Add poster")) },
@@ -87,7 +85,7 @@ fun GamePosters(games: List<App>, saved: Set<String>, toggle: (String) -> Unit, 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ pick.launch(arrayOf("image/*")) }) { Text(if (image.isEmpty()) say("Choose image", "Pilih gambar") else say("Image selected", "Gambar dipilih")) }
                     OutlinedTextField(name, { name = it }, label = { Text(say("Game name", "Nama permainan")) }, singleLine = true)
-                    OutlinedTextField(link, { link = it }, label = { Text(say("AppGallery link (optional)", "Pautan AppGallery (pilihan)")) },
+                    OutlinedTextField(link, { link = it }, label = { Text(say("Store link (optional)", "Pautan gedung app (pilihan)")) },
                         isError = !valid, singleLine = true)
                 }
             },

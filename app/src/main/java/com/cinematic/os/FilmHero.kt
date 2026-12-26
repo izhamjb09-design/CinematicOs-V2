@@ -46,11 +46,11 @@ internal suspend fun picture(c: Context, url: Any): Bitmap? =
     (c.imageLoader.execute(ImageRequest.Builder(c).data(url).allowHardware(false).size(240).build()).drawable as? BitmapDrawable)?.bitmap
 
 /**
- * The living picture: the scene slowly zooms and pans, a poster floats in front of its own moving colours, soft light
- * and dust drift across, and everything sinks back a little when the page scrolls.
+ * Behind the Movies and Kids tabs: the poster's own colours flow, soft light and dust drift across, and everything sinks back
+ * a little when the page scrolls.
  */
 @Composable
-fun FilmBackdrop(state: StreamState, config: StreamConfig, apps: List<App>) {
+fun FilmBackdrop(state: StreamState, apps: List<App>) {
     val perf = LocalPerf.current
     val moving = perf.moving && LocalHomeAnim.current > 0
     val time = remember { mutableFloatStateOf(0f) }
@@ -62,19 +62,7 @@ fun FilmBackdrop(state: StreamState, config: StreamConfig, apps: List<App>) {
     Box(Modifier.fillMaxSize().background(Color(0xFF080C16)).graphicsLayer { alpha = (1f - state.scroll() / (size.height * .9f)).coerceIn(.12f, 1f); translationY = -state.scroll() * .35f }) {
         Crossfade(state.now, Modifier.fillMaxSize(), tween(1200), label = "film") { s ->
             if (s != null) {
-                // Every slide starts its own path, so neighbours do not move alike
-                val start = remember(s.key) { time.floatValue }
-                val turn = remember(s.key) { if (s.key.hashCode() % 2 == 0) 1f else -1f }
-                // With a player on the page the title's colours move behind it; otherwise the scene fills the screen
-                val scene = when { s.video.isEmpty() -> s.wide; config.mode == 2 -> s.picture(config.quality); else -> "" }
-                if (scene.isNotEmpty()) AsyncImage(scene, null, Modifier.fillMaxSize().graphicsLayer {
-                    val t = time.floatValue - start
-                    val k = 1f - cos((t / 26f * PI).toFloat().coerceAtMost(PI.toFloat() * 4)) // out and back in 52 seconds
-                    scaleX = 1.06f + k * .07f; scaleY = scaleX
-                    translationX = turn * (k - 1f) * size.width * .022f
-                    translationY = -k * size.height * .012f
-                }, contentScale = ContentScale.Crop)
-                else Floating(s, s.poster.isNotEmpty() && s.video.isEmpty(), apps.firstOrNull { (serviceOf(it)?.name ?: it.name) == s.source || channels[it.real] == s.source }, moving) { time.floatValue - start }
+                Colours(s, apps.firstOrNull { (serviceOf(it)?.name ?: it.name) == s.source || channels[it.real] == s.source }, moving)
             }
         }
         if (moving) Canvas(Modifier.fillMaxSize()) {
@@ -97,26 +85,14 @@ fun FilmBackdrop(state: StreamState, config: StreamConfig, apps: List<App>) {
 }
 private val warm = ColorFilter.tint(Color(0xFFFFE9C4))
 
-/** Without a wide scene: the poster, or the app's logo, hovers before a moving picture of its own colours. */
+/** The poster, or the app's logo, as a slowly moving picture of its own colours. */
 @Composable
-private fun Floating(s: Content, poster: Boolean, app: App?, moving: Boolean, time: () -> Float) {
+private fun Colours(s: Content, app: App?, moving: Boolean) {
     val context = LocalContext.current
     val art by produceState<Bitmap?>(null, s.key) {
-        value = try { picture(context, if (s.video.isNotEmpty()) s.picture(2) else s.poster) } catch (e: CancellationException) { throw e } catch (e: Exception) { app?.icon?.asAndroidBitmap() }
+        value = try { picture(context, if (s.video.isNotEmpty()) s.picture(2) else s.wide.ifEmpty { s.poster }) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: app?.icon?.asAndroidBitmap()
     }
-    Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSongWall provides 2) { if (art != null) SongWallpaper(s.key, art, moving, Modifier.fillMaxSize()) }
-        val shape = RoundedCornerShape(26.dp)
-        val float = Modifier.align(Alignment.TopEnd).padding(top = 104.dp, end = 120.dp).graphicsLayer {
-            val t = time()
-            rotationY = sin(t * .5f) * 9f
-            rotationX = cos(t * .37f) * 3.5f
-            translationY = sin(t * .7f) * 9.dp.toPx()
-            cameraDistance = 14f * density
-            shadowElevation = 34.dp.toPx(); this.shape = shape; clip = true
-        }
-        if (poster) AsyncImage(s.poster, null, float.size(260.dp, 372.dp).border(1.dp, Color.White.copy(alpha = .25f), shape), contentScale = ContentScale.Crop)
-    }
+    CompositionLocalProvider(LocalSongWall provides 2) { if (art != null) SongWallpaper(s.key, art, moving, Modifier.fillMaxSize()) }
 }
 
 /** The streaming apps as round icons; the one on show has a ring. Hold one to change the list. */

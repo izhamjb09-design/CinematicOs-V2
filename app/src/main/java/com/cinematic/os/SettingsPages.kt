@@ -104,7 +104,7 @@ fun PersonalPage(h: SetHost) {
         PanelRow(say("Visual and productivity", "Visual dan produktiviti"), say("Notes, tools, clipboard, effects", "Nota, alatan, papan klip, kesan"), "sliders", RED) { h.leave("center") }
     }
     SetGroup(say("Animation", "Animasi"), SetKind.OWN) {
-        PanelChoice(say("Mark of the chosen tab", "Kesan pilihan tab"), TAB_EFFECTS, sys.tabs) { h.sys(sys.copy(tabs = it)) }
+        PanelChoice(say("Style of the tabs", "Gaya tab"), TAB_EFFECTS, sys.tabs) { h.sys(sys.copy(tabs = it)) }
         MotionChoices(h)
     }
     ResetRow(say("Theme, accent, glass, corners, density and animation go back to how they were first. Wallpaper and icons stay.", "Tema, aksen, kaca, bucu, kerapatan dan animasi kembali seperti asal. Kertas dinding dan ikon kekal.")) {
@@ -140,6 +140,10 @@ fun ScreenPage(h: SetHost) {
     SetGroup(say("Interface size", "Saiz antara muka"), SetKind.OWN, say("Only CinematicOS. Android's own font and display size stay as they are.", "Hanya CinematicOS. Saiz teks dan paparan Android sendiri kekal.")) { SetSlider(say("Size of everything", "Saiz keseluruhan"), sys.zoom, 85..120) { h.sys(sys.copy(zoom = it)) } }
     SetGroup(say("Animation", "Animasi"), SetKind.OWN) { MotionChoices(h) }
     ResetRow(say("Interface size and animation go back to how they were first. Android's own settings are not changed.", "Saiz antara muka dan animasi kembali seperti asal. Tetapan Android tidak diubah.")) { h.sys(sys.copy(zoom = 100, motion = Moving.FULL)); h.reset(HOME_ANIM) }
+    SetGroup(say("Gestures", "Gerak isyarat"), SetKind.OWN, say("Android ignores the first Back or Home swipe while its bottom bar is hidden. With gestures that bar is only a thin line, so it normally stays.",
+        "Android abaikan swipe Back atau Home yang pertama bila bar bawahnya disorok. Dengan gerak isyarat, bar itu hanya garis nipis, jadi biasanya ia dibiarkan.")) {
+        PanelChoice(say("The tablet's bottom bar", "Bar bawah tablet"), listOf(say("Automatic", "Automatik"), say("Stays", "Kekal"), say("Hidden", "Sorok")), sys.foot) { h.sys(sys.copy(foot = it)) }
+    }
 }
 @Composable
 fun AudioPage(h: SetHost) {
@@ -341,7 +345,7 @@ fun ProgramsPage(h: SetHost) {
         PanelSwitch(say("Full details", "Butiran lengkap"), say("App use below the icons, new apps and sorting", "Penggunaan app di bawah ikon, app baru dan susunan"), h.prefs.details == 1) { h.set(DETAILS, if (it) 1 else 0) }
         PanelRow(say("Hidden apps", "App tersembunyi"), "${h.prefs.hidden.size}", "hide", GREY) { h.leave("hidden") }
         PanelRow(say("Streaming apps", "Aplikasi strim"), say("Shown in the Movies tab", "Dipapar dalam tab Filem"), "play", RED) { h.leave("video") }
-        PanelRow(say("Previews in the Movies tab", "Preview dalam tab Filem"), say("Automatic play, sound, data", "Main automatik, suara, data")) { h.go("stream") }
+        PanelRow(say("Posters in the Movies tab", "Poster dalam tab Filem"), say("Change by themselves, quality, data", "Tukar sendiri, kualiti, data")) { h.go("stream") }
         PanelRow(say("Refresh", "Segar semula"), say("${h.apps.size} in the list", "${h.apps.size} dalam senarai"), "restore", BLUE) { h.refresh(); say(context, say("List read again", "Senarai dibaca semula")) }
     }
     SetGroup(say("Installed apps", "App dipasang"), SetKind.ANDROID) { PanelRow(say("Manage in Android", "Urus dalam Android"), say("Remove, permissions, storage", "Nyahpasang, izin, storan"), "settings", GREY) { to(context, Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) } }
@@ -447,7 +451,7 @@ fun SafePage(h: SetHost) {
         SetValue("lrclib.net", if (h.prefs.lyrics == 1) say("Song and artist name, for lyrics", "Nama lagu dan artis, untuk lirik") else say("Nothing, lyrics are off", "Tiada, lirik dimatikan"))
         SetValue("itunes.apple.com", say("Search words for songs and app posters", "Kata carian lagu dan poster app"))
         SetValue("api.tvmaze.com", say("Search words for films and series", "Kata carian filem dan siri"))
-        SetValue("youtube.com", say("Official trailers and channel lists, also for the Kids posters", "Trailer rasmi dan senarai saluran, juga untuk poster Kids"))
+        SetValue("youtube.com", say("Pictures and lists of official channels, for the Movies and Kids posters", "Gambar dan senarai saluran rasmi, untuk poster Filem dan Kids"))
         SetValue("open-meteo.com", if (h.prefs.city.isEmpty()) say("Nothing, no city chosen", "Tiada, bandar belum dipilih") else say("Your chosen city", "Bandar yang anda pilih"))
     }
 }

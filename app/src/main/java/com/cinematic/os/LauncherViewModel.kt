@@ -37,12 +37,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             it[FAV].orEmpty(), it[HIDDEN].orEmpty(), it[THEME] ?: 0, it[SIDE] ?: 0, it[WALL].orEmpty(), it[WATCH].orEmpty(), it[SAVER_MIN] ?: 2, it[SAVER_STYLE] ?: 0, it[PLAYER].orEmpty(), it[GPOSTERS].orEmpty(), it[CHARGE_CLOCK] ?: 1, it[ICONS] ?: 8, it[ENGLISH] ?: 0, it[WX_CITY].orEmpty(), it[TOUCH].orEmpty(), it[VP].orEmpty(), it[NOTES].orEmpty(), it[CLIPS].orEmpty(), it[PIN_PANEL].orEmpty(), it[PERF].orEmpty(), it[CC].orEmpty(), it[HERO].orEmpty(), it[VIDEO_ADD].orEmpty(), it[VIDEO_REMOVE].orEmpty(), it[MOVIE].orEmpty(), it[ICON_SHAPE] ?: 1, it[ICON_SIZE] ?: 1, it[WIDGETS].orEmpty(), it[EQ].orEmpty(), it[HOME_ANIM] ?: 2, it[DOCK_ON] ?: 1,
             // Older versions saved one of three shapes
             it[ICON_ROUND] ?: when (it[ICON_SHAPE]) { 0 -> 0; 2 -> 100; else -> 30 }, it[CARD_FORM] ?: 0, it[CARD_NAME] ?: 0, it[SONG_WALL] ?: 2, it[SONG_WIDE] ?: 1, it[DETAILS] ?: 1, it[APP_SORT] ?: 0,
-            StreamConfig(it[STREAM_MODE] ?: 0, it[STREAM_MOBILE] == 1, it[STREAM_SAVER] == 1, it[STREAM_ROTATE] != 0, it[STREAM_SECONDS] ?: 30, it[STREAM_MUTED] != 0, it[STREAM_RESUME] != 0, it[STREAM_PICTURE] ?: 0), it[STREAM_SOURCE] ?: 0, it[YOUTUBE_APP].orEmpty(), it[LYRICS] ?: 1, it[KIDS_TAB] ?: 1,
+            StreamConfig(it[STREAM_SAVER] == 1, it[STREAM_ROTATE] != 0, it[STREAM_SECONDS]?.takeIf { s -> s in 8..30 } ?: 12, it[STREAM_PICTURE] ?: 0), it[STREAM_SOURCE] ?: 0, it[YOUTUBE_APP].orEmpty(), it[LYRICS] ?: 1, it[KIDS_TAB] ?: 1,
             it[KIDS_APP].orEmpty(), it[KIDS_DIRECT] ?: 0, it[KIDS_LIST] ?: -1, it[SYS].orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs())
 
     /** Survives rotation but not a crash, so a website that crashed is never reopened by itself. */
     val tab = androidx.compose.runtime.mutableStateOf("Home")
+    /** Goes up with every press of the Home key or gesture. */
+    val homes = androidx.compose.runtime.mutableIntStateOf(0)
     private var banners = false
     private var loading: Job? = null
 

@@ -39,6 +39,8 @@ object SongNow {
     var line by mutableIntStateOf(-1)
     var shift by mutableLongStateOf(0L)
     var move: (Long) -> Unit = {}
+    /** Jumps to the time of a line. Null when the player gives no length. */
+    var seek by mutableStateOf<((Long) -> Unit)?>(null)
     /** The words fill the screen. */
     var full by mutableStateOf(false)
 }
@@ -141,12 +143,13 @@ fun SongWallpaper(key: String, art: Bitmap?, playing: Boolean, modifier: Modifie
 }
 private inline fun DrawScope.clipped(block: DrawScope.() -> Unit) { drawContext.canvas.save(); drawContext.canvas.clipRect(0f, 0f, size.width, size.height); block(); drawContext.canvas.restore() }
 
-/** The same picture, calmer, behind the whole Music tab. */
+/** The same picture behind the whole Music tab, a little darker so that white words stay readable. */
 @Composable
 fun MusicTabWallpaper() {
     if (SongNow.key.isEmpty() || LocalSongWall.current == 0) return
     Box(Modifier.fillMaxSize()) {
         SongWallpaper(SongNow.key, SongNow.art, SongNow.playing && !SongNow.full, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = .5f)))
+        val ground = MaterialTheme.colorScheme.background
+        Box(Modifier.fillMaxSize().background(if (ground.luminance() > .5f) SolidColor(ground.copy(alpha = .5f)) else Brush.verticalGradient(listOf(Color.Black.copy(alpha = .3f), Color.Black.copy(alpha = .16f), Color.Black.copy(alpha = .4f)))))
     }
 }
