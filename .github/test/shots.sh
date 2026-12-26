@@ -14,6 +14,9 @@ if len(H)>k: print(*H[k])
 PY
 ); if [ -z "$xy" ]; then echo "MISSING $1"; else adb shell input tap $xy; fi; }
 logs(){ adb logcat -b crash -d | grep -A6 "Process: $P" | sed "s/^/CRASH /" | cut -c1-300 | head -30; adb logcat -d -s AndroidRuntime:E DEBUG:F chromium:E libc:F | tail -60 | cut -c1-300; adb logcat -d | grep -E "START u0|has died|crash" | tail -15 | cut -c1-300; }
+# On some starts this emulator gives apps only 16 MB for their data, which no tablet does. Android is started again with an ordinary limit
+adb root >/dev/null; sleep 4; adb wait-for-device; adb shell setprop dalvik.vm.heapgrowthlimit 192m; adb shell setprop dalvik.vm.heapsize 512m; adb shell setprop sys.boot_completed 0; adb shell stop; sleep 3; adb shell start
+for z in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 12; adb unroot >/dev/null; sleep 4; adb wait-for-device; adb shell input keyevent 82; adb shell wm dismiss-keyguard; echo "LQ note Android started again after $z rounds"
 adb install -r app/build/outputs/apk/release/app-release.apk
 adb shell svc wifi disable; adb shell svc data disable
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
@@ -91,7 +94,7 @@ for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
         a=list(map(int,re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups()))
         if a[0]<330: print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 PP
-); if [ -n "$xy" ] && [ "${xy#* }" -lt 700 ]; then adb shell input tap $xy; sleep 2; return; fi; adb shell input swipe 200 620 200 350 450; sleep 1; done; echo "LQ MISSING $1"; }
+); if [ -n "$xy" ] && [ "${xy#* }" -lt 700 ]; then sleep 1; adb shell input tap $xy; sleep 2; return; fi; adb shell input swipe 200 620 200 350 450; sleep 3; done; echo "LQ MISSING $1"; }
 cc(){ back; look; grep -q 'Semua kelantangan' /tmp/u.xml || { down 1100; look; }; }
 shut(){ for z in 1 2 3 4; do look; grep -qE "Semua kelantangan|Tetapan notifikasi|Cari tetapan|Ubah suai Control|Sedang dimainkan|Lagi sambungan" /tmp/u.xml || return; adb shell input keyevent BACK; sleep 1; done; }
 top(){ sleep 3; adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -oE '[a-z.A-Z0-9]+/[$a-z.A-Z0-9_]+'; }
