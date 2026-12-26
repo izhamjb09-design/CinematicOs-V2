@@ -47,6 +47,101 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
+case "$FOCUS" in liquid*) LQ=1;; *) LQ=;; esac
+# "liquid": Control Center and notification panel against the tablet's real state. "liquidset": settings, restart, portrait, older pages
+if [ -n "$LQ" ]; then
+G=com.gbox.android; O=.github/test/stub/build/outputs/apk
+back(){ adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; }
+box(){ adb shell am start -f 0x10008000 -n $1/test.Box --es $2 $3 >/dev/null; sleep 5; }
+look(){ for t in 1 2 3 4 5; do adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml > /tmp/u.xml 2>/dev/null; grep -q "<node" /tmp/u.xml && return; sleep 1; done; echo "LQ dump failed"; }
+say(){ [ "$1" = 0 ] && echo "LQ PASS $2" || echo "LQ FAIL $2"; }
+has(){ grep -qE "$2" /tmp/u.xml; say $? "$1"; }
+hasnt(){ grep -qE "$2" /tmp/u.xml; [ $? = 1 ]; say $? "$1"; }
+is(){ [ "$2" = "$3" ]; say $? "$1 (got '$2', wanted '$3')"; }
+near(){ python3 -c "import sys; sys.exit(0 if abs(float('$2' or -99)-float('$3'))<=float('$4') else 1)" 2>/dev/null; say $? "$1 (got '$2', wanted about '$3')"; }
+# Middle of the nth thing whose text or description matches; with "box" its four edges
+pos(){ python3 - "$1" "${2:-0}" "$3" <<'PY'
+import re,sys,html
+H=[]
+for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
+    t=[html.unescape(x) for x in re.findall(r' (?:text|content-desc)="([^"]*)"',n)]
+    if any(x and re.fullmatch(sys.argv[1],x,re.S) for x in t):
+        a=list(map(int,re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups())); H.append(a if sys.argv[3] else [(a[0]+a[2])//2,(a[1]+a[3])//2])
+k=int(sys.argv[2])
+if len(H)>k: print(*H[k])
+PY
+}
+press(){ look; local xy=$(pos "$1" "${2:-0}"); [ -z "$xy" ] && { echo "LQ MISSING $1"; return 1; }; adb shell input tap $xy; sleep "${3:-2}"; }
+down(){ adb shell input swipe $1 60 $1 900 300; sleep 2; }
+cc(){ back; look; grep -q 'Semua kelantangan' /tmp/u.xml || down 2200; look; }
+shut(){ for n in 1 2 3; do adb shell input keyevent BACK; sleep 1; done; }
+top(){ sleep 3; adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -oE '[a-z.A-Z0-9]+/[$a-z.A-Z0-9_]+'; }
+get(){ adb shell settings get $1 $2 | tr -d '\r'; }
+vol(){ adb shell cmd media_session volume --stream $1 --get 2>/dev/null | grep -oE "volume is [0-9]+" | grep -oE "[0-9]+"; }
+# Presses a slider at a part of its width
+at(){ look; local b=($(pos "$1( [0-9]+%)?" 0 box)); [ -z "${b[3]}" ] && { echo "LQ MISSING $1"; return; }; adb shell input tap $(( b[0] + (b[2]-b[0])*$2/100 )) $(( (b[1]+b[3])/2 )); sleep 2; }
+adb shell cmd package set-home-activity $P/.MainActivity; adb shell cmd notification allow_listener $P/$P.MediaListener; adb shell cmd notification allow_dnd $P >/dev/null 2>&1
+adb install -r $O/gbox/debug/*.apk >/dev/null; back
+if [ "$FOCUS" = liquid ]; then
+echo "LQ 1 open and close"; look; hasnt "closed at first" "Semua kelantangan"; down 2200; look; has "right swipe opens the Control Center" "Semua kelantangan"; hasnt "right swipe opens no notifications" "Tetapan notifikasi"; shot lq_cc 1
+adb shell input keyevent BACK; sleep 2; look; hasnt "back closes it" "Semua kelantangan"
+down 2200; adb shell input tap 500 1000; sleep 2; look; hasnt "press beside it closes it" "Semua kelantangan"
+echo "LQ 2 left swipe"; adb shell "cmd notification post -S bigtext -t 'Kawan A' t2 'Mesej kedua'" >/dev/null; adb shell "cmd notification post -S bigtext -t 'Kawan B' t3 'Mesej ketiga'" >/dev/null; sleep 1
+down 400; look; has "left swipe opens notifications" "Tetapan notifikasi"; hasnt "left swipe opens no Control Center" "Semua kelantangan"; shot lq_shade 1; adb shell input keyevent BACK; sleep 1
+echo "LQ 3 gestures that must not open anything"; for g in "400 700 400 1100 250" "2200 60 2200 100 200" "400 60 1500 150 300" "1900 700 700 720 250"; do adb shell input swipe $g; sleep 2; look; hasnt "swipe $g" "Semua kelantangan|Tetapan notifikasi"; done; back; press Utama
+echo "LQ 4 tiles show the real state"
+adb shell svc wifi disable; adb shell svc bluetooth disable; sleep 4; cc; has "Wi-Fi off" "Wi-Fi, Mati"; has "Bluetooth off" "Bluetooth, Mati"; shut
+adb shell svc wifi enable; adb shell svc bluetooth enable; sleep 6; cc; has "Wi-Fi on" "Wi-Fi, Hidup"; echo "LQ note bluetooth_on=$(get global bluetooth_on) $(grep -oE 'Bluetooth, [A-Za-z ]+' /tmp/u.xml | head -1)"
+A=$(get system accelerometer_rotation); press "Auto putar.*"; is "auto-rotate changed in Android" "$(get system accelerometer_rotation)" $((1-A)); look; has "auto-rotate tile follows" "Auto putar, Hidup"; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0; sleep 2; look; has "auto-rotate tile follows a change from outside" "Auto putar, Mati"
+Z=$(get global zen_mode); press "Jangan Ganggu.*"; echo "LQ note zen before=$Z after=$(get global zen_mode)"; [ "$(get global zen_mode)" != "$Z" ]; say $? "Do Not Disturb changed in Android"; look; has "Do Not Disturb tile follows" "Jangan Ganggu, Hidup"; press "Jangan Ganggu.*"; is "Do Not Disturb off again" "$(get global zen_mode)" 0
+adb shell cmd battery unplug >/dev/null; adb shell settings put global low_power 1; sleep 3; look; has "battery saver tile follows" "Penjimat bateri, Hidup"; shot lq_saver 0; adb shell settings put global low_power 0; adb shell cmd battery reset; sleep 2
+adb shell settings put secure location_mode 0; sleep 2; look; has "location off" "Lokasi, Mati"; adb shell settings put secure location_mode 3; sleep 2; look; has "location on" "Lokasi, Hidup"
+echo "LQ note $(grep -oE '(Lampu suluh|Tangkap skrin|Hotspot|Rakam skrin|Mod pesawat|Siaran skrin)[^"]*' /tmp/u.xml | sort -u | tr '\n' '|')"
+if grep -q "Lampu suluh, Mati" /tmp/u.xml; then press "Lampu suluh.*"; look; has "flashlight on" "Lampu suluh, Hidup"; press "Lampu suluh.*"; fi
+press "Mod pesawat.*"; echo "LQ airplane opens $(top)"; cc; press "Lokasi.*"; echo "LQ location opens $(top)"; cc; press "Hotspot.*"; echo "LQ hotspot opens $(top)"; cc; press "Penjimat bateri.*"; echo "LQ battery saver opens $(top)"; cc; press "Wi-Fi, .*"; echo "LQ wifi opens $(top)"; shot lq_wifi 0; adb shell input keyevent BACK; sleep 1
+cc; b=($(pos "Lokasi.*")); hold ${b[0]} ${b[1]}; echo "LQ holding location opens $(top)"; cc; b=($(pos "Auto putar.*")); hold ${b[0]} ${b[1]}; sleep 2; look; has "holding auto-rotate opens its settings page" "Skrin tablet"; shot lq_hold 0; shut
+cc; press "Tangkap skrin.*" 0 4; adb shell "ls /sdcard/Pictures/CinematicOS/" | grep -c png | sed 's/^/LQ screenshots saved: /'
+cc; press "Rakam skrin.*"; echo "LQ recording asks $(top)"; shot lq_rec 0; adb shell input keyevent BACK; sleep 1
+echo "LQ 5 brightness"; cc; adb shell settings put system screen_brightness_mode 0; at Kecerahan 80; echo "LQ note brightness $(get system screen_brightness)"; near "brightness 80%" "$(get system screen_brightness)" 204 30; at Kecerahan 30; near "brightness 30%" "$(get system screen_brightness)" 76 30; look; b=($(pos "Kecerahan [0-9]+%")); adb shell input swipe ${b[0]} ${b[1]} $((b[0]+200)) ${b[1]} 700; sleep 1; [ "$(get system screen_brightness)" -gt 90 ]; say $? "brightness follows a drag ($(get system screen_brightness))"
+press "Kecerahan automatik.*"; is "automatic brightness on" "$(get system screen_brightness_mode)" 1; look; has "key shows it" "Kecerahan automatik Hidup"; press "Kecerahan automatik.*"; is "automatic brightness off" "$(get system screen_brightness_mode)" 0; at Kecerahan 60
+adb shell appops set $P WRITE_SETTINGS deny; sleep 2; look; has "without permission it says so" "Hanya kecerahan launcher berubah"; has "auto-rotate says so too" "Auto putar, Perlu izin"; B=$(get system screen_brightness); at Kecerahan 20; is "Android's brightness untouched" "$(get system screen_brightness)" "$B"; shot lq_noperm 0; adb shell appops set $P WRITE_SETTINGS allow; shut
+echo "LQ 6 volume"; cc; at Kelantangan 90; V1=$(vol 3); at Kelantangan 20; V2=$(vol 3); echo "LQ note media volume 90%=$V1 20%=$V2 $(adb shell cmd media_session volume --stream 3 --get 2>/dev/null | grep range)"; [ "${V1:-0}" -gt "${V2:-99}" ]; say $? "media volume follows the slider"
+press "Semua kelantangan"; shot lq_vol 1; for s in "Media 3" "Penggera 4" "Notifikasi 5" "Nada dering 2"; do n="${s% *}"; k="${s##* }"; at "$n" 85; a=$(vol $k); at "$n" 25; b=$(vol $k); echo "LQ note $n high=$a low=$b"; [ "${a:-0}" -gt "${b:-99}" ]; say $? "$n volume follows its slider"; done; shut
+echo "LQ 7 media"; cc; has "nothing playing is said" "Tiada lagu"; shut; box $G pin music; press Tambah; back; press Aplikasi; press "YouTube Music" 0 4; back; press Utama
+adb shell cmd media_session dispatch pause; sleep 2; cc; has "song of the app" "Silent Night"; has "artist" "Bing Crosby"; shot lq_media 0; press "Main" 0 3; adb shell dumpsys media_session | grep -A14 "$G" | grep -m1 -oE "state=PlaybackState \{state=[0-9]" | sed 's/^/LQ after play /'; shot lq_playing 1; adb shell cmd media_session dispatch pause; sleep 2; press "Seterusnya" 0 3; adb shell cmd media_session dispatch pause; sleep 2; look; echo "LQ note after next: $(grep -oE '(Giliran|Artis)[^"]*' /tmp/u.xml | head -2 | tr '\n' ' ')"; hasnt "next changes the song" "Silent Night"; shut
+down 400; look; has "song in the notification panel" "Jeda|Main|Seterusnya"; shot lq_shademedia 0; shut
+echo "LQ 8 notifications"; adb shell am force-stop $G; sleep 2; down 400; look; echo "LQ note $(grep -oE '[0-9]+ mesej' /tmp/u.xml | head -1)"; has "group of one app" "[0-9]+ mesej"; press "[0-9]+ mesej"; look; has "unfolded" "Mesej ujian"; has "second" "Kawan A"; has "third" "Kawan B"; shot lq_open 0
+press "Buka kandungan"; shot lq_expand 0; b=($(pos "Kawan B" 0 box)); echo "LQ note swipe away at ${b[*]}"; adb shell input swipe $(( b[0]+60 )) $(( (b[1]+b[3])/2 )) $(( b[0]+900 )) $(( (b[1]+b[3])/2 )) 250; sleep 2; look; hasnt "swiped away" 'text="Kawan B"'; is "gone in Android too" "$(adb shell dumpsys notification --noredact | grep -c 'Kawan B')" 0
+press "Buang semua"; look; is "cleared in Android" "$(adb shell dumpsys notification --noredact | grep -cE 'NotificationRecord.*com.android.shell')" 0; has "empty is said" "Tiada notifikasi"; press Sejarah; look; has "history has them" "Kawan A"; shot lq_past 0; press Kembali; shut
+adb shell cmd notification disallow_listener $P/$P.MediaListener; sleep 2; down 400; look; has "without access it asks" "Notifikasi perlukan izin anda"; shot lq_noaccess 0; shut; adb shell cmd notification allow_listener $P/$P.MediaListener
+else
+echo "LQ 9 settings"; press Tetapan 0 3; shot ls_main 0; for c in Personalisasi Paparan "Bunyi dan haptik" Notifikasi "Control Center" Sambungan "Media dan muzik" Aplikasi Prestasi "Keselamatan dan privasi" "Tentang CinematicOS"; do press "$c"; k=$(echo "$c" | cut -d' ' -f1 | tr A-Z a-z); shot ls_$k 0; adb shell input swipe 1900 1500 1900 500 700; sleep 1; shot ls_${k}2 0; done
+press "Cari tetapan"; adb shell input text "kabur"; sleep 2; shot ls_search 0; look; echo "LQ note search: $(grep -oE 'text="[^"]+"' /tmp/u.xml | head -30 | tr '\n' ' ' | cut -c1-600)"; shut; shut
+echo "LQ 10 choices act at once and stay"; back; press Utama; press Tetapan 0 3; press Personalisasi; press "Aksen 3"; shot ls_accent 0; at "Bucu bulat" 20; look; echo "LQ note corners $(grep -oE 'text="[0-9]+%"' /tmp/u.xml | tr '\n' ' ')"; press "Control Center"; press "5"; press Kemas; press "Butang di bar atas"; shot ls_cc 0; shut
+back; look; has "bell button in the top bar" 'content-desc="Notifikasi"'; press "Control Center"; look; has "button opens the Control Center" "Semua kelantangan"; shot ls_five 0
+order(){ python3 - <<'PY'
+import re,html
+N=["Wi-Fi","Bluetooth","Mod pesawat","Auto putar","Jangan Ganggu","Lampu suluh","Penjimat bateri","Lokasi","Hotspot","Rakam skrin","Tangkap skrin","Siaran skrin","Kamera","Notifikasi","Pemasa"]
+H=[]
+for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
+    d=html.unescape(re.search(r'content-desc="([^"]*)"',n).group(1)).split(",")[0]
+    if d in N:
+        a=list(map(int,re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',n).groups())); H.append((a[1]//40,a[0],d))
+print(" > ".join(d for _,_,d in sorted(H)))
+PY
+}
+look; O1=$(order); echo "LQ note order before: $O1"; a=($(pos "Lokasi.*")); b=($(pos "Mod pesawat.*")); adb shell input draganddrop ${a[0]} ${a[1]} ${b[0]} ${b[1]} 1800; sleep 2; look; O2=$(order); echo "LQ note order after: $O2"; [ "$O1" != "$O2" ]; say $? "a tile can be dragged"; shot ls_dragged 0
+adb shell am force-stop $P; sleep 1; back; sleep 3; press "Control Center"; look; O3=$(order); [ -n "$O2" ] && is "tile order after a restart" "$O3" "$O2"; shot ls_restart 0; shut
+press Tetapan 0 3; press "Control Center"; look; shot ls_kept 0; press "Jubin"; shot ls_tiles 0; look; press "Kecil" ; press "Naikkan Bluetooth"; shot ls_tiles2 0; shut; shut; back
+press Tetapan 0 3; press "Control Center"; adb shell input swipe 1900 1500 1900 300 500; sleep 1; adb shell input swipe 1900 1500 1900 300 500; sleep 1; press "Pulihkan tetapan asal"; shot ls_reset 0; press Pulihkan; shut; back; look; hasnt "reset takes the buttons away" 'content-desc="Control Center"'; down 2200; look; echo "LQ note order after reset: $(order)"; shot ls_default 0; shut
+echo "LQ 11 compact panel and hidden tiles"; back; down 2200; press "Ubah suai"; shot ls_edit 0; press Padat; press Tutup; shot ls_slim 0; look; has "compact panel" "Lagi sambungan"; press "Ubah suai"; press Luas; press Tutup; shut
+echo "LQ 12 portrait"; adb shell settings put system user_rotation 1; sleep 5; look; W=$(adb shell dumpsys window displays | grep -m1 -oE "cur=[0-9]+x[0-9]+"); echo "LQ note $W"; adb shell input swipe 1400 60 1400 900 300; sleep 2; look; has "portrait: right swipe" "Semua kelantangan"; shot ls_portcc 0; shut; adb shell input swipe 300 60 300 900 300; sleep 2; look; has "portrait: left swipe" "Tetapan notifikasi"; shot ls_portshade 0; shut; press Tetapan 0 3; shot ls_portset 0; press "Bunyi dan haptik"; shot ls_portaudio 0; shut; shut; adb shell settings put system user_rotation 0; sleep 4
+echo "LQ 13 light, strong and no motion"; back; press Utama; press Tetapan 0 3; press Personalisasi; for n in 1 2; do adb shell input swipe 1900 1500 1900 300 500; sleep 1; done; press Dikurangkan; shot ls_motion 0; shut; adb logcat -c; adb shell dumpsys gfxinfo $P reset >/dev/null; for n in 1 2 3 4; do down 2200; adb shell input keyevent BACK; sleep 1; down 400; adb shell input keyevent BACK; sleep 1; done; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|90th|99th" | sed 's/^/LQ gfx /'
+adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 20; adb shell dumpsys gfxinfo $P | grep -E "Total frames" | sed 's/^/LQ resting on Home 20 s: /'; down 2200; sleep 2; adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 20; adb shell dumpsys gfxinfo $P | grep -E "Total frames" | sed 's/^/LQ open Control Center 20 s: /'; shut
+adb shell dumpsys meminfo $P | grep -m1 -E "TOTAL" | sed 's/^/LQ memory /'; for n in $(seq 1 15); do adb shell input swipe 2200 60 2200 900 200; sleep 1; adb shell input keyevent BACK; sleep 1; done; adb shell dumpsys meminfo $P | grep -m1 -E "TOTAL" | sed 's/^/LQ memory after 15 openings /'
+echo "LQ 14 older pages"; for t in Filem Kids Muzik Permainan Aplikasi Utama; do press $t 0 4; shot lt_$(echo $t | tr A-Z a-z) 1; done; press "Cari aplikasi"; shot lt_find 1; shut
+fi
+logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
 case "$FOCUS" in bridge*) BR=1;; *) BR=;; esac
 # "bridge": opening apps and the Kids tab. "bridgemusic": songs, list, pages and removal
 if [ -n "$BR" ]; then

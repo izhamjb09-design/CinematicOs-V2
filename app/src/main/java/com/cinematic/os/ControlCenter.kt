@@ -79,7 +79,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -132,7 +135,7 @@ private fun GlassSlider(icon: String, name: String, value: Float, upright: Boole
     var held by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (held && moves.travels) 1.02f else 1f, moves.quick(), label = "hold")
     val shown by animateFloatAsState(value, if (moves.still) snap() else spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh), label = "value")
-    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.glassPane(unit / 2).semantics { contentDescription = "$name ${(value * 100).roundToInt()}%" }
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.glassPane(unit / 2).semantics { contentDescription = "$name ${(value * 100).roundToInt()}%"; progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f); setProgress { v -> send(v.coerceIn(0f, 1f), true); true } }
         .pointerInput(upright) { detectTapGestures(onLongPress = { open() }) { send((if (upright) 1f - it.y / size.height else it.x / size.width).coerceIn(0f, 1f), true) } }
         .pointerInput(upright) {
             detectDragGestures(onDragStart = { held = true; at = now }, onDragEnd = { held = false; send(at, true) }, onDragCancel = { held = false; send(at, true) }) { c, d ->
