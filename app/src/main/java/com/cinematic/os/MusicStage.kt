@@ -390,7 +390,13 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     val audio = remember { context.getSystemService(AudioManager::class.java) }
     val max = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()) }
-    WhileVisible(Unit) { while (true) { val v = audio.getStreamVolume(AudioManager.STREAM_MUSIC); if ((volume * max).roundToInt() != v) volume = v / max.toFloat(); delay(900) } }
+    // The volume keys and other apps change it too; Android reports that
+    WhileVisible(Unit) {
+        fun read() { val v = audio.getStreamVolume(AudioManager.STREAM_MUSIC); if ((volume * max).roundToInt() != v) volume = v / max.toFloat() }
+        val watch = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) { override fun onChange(own: Boolean) = read() }
+        context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, watch)
+        try { read(); kotlinx.coroutines.awaitCancellation() } finally { context.contentResolver.unregisterContentObserver(watch) }
+    }
     @Composable fun loud(modifier: Modifier, colour: Color = ink) = Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         LineIcon("volume", colour, 20.dp)
         LineSlider(volume, tr("Volume"), if (style == 4) Color(0xFFE8662C) else colour, Modifier.weight(1f)) { volume = it; if (!audio.isVolumeFixed) runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * max).roundToInt(), 0) } }

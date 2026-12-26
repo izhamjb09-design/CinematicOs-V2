@@ -153,7 +153,7 @@ private fun Ring(part: Float, text: String, color: Color, ink: Color) = Box(Modi
 @Composable
 private fun rememberTime(): LocalDateTime {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    WhileVisible(Unit) { while (true) { now = LocalDateTime.now(); delay(5_000) } }
+    WhileVisible(Unit) { while (true) { now = LocalDateTime.now(); delay(60_000L - System.currentTimeMillis() % 60_000 + 40) } }
     return now
 }
 

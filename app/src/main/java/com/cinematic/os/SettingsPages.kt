@@ -65,7 +65,7 @@ private fun poll(ms: Long = 1500): Int { var t by remember { mutableIntStateOf(0
 
 /** Puts the choices of one page back. Asks first. */
 @Composable
-private fun ResetRow(what: String, reset: () -> Unit) {
+internal fun ResetRow(what: String, reset: () -> Unit) {
     var ask by remember { mutableStateOf(false) }
     PanelRow(say("Back to the original settings", "Pulihkan tetapan asal"), what, "restore", GREY) { ask = true }
     if (ask) AlertDialog({ ask = false }, confirmButton = { TextButton({ ask = false; reset() }) { Text(say("Restore", "Pulihkan")) } }, dismissButton = { TextButton({ ask = false }) { Text(say("Cancel", "Batal")) } },
@@ -380,15 +380,11 @@ fun BatteryPage(h: SetHost) {
         PanelLink(say("Battery saver", "Penjimat bateri"), if (context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) say("On", "Hidup") else say("Off", "Mati")) { to(context, Settings.ACTION_BATTERY_SAVER_SETTINGS) }
         PanelLink(say("Battery use", "Penggunaan bateri"), say("Which apps used it", "App yang menggunakannya")) { to(context, Intent.ACTION_POWER_USAGE_SUMMARY) }
     }
-    SetGroup(say("Launcher effects", "Kesan launcher"), SetKind.OWN, say("Automatic calms the effects when the battery is low or Android's saver is on.", "Automatik mengurangkan kesan apabila bateri rendah atau penjimat Android hidup.")) {
-        val modes = listOf(PerfMode.CINEMATIC, PerfMode.BALANCED, PerfMode.LITE)
-        PanelChoice(say("Profile", "Profil"), listOf(say("Cinematic", "Sinematik"), say("Balanced", "Seimbang"), "Lite"), modes.indexOf(h.perf.mode)) { h.perf(h.perf.copy(mode = modes[it], anim = null)) }
-        val saves = listOf(SaverChoice.OFF, SaverChoice.ON, SaverChoice.AUTO)
-        PanelChoice(say("Launcher's battery saving", "Penjimatan bateri launcher"), listOf(say("Off", "Mati"), say("On", "Hidup"), say("Automatic", "Automatik")), saves.indexOf(h.perf.saver)) { h.perf(h.perf.copy(saver = saves[it])) }
+    SetGroup(say("Launcher effects", "Kesan launcher"), SetKind.OWN, say("The battery saver calms the effects when the battery is low or Android's saver is on.", "Penjimat bateri mengurangkan kesan apabila bateri rendah atau penjimat Android hidup.")) {
+        PanelRow(say("Performance Center", "Pusat Prestasi"), profileName(h.perf.mode) + " · " + (if (h.perf.auto) say("automatic on", "automatik hidup") else say("automatic off", "automatik mati")), "perf", RED) { h.go("perf") }
+        PanelRow(say("Automatic battery saver", "Penjimat bateri automatik"), if (h.perf.saver == SaverChoice.AUTO && h.perf.auto && h.perf.battery) say("Starts at ${h.perf.low}%", "Bermula pada ${h.perf.low}%") else say("Off", "Mati")) { h.go("perfbat") }
         PanelChoice(say("Home animation", "Animasi Utama"), listOf(say("Off", "Mati"), say("Calm", "Tenang"), say("Cinematic", "Sinematik")), h.prefs.homeAnim) { h.set(HOME_ANIM, it) }
-        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar")) { h.leave("performance") }
     }
-    ResetRow(say("Profile, saving and Home animation go back to how they were first.", "Profil, penjimatan dan animasi Utama kembali seperti asal.")) { h.reset(PERF, HOME_ANIM) }
 }
 @Composable
 fun StoragePage(h: SetHost) {
@@ -497,7 +493,7 @@ fun AboutPage(h: SetHost) {
         SetValue(say("Keeping the tablet's bar away", "Sekat bar asal"), yes(EdgeGuard.enabled(context), permit))
         SetValue(say("Flashlight", "Lampu suluh"), if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) say("On this tablet", "Ada pada tablet ini") else say("Not on this tablet", "Tiada pada tablet ini"))
         SetValue(say("Wi-Fi, airplane mode, hotspot", "Wi-Fi, mod pesawat, hotspot"), say("Android's panel only", "Melalui panel Android sahaja"))
-        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar")) { h.leave("performance") }
+        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar")) { h.go("perfhz") }
         PanelRow(say("Compatibility test", "Ujian keserasian"), say("GBox, GSpace, YouTube Kids, music", "GBox, GSpace, YouTube Kids, muzik"), "system", VIOLET) { h.go("compat") }
         PanelRow(say("System center", "Pusat Sistem"), say("Sensors, storage, network, app use", "Penderia, storan, rangkaian, guna app"), "perf", GREY) { h.leave("system") }
     }

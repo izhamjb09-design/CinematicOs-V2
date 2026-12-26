@@ -25,6 +25,8 @@ data class Prefs(
     val stream: StreamConfig = StreamConfig(), val streamSource: Int = 0, val youtube: String = "", val lyrics: Int = 1, val kids: Int = 1,
     val kidsApp: String = "", val kidsDirect: Int = 0, val kidsList: Int = -1, val sys: String = ""
 ) {
+    /** What stands here until the saved choices have been read. */
+    companion object { val FIRST = Prefs() }
     fun isGame(a: App) = a.pkg !in removed && (a.pkg in added || a.category == ApplicationInfo.CATEGORY_GAME)
 }
 
@@ -39,7 +41,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             it[ICON_ROUND] ?: when (it[ICON_SHAPE]) { 0 -> 0; 2 -> 100; else -> 30 }, it[CARD_FORM] ?: 0, it[CARD_NAME] ?: 0, it[SONG_WALL] ?: 2, it[SONG_WIDE] ?: 1, it[DETAILS] ?: 1, it[APP_SORT] ?: 0,
             StreamConfig(it[STREAM_SAVER] == 1, it[STREAM_ROTATE] != 0, it[STREAM_SECONDS]?.takeIf { s -> s in 8..30 } ?: 12, it[STREAM_PICTURE] ?: 0), it[STREAM_SOURCE] ?: 0, it[YOUTUBE_APP].orEmpty(), it[LYRICS] ?: 1, it[KIDS_TAB] ?: 1,
             it[KIDS_APP].orEmpty(), it[KIDS_DIRECT] ?: 0, it[KIDS_LIST] ?: -1, it[SYS].orEmpty())
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs.FIRST)
 
     /** Survives rotation but not a crash, so a website that crashed is never reopened by itself. */
     val tab = androidx.compose.runtime.mutableStateOf("Home")

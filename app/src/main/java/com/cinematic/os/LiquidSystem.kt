@@ -96,7 +96,7 @@ fun PanelSheet(side: Side, layout: CcLayout, screen: ImageBitmap?, back: () -> U
     val perf = LocalPerf.current
     val picture = rememberUpdatedState(screen)
     val place = remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val glass = remember(layout.quality, layout.opacity, u, perf.level) { Glass(if (perf.level == AnimLevel.LOW) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
+    val glass = remember(layout.quality, layout.opacity, u, perf.level, perf.glass) { Glass(if (perf.level == AnimLevel.LOW || !perf.glass) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
     var pulled by remember { mutableFloatStateOf(0f) }
     CompositionLocalProvider(LocalGlass provides glass, LocalPanelFoot provides foot) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.background(Color.Black.copy(alpha = .24f)).clickable(remember { MutableInteractionSource() }, null) { back() }

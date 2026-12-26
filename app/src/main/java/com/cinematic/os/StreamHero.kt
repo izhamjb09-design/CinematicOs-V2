@@ -146,7 +146,7 @@ fun MovingPoster(key: String, first: Scene, video: String, live: Boolean, modifi
     var at by remember(key) { mutableIntStateOf(0) }
     var asked by remember(key) { mutableStateOf(false) }
     // Mobile data only loads the one picture
-    if (moving && video.isNotEmpty() && !asked) LaunchedEffect(key) { delay(700); if (!metered(context)) scenesOf(context, video).let { if (it.isNotEmpty()) { scenes = it; at = 0 } }; asked = true }
+    if (moving && LocalPerf.current.background && video.isNotEmpty() && !asked) LaunchedEffect(key) { delay(700); if (!metered(context)) scenesOf(context, video).let { if (it.isNotEmpty()) { scenes = it; at = 0 } }; asked = true }
     if (moving && scenes.size > 1) WhileVisible(key to scenes.size) { while (true) { delay(4200); at = (at + 1) % scenes.size } }
     val time = remember(key) { mutableFloatStateOf(0f) }
     val rest = LocalPerf.current.pause()

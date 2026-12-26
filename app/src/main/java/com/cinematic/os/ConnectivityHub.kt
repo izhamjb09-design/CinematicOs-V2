@@ -41,7 +41,7 @@ fun ConnectivityHub(start: String? = null, close: () -> Unit) {
     val store = remember { Hub.store(context) }
     var page by rememberSaveable { mutableStateOf(start) }
     var poll by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); poll++ } }
+    WhileVisible(Unit) { while (true) { delay(1000); poll++ } }
     // Closing the hub ends the local server and every pairing.
     val leave = { Hub.stop(); close() }
     BackHandler { if (page != null) page = null else leave() }

@@ -62,7 +62,7 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
 @Composable
 private fun rememberNow(): LocalDateTime {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    WhileVisible(Unit) { while (true) { now = LocalDateTime.now(); delay(10_000) } }
+    WhileVisible(Unit) { while (true) { now = LocalDateTime.now(); delay(60_000L - System.currentTimeMillis() % 60_000 + 40) } }
     return now
 }
 
@@ -71,9 +71,7 @@ private fun rememberNow(): LocalDateTime {
 private fun StatusText() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val now = rememberNow()
-    val battery = remember(now) {
-        context.getSystemService(android.os.BatteryManager::class.java).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
-    }
+    val battery = SmartPerformanceEngine.signs.battery
     Text(now.format(DateTimeFormatter.ofPattern("HH:mm")) + if (battery in 0..100) "  ·  $battery%" else "",
         Modifier.padding(horizontal = 6.dp), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge)
 }

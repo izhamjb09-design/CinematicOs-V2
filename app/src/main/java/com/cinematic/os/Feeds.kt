@@ -148,6 +148,8 @@ object Feeds {
             catch (e: OutOfMemoryError) { throw java.io.IOException("list too large") }
         }.also { days[day] = System.currentTimeMillis() to it; if (days.size > 20) days.keys.minOrNull()?.let { old -> days.remove(old) } }
     }
+    /** Lists in memory are given up; the next look reads them from the saved files. */
+    fun forget() = days.clear()
     suspend fun today(c: Context) = day(c, LocalDate.now(), 6 * HOUR)
 
     /** Today and the days before it. A missing older day is skipped. */

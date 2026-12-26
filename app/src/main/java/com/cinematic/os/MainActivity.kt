@@ -180,6 +180,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        SmartPerformanceEngine.start(this)
+        SmartPerformanceEngine.holder("icons") { if (it > 0) vm.trim() }
         lastMode = resources.configuration.uiMode
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // The gesture line lies on the launcher's own picture
@@ -226,9 +228,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); vm.homeFrom = away; vm.homes.intValue++ }
     }
-    override fun onStart() { super.onStart(); VirtualAppBridge.uncovered(this) }
-    override fun onStop() { away = true; VirtualAppBridge.covered(this); super.onStop() }
-    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_RUNNING_LOW) vm.trim() }
+    override fun onStart() { super.onStart(); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
+    override fun onStop() { away = true; SmartPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
@@ -277,17 +278,20 @@ class MainActivity : ComponentActivity() {
         var timerOpen by remember { mutableStateOf(false) }
         var opening by remember { mutableStateOf(false) }
         val sys = LocalSys.current
+        // What battery, memory and profile leave of the blur
+        val allowed = SmartPerformanceEngine.run { resolvePerf(config, signs, step) }
+        SideEffect { SmartPerformanceEngine.holder("panels") { if (!controls && !alerts) screen = null } }
         fun openControls(wait: Long = 0) {
             if (controls || opening) return
             opening = true
-            window.decorView.postDelayed({ blurredScreen(this@MainActivity, cc.quality, sys.blur) { screen = it; if (opening) { alerts = false; controls = true; opening = false; timerOpen = false } } }, wait)
+            window.decorView.postDelayed({ blurredScreen(this@MainActivity, if (allowed.glass) cc.quality else GlassQuality.LITE, minOf(sys.blur, allowed.blur)) { screen = it; if (opening) { alerts = false; controls = true; opening = false; timerOpen = false } } }, wait)
         }
         fun openAlerts() {
             if (alerts || opening) return
             // From the other panel the picture taken for it is used again
             if (controls) { controls = false; alerts = true; return }
             opening = true
-            blurredScreen(this@MainActivity, cc.quality, sys.blur) { screen = it; if (opening) { alerts = true; opening = false } }
+            blurredScreen(this@MainActivity, if (allowed.glass) cc.quality else GlassQuality.LITE, minOf(sys.blur, allowed.blur)) { screen = it; if (opening) { alerts = true; opening = false } }
         }
         fun openSettings(page: String) {
             if (menu.isNotEmpty()) { menu = page; return }
@@ -330,13 +334,11 @@ class MainActivity : ComponentActivity() {
         var fxSettings by remember { mutableStateOf(false) }
         val vp = remember(prefs.vp) { Vp(prefs.vp) }
         var center by rememberSaveable { mutableStateOf(false) }
-        var performance by rememberSaveable { mutableStateOf(false) }
         val perfConfig = remember(prefs.perf) { PerfConfig.decode(prefs.perf) }
         // A full-screen panel hides the scenery, so it stops moving underneath
-        val perf = rememberPerf(perfConfig, !motionAllowed(), controls || connect || system || center || performance || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full)
+        val perf = rememberPerf(perfConfig, prefs !== Prefs.FIRST, !motionAllowed(), controls || connect || system || center || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full)
         val effects = fxConfig.on && perf.touchEffects && !typing
-        val savePerf: (PerfConfig) -> Unit = { c -> vm.update(PERF) { c.encode() } }
-        var switcher by rememberSaveable { mutableStateOf(false) }
+                var switcher by rememberSaveable { mutableStateOf(false) }
         // Names of the open floating windows, comma separated
         var windows by rememberSaveable { mutableStateOf("") }
         var quickMenu by remember { mutableStateOf(false) }
@@ -351,8 +353,8 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(homes) {
             if (homes == homeSeen) return@LaunchedEffect
             homeSeen = homes
-            val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || performance || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full
-            controls = false; alerts = false; opening = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false; performance = false
+            val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full
+            controls = false; alerts = false; opening = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false
             switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
             slide.snapTo(0f); if (!open) tab = "Home"
         }
@@ -366,8 +368,8 @@ class MainActivity : ComponentActivity() {
         CompositionLocalProvider(LocalGlow provides rememberGlow(vp)) {
         WeatherLoader(vp, prefs.city)
         TimerAlarm()
-        RestWatcher { lastTouch }
-        SmoothDisplay(this@MainActivity)
+        RestWatcher(perfConfig.auto && perfConfig.idle) { lastTouch }
+        RateKeeper(this@MainActivity)
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
         Box(Modifier.fillMaxSize().watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
@@ -591,14 +593,14 @@ class MainActivity : ComponentActivity() {
             fun leave(then: () -> Unit) { menu = ""; then() }
             val go: (String) -> Unit = { menu = it }
             val host = SetHost(vm, prefs, cc, perfConfig, apps, kidsApp, go, { what -> leave { when (what) {
-                "wallpaper" -> pickWall.launch(arrayOf("image/*")); "center" -> center = true; "system" -> system = true; "performance" -> performance = true; "hub" -> connect = true
+                "wallpaper" -> pickWall.launch(arrayOf("image/*")); "center" -> center = true; "system" -> system = true; "hub" -> connect = true
                 "controls" -> openControls(350); else -> picker = what
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
                     "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
                     "cc" -> ControlPage(host); "tiles" -> TilesPage(host); "net" -> NetPage(host); "links" -> LinksPage(host); "media" -> MediaPage(host); "programs" -> ProgramsPage(host)
-                    "battery" -> BatteryPage(host); "storage" -> StoragePage(host); "system" -> SystemPage(host); "safe" -> SafePage(host); "about" -> AboutPage(host)
+                    "battery" -> BatteryPage(host); "perf" -> PerfHome(host); "perfram" -> PerfMemory(host); "perfbat" -> PerfBattery(host); "perfhz" -> PerfRate(host); "perfmode" -> PerfProfiles(host); "perflog" -> PerfHistory(host); "storage" -> StoragePage(host); "system" -> SystemPage(host); "safe" -> SafePage(host); "about" -> AboutPage(host)
                     else -> SetGroup { when (page) {
                     "past" -> PastPage(sys)
                     "look" -> {
@@ -636,8 +638,7 @@ class MainActivity : ComponentActivity() {
                     }
                     "anim" -> {
                         PanelChoice(say("Home animation", "Animasi Utama"), listOf(say("Off", "Mati"), say("Calm", "Tenang"), say("Cinematic", "Sinematik")), prefs.homeAnim) { vm.set(HOME_ANIM, it) }
-                        PanelSwitch(say("Lite mode", "Mod Lite"), say("Fewer effects to save battery", "Kurangkan kesan untuk jimat bateri"), perfConfig.mode == PerfMode.LITE) { savePerf(perfConfig.copy(mode = if (it) PerfMode.LITE else PerfMode.CINEMATIC, anim = null)) }
-                        PanelRow(say("Performance", "Prestasi"), say("Real frame rate and opening time", "FPS dan masa buka sebenar"), "perf", Color(0xFFC8553D)) { leave { performance = true } }
+                        PanelRow(say("Performance Center", "Pusat Prestasi"), profileName(perfConfig.mode), "perf", Color(0xFFC8553D)) { menu = "perf" }
                     }
                     "touch" -> {
                         PanelRow(say("Touch effects", "Kesan sentuhan"), say("Ripple, particles, light", "Riak, zarah, cahaya"), "touch", Color(0xFF1FA39A)) { leave { fxSettings = true } }
@@ -677,9 +678,6 @@ class MainActivity : ComponentActivity() {
             PanelTheme { NotificationShade(cc, screen, { c -> vm.update(SYS) { c.encode() } }, { alerts = false; controls = true }, ::openSettings) { alerts = false } }
         }
         if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Stopwatch(true) } } } }
-        AnimatedVisibility(performance, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
-            PanelTheme { PerformanceScreen(perfConfig, savePerf) { performance = false } }
-        }
         Screensaver(if (SongNow.full && SongNow.playing) 0 else prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
         }
         }
