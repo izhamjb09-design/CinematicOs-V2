@@ -21,7 +21,7 @@ Before v61 CinematicOS had no activity for that request, so Android told GBox an
 | `BridgeLogic.kt` | Decisions without Android code: which container, which app a shortcut stands for, duplicates, grades of the test page |
 | `VirtualAppBridge.kt` | Reads shortcuts, keeps the catalogue and pictures, adds and removes, opens apps, explains failures, stores what this tablet has shown |
 | `PinActivity.kt` | The question "Add ... to CinematicOS?" when GBox or GSpace sends a shortcut |
-| `KidsDoor.kt` | Kids tab: posters, opens YouTube Kids; steps and buttons when it was not found |
+| `KidsDoor.kt` | Kids tab: full-screen posters, opens YouTube Kids on the chosen programme or, in GBox and GSpace, copies its name; steps and buttons when it was not found |
 | `KidsSeen.kt` (v65) | What was watched in YouTube Kids, as far as the app shares it with Android's media controls |
 | `MediaBridge.kt` | Songs from inside a container: session, session named in a notification, then the notification itself |
 | `VirtualPages.kt` | Settings page "GBox and GSpace apps" and the compatibility test |
@@ -69,7 +69,7 @@ Checked on the Android 10 emulator with pretend apps. **Nothing below was checke
 ## Tests
 
 - Logic: `.github/test/logic/BridgeCheck.kt` together with `BridgeLogic.kt`, any Kotlin compiler.
-- Emulator: workflow "Tablet screens" with focus `bridge` or `bridgeways` (this module) and `v65kids` (Kids tab). `.github/test/stub` builds pretend
+- Emulator: workflow "Tablet screens" with focus `bridge` or `bridgeways` (this module) and `v66kids` (Kids tab). `.github/test/stub` builds pretend
   GBox, GSpace, YouTube Kids and music apps. They use the same Android calls, but they are not the real products.
 
 ### On the tablet

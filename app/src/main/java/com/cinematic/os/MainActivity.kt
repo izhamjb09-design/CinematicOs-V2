@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) backFromApp = 0L
         if (sideSwipe(event)) return true
         when (event.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> { val d = resources.displayMetrics.density; edgeTouch = edgeLevel > 0 && event.rawY < 40 * d; edgeStart = event.rawY; edgeX = event.rawX; edgeOpen = event.rawY < EdgeRule.band(edgeLevel) * d }
@@ -229,7 +230,7 @@ class MainActivity : ComponentActivity() {
      * that is short and nothing was opened, so it does not count.
      */
     private fun elsewhere(now: Long) = leaving || goneAt > 0 && now - goneAt > 1500
-    /** When the launcher came back from another app. The press that brought it back may arrive just after that. */
+    /** When the launcher came back from another app. The press that brought it back may arrive after that, on a busy tablet even seconds later. A touch ends the waiting. */
     private var backFromApp = 0L
     /**
      * The Home key or gesture. From another app, or with the settings or a panel open, it leads back to the tab that was used before; with nothing open
@@ -239,7 +240,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
-            vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 900
+            vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 4000
+            backFromApp = 0L
             vm.homes.intValue++ }
     }
     override fun onStart() { super.onStart(); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
