@@ -169,7 +169,7 @@ class SwitchBot(keys: List<String>, wire: Wire = NetWire, private val clock: () 
 }
 
 /** One datapoint of a Tuya device, as the device's own description gives it. */
-class Dp(j: Any?) {
+class DataPoint(j: Any?) {
     val code = j["code"].id(); val name = j["name"].id(); val kind = j["kind"].id(); val write = j["write"] == true; val range = j["range"].list().map { it.id() }; val words = j["words"].list().map { it.id() }.ifEmpty { range }
     private val scale = Math.pow(10.0, j["scale"].num() ?: 0.0); val unit = j["unit"].id(); private val step = (j["step"].num() ?: 1.0).coerceAtLeast(1.0)
     val low = (j["min"].num() ?: 0.0) / scale; val high = (j["max"].num() ?: 0.0) / scale
@@ -184,27 +184,27 @@ class Dp(j: Any?) {
  * not describe is not offered, and what is not understood is listed in the diagnostics instead of guessed.
  */
 class DpPlan(schema: List<Any?>) {
-    val all = schema.map(::Dp); private val used = LinkedHashMap<String, String>()
-    private fun find(role: String, kinds: Set<String>, vararg names: String): Dp? { for (n in names) all.find { it.write && it.kind in kinds && it.code !in used && Dp.plain(it.code) == n }?.let { used[it.code] = role; return it }; return null }
-    private inner class Flip(val dp: Dp, val on: Any, val off: Any)
+    val all = schema.map(::DataPoint); private val used = LinkedHashMap<String, String>()
+    private fun find(role: String, kinds: Set<String>, vararg names: String): DataPoint? { for (n in names) all.find { it.write && it.kind in kinds && it.code !in used && DataPoint.plain(it.code) == n }?.let { used[it.code] = role; return it }; return null }
+    private inner class Flip(val dp: DataPoint, val on: Any, val off: Any)
     private fun flip(role: String, vararg names: String): Flip? {
-        for (n in names) all.find { it.write && it.code !in used && Dp.plain(it.code) == n }?.let { d ->
+        for (n in names) all.find { it.write && it.code !in used && DataPoint.plain(it.code) == n }?.let { d ->
             val f = if (d.kind == "bool") Flip(d, true, false) else if (d.kind == "enum") { val off = d.word(setOf("off", "close", "closed", "stop")); val on = d.word(setOf("on", "open", "normal")); if (off != null && on != null) Flip(d, on, off) else null } else null
             if (f != null) { used[d.code] = role; return f } }
         return null
     }
     private val power = find("Power", setOf("bool"), "switch", "power", "switch1", "onoff")
-    private val temp = all.find { it.write && it.kind == "number" && !it.unit.contains('F') && !it.unit.contains('℉') && Dp.plain(it.code) in setOf("tempset", "temp", "temperature", "settemp", "tempsetc", "targettemp") && it.high <= 50 }?.also { used[it.code] = "Temperature" }
+    private val temp = all.find { it.write && it.kind == "number" && !it.unit.contains('F') && !it.unit.contains('℉') && DataPoint.plain(it.code) in setOf("tempset", "temp", "temperature", "settemp", "tempsetc", "targettemp") && it.high <= 50 }?.also { used[it.code] = "Temperature" }
     private val mode = find("Mode", setOf("enum"), "mode", "workmode", "acmode")
     val modes: Map<AcMode, String> = mode?.let { m -> listOf(AcMode.AUTO to setOf("auto", "smart"), AcMode.COOL to setOf("cold", "cool", "cooling", "refrigeration"), AcMode.DRY to setOf("wet", "dry", "dehumidify", "dehumidification", "dehumidifying"), AcMode.FAN to setOf("wind", "fan", "fanonly", "ventilation", "airsupply", "blow")).mapNotNull { (k, w) -> m.word(w)?.let { k to it } }.toMap() }.orEmpty()
     private val speeds = listOf(AcFan.AUTO to setOf("auto"), AcFan.QUIET to setOf("mute", "quiet", "silent", "silence", "sleep"), AcFan.LOW to setOf("low"), AcFan.LOWMID to setOf("lowmid", "midlow", "lowmiddle", "middlelow", "mediumlow", "lowmedium"), AcFan.MID to setOf("mid", "middle", "medium"),
         AcFan.MIDHIGH to setOf("midhigh", "highmid", "middlehigh", "mediumhigh", "highmedium"), AcFan.HIGH to setOf("high"), AcFan.TURBO to setOf("strong", "turbo", "super", "powerful", "max"))
-    private fun named(d: Dp) = speeds.mapNotNull { (k, w) -> d.word(w)?.let { k to it } }.toMap()
+    private fun named(d: DataPoint) = speeds.mapNotNull { (k, w) -> d.word(w)?.let { k to it } }.toMap()
     /** Gears that are only numbers rise from the lowest to the highest, as Tuya's standard says. */
-    private fun numbered(d: Dp): Map<AcFan, String> { val g = d.words.filter { it.toIntOrNull() != null && it != "0" }.sortedBy { it.toInt() }; if (g.size < 2) return emptyMap(); val s = listOf(AcFan.LOW, AcFan.LOWMID, AcFan.MID, AcFan.MIDHIGH, AcFan.HIGH)
+    private fun numbered(d: DataPoint): Map<AcFan, String> { val g = d.words.filter { it.toIntOrNull() != null && it != "0" }.sortedBy { it.toInt() }; if (g.size < 2) return emptyMap(); val s = listOf(AcFan.LOW, AcFan.LOWMID, AcFan.MID, AcFan.MIDHIGH, AcFan.HIGH)
         return if (g.size >= 5) s.mapIndexed { i, f -> f to g[Math.round(i * (g.size - 1) / 4f)] }.toMap() else when (g.size) { 2 -> listOf(0, 4); 3 -> listOf(0, 2, 4); else -> listOf(0, 1, 3, 4) }.mapIndexed { i, k -> s[k] to g[i] }.toMap() }
-    private val fan: Dp?; private val fanWords: Map<AcFan, String>
-    init { val c = all.filter { it.write && it.kind == "enum" && Dp.plain(it.code) in setOf("fanspeedenum", "fanspeed", "windspeed", "windspeedenum", "wind", "fanlevel", "fanmode") }; val best = c.maxByOrNull { named(it).size * 10 + numbered(it).size }; val w = best?.let { named(it).ifEmpty { numbered(it) } }.orEmpty()
+    private val fan: DataPoint?; private val fanWords: Map<AcFan, String>
+    init { val c = all.filter { it.write && it.kind == "enum" && DataPoint.plain(it.code) in setOf("fanspeedenum", "fanspeed", "windspeed", "windspeedenum", "wind", "fanlevel", "fanmode") }; val best = c.maxByOrNull { named(it).size * 10 + numbered(it).size }; val w = best?.let { named(it).ifEmpty { numbered(it) } }.orEmpty()
         fan = best?.takeIf { w.isNotEmpty() }?.also { used[it.code] = "Fan speed" }; fanWords = w }
     private val updown = flip("Swing up/down", "switchvertical", "swingud", "verticalswing", "swingvertical", "updownsweep", "windshakevertical", "swingupdown", "swing", "windshake", "shake")
     private val sideways = flip("Swing left/right", "switchhorizontal", "swinglr", "horizontalswing", "swinghorizontal", "leftrightsweep", "windshakehorizontal", "swingleftright")
@@ -212,10 +212,10 @@ class DpPlan(schema: List<Any?>) {
         flip("Eco", "modeeco", "eco", "ecomode", "switcheco", "energysaving")?.let { AcPart.ECO to it }, flip("Turbo", "turbo", "strong", "powerful", "boost", "switchturbo", "modeturbo", "turbomode")?.let { AcPart.TURBO to it }, flip("Sleep", "sleep", "modesleep", "sleepmode", "switchsleep")?.let { AcPart.SLEEP to it },
         flip("Gentle Wind", "gentlewind", "softwind", "nowindfeel", "windfree", "mildwind", "gentle", "nofeelwind")?.let { AcPart.GENTLE to it }, flip("Display", "light", "display", "screendisplay", "ledlight", "led", "switchlight", "displayswitch")?.let { AcPart.DISPLAY to it }, flip("I Feel", "ifeel", "followme", "feel", "bodyfeel")?.let { AcPart.FEEL to it },
         flip("Quiet", "quiet", "mute", "silent", "silence", "quietmode")?.let { AcPart.QUIET to it }, flip("Self-Clean", "selfclean", "clean", "cleaning", "autoclean", "selfcleaning")?.let { AcPart.CLEAN to it }).toMap()
-    private val fresh = all.find { it.write && it.kind == "enum" && Dp.plain(it.code) in setOf("freshair", "fresh", "freshairfan", "freshairspeed", "newwind") }?.let { d -> val w = listOf(AcAir.OFF to setOf("off", "close"), AcAir.LOW to setOf("low"), AcAir.MID to setOf("mid", "middle", "medium"), AcAir.HIGH to setOf("high")).mapNotNull { (k, s) -> d.word(s)?.let { k to it } }.toMap(); if (AcAir.OFF in w && w.size > 1) { used[d.code] = "Fresh Air"; d to w } else null }
+    private val fresh = all.find { it.write && it.kind == "enum" && DataPoint.plain(it.code) in setOf("freshair", "fresh", "freshairfan", "freshairspeed", "newwind") }?.let { d -> val w = listOf(AcAir.OFF to setOf("off", "close"), AcAir.LOW to setOf("low"), AcAir.MID to setOf("mid", "middle", "medium"), AcAir.HIGH to setOf("high")).mapNotNull { (k, s) -> d.word(s)?.let { k to it } }.toMap(); if (AcAir.OFF in w && w.size > 1) { used[d.code] = "Fresh Air"; d to w } else null }
     private val freshOnly = if (fresh == null) flip("Fresh Air", "freshair", "fresh", "switchfreshair", "newwind", "freshairswitch") else null
     val airs: Set<AcAir> = fresh?.second?.keys ?: if (freshOnly != null) setOf(AcAir.OFF, AcAir.HIGH) else emptySet()
-    private val timer = all.find { it.write && Dp.plain(it.code) in setOf("countdownset", "countdown", "timer", "timeroff") && it.kind in setOf("enum", "number") }?.let { d ->
+    private val timer = all.find { it.write && DataPoint.plain(it.code) in setOf("countdownset", "countdown", "timer", "timeroff") && it.kind in setOf("enum", "number") }?.let { d ->
         val w: Map<Int, Any> = if (d.kind == "enum") d.words.mapIndexedNotNull { i, x -> val p = x.lowercase(); val half = if (p in setOf("cancel", "off", "0", "0h")) 0 else Regex("^(\\d+)([._]5)?h?$").find(p)?.let { it.groupValues[1].toInt() * 2 + if (it.groupValues[2].isEmpty()) 0 else 1 }; half?.takeIf { it in AC_HOURS }?.let { it to d.range[i] } }.toMap()
             else { val each = if (d.unit.lowercase().startsWith("m")) .5 * 60 else if (d.unit.lowercase().startsWith("h")) .5 else if (d.unit.lowercase().startsWith("s")) .5 * 3600 else 0.0; if (each == 0.0) emptyMap() else AC_HOURS.filter { it * each % 1 == 0.0 && it * each in d.low..d.high }.associateWith { d.of(it * each) } }
         if (0 in w && w.size > 1) { used[d.code] = "Timer"; d to w } else null }
@@ -242,7 +242,7 @@ class DpPlan(schema: List<Any?>) {
     fun change(now: AcState, before: AcState): Map<String, Any> { val old = whole(before)
         return whole(now).filter { (k, v) -> v != old[k] && (now.on || k in quietly) } }
     /** [s] with what the device reports. */
-    fun take(s: AcState, state: Map<*, *>): AcState { fun at(d: Dp?) = d?.let { state[it.code] }
+    fun take(s: AcState, state: Map<*, *>): AcState { fun at(d: DataPoint?) = d?.let { state[it.code] }
         fun Flip?.now(other: Boolean) = when { this == null || at(dp) == null -> other; at(dp) == on -> true; at(dp) == off -> false; else -> at(dp) is String }
         val speed = fanWords.entries.find { it.value == at(fan) }?.key; val clean = flips[AcPart.CLEAN].now(false); val temperature = temp?.from(at(temp))?.let { Math.round(it).toInt() }
         return s.copy(on = at(power) as? Boolean ?: s.on, mode = modes.entries.find { it.value == at(mode) }?.key ?: s.mode, degrees = (temperature ?: s.degrees).coerceIn(s.low, s.high),
