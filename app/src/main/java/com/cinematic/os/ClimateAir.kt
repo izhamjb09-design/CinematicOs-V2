@@ -101,8 +101,8 @@ fun ControlAir(cold: Float, hot: Float, light: Boolean, time: State<Float>, seed
     Canvas(Modifier.fillMaxSize().graphicsLayer()) {
         val s = time.value; val high = size.height + 12.dp.toPx()
         if (cold > 0f) repeat((flakes * (.35f + .65f * cold)).toInt()) { i ->
-            val y = (s * (22 + (i * 5 + seed) % 5 * 5) * density + i * 71 * density) % high
-            drawCircle(white.copy(alpha = .8f), (1.25f + (i + seed) % 4 * .5f) * density, Offset(((i * 61 + seed * 17 + 7) % 98) / 100f * size.width + sin(s * .8f + i) * 5 * density, y - 6 * density))
+            val y = (s * (22 + (i * 5 + seed) % 5 * 5) * density + (i * .7548f + seed * .31f) % 1f * high) % high
+            drawCircle(white.copy(alpha = .8f), (1.25f + (i + seed) % 4 * .5f) * density, Offset((i * .5698f + seed * .137f) % 1f * size.width + sin(s * .8f + i) * 5 * density, y - 6 * density))
         }
         if (hot > 0f) puffs(s, hot, clouds, seed, wide)
     }

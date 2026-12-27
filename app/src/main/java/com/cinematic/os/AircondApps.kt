@@ -42,7 +42,7 @@ fun AircondPicker(apps: List<App>, open: (App) -> Unit, more: () -> Unit) = Dial
             RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onBackground) {
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(say("Aircond app", "App aircond"), Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.titleLarge); IconButton({ close() }, Modifier.semantics { contentDescription = say("Close", "Tutup") }) { LineIcon("close") } }
-                val others = remember(apps) { val own = DOOR_APPS.values.flatten(); apps.filter { it.pkg !in own }.sortedWith(compareByDescending<App> { HOMELY.containsMatchIn(it.pkg) || HOMELY.containsMatchIn(it.name) }.thenBy { it.name.lowercase() }) }
+                val others = remember(apps) { val own = DOOR_APPS.values.flatten(); apps.filter { it.pkg !in own }.sortedWith(compareByDescending<App> { it.pkg == k.pkg }.thenByDescending { HOMELY.containsMatchIn(it.pkg) || HOMELY.containsMatchIn(it.name) }.thenBy { it.name.lowercase() }) }
                 @Composable fun head(t: String) = Text(t, Modifier.padding(start = 6.dp, top = 12.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                 LazyColumn(Modifier.weight(1f, wide)) {
                     item { head(say("Controls without opening the app", "Kawal tanpa membuka app")) }
