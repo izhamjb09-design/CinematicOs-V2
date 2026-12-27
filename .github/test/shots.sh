@@ -50,7 +50,7 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
-case "$FOCUS" in liquid*|v6*|v7*) LQ=1;; *) LQ=;; esac
+case "$FOCUS" in liquid*|v6*|v7*|v8*) LQ=1;; *) LQ=;; esac
 # "liquid": Control Center and notification panel against the tablet's real state. "liquidset": settings, restart, portrait, older pages
 if [ -n "$LQ" ]; then
 G=com.gbox.android; O=.github/test/stub/build/outputs/apk
