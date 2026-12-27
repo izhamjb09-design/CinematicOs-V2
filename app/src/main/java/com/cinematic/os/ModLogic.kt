@@ -78,6 +78,9 @@ data class AcState(
 fun AcState.share(v: Int = degrees) = (v - low).toFloat() / (high - low).coerceAtLeast(1)
 fun coldness(share: Float) = (1f - share / .34f).coerceIn(0f, 1f)
 fun hotness(share: Float) = ((share - .68f) / .32f).coerceIn(0f, 1f)
+/** The bedroom follows the whole range: as it is in the middle, blue towards the lowest, amber towards the highest. */
+fun roomChill(share: Float) = ((.5f - share) / .46f).coerceIn(0f, 1f)
+fun roomWarmth(share: Float) = ((share - .54f) / .42f).coerceIn(0f, 1f)
 private val HEAT = listOf(0f to 0xB9ECFF, .22f to 0x58B4FF, .48f to 0x3FC2B4, .72f to 0xFFB648, 1f to 0xFF5A3C)
 fun blend(a: Int, b: Int, k: Float): Int = listOf(16, 8, 0).fold(0) { all, s -> val x = a shr s and 255; val y = b shr s and 255; all or (Math.round(x + (y - x) * k.coerceIn(0f, 1f)) shl s) }
 /** Ice, blue, green blue, amber, red. */

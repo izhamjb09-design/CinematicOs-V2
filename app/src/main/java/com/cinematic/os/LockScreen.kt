@@ -73,7 +73,7 @@ class LockActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION") run { window.navigationBarColor = android.graphics.Color.TRANSPARENT; window.statusBarColor = android.graphics.Color.TRANSPARENT }
         val first = kotlinx.coroutines.runBlocking { runCatching { store.data.first() }.getOrNull() }
-        Climate.load(first?.get(AIR).orEmpty())
+        Climate.load(first?.get(AIR).orEmpty()); ClimateLink.start(this)
         val cfg = LockConfig.decode(first?.get(LOCK).orEmpty()); val mods = ModConfig.decode(first?.get(MODS).orEmpty()); val sys = SysConfig.decode(first?.get(SYS).orEmpty())
         malay = first?.get(ENGLISH) ?: 0 == 0
         val theme = themes.getOrElse(first?.get(THEME) ?: 0) { themes[0] }; val city = first?.get(WX_CITY).orEmpty(); val player = first?.get(PLAYER).orEmpty()
@@ -107,8 +107,10 @@ fun LockWall(back: LockBack, picture: String, moves: Boolean, modifier: Modifier
     WhileVisible(live) { while (live) { drift.animateTo(1f, tween(26_000, easing = FastOutSlowInEasing)); drift.animateTo(0f, tween(26_000, easing = FastOutSlowInEasing)) } }
     val m = modifier.fillMaxSize().graphicsLayer { val k = if (live) drift.value else 0f; scaleX = 1.03f + .08f * k; scaleY = scaleX; translationX = -size.width * .015f * k; translationY = -size.height * .012f * k }
     if (back == LockBack.OWN && picture.isNotEmpty()) AsyncImage(picture, null, m, contentScale = ContentScale.Crop)
-    // The upper part of the room, where the clock has a calm ground
-    else if (back == LockBack.ROOM || back == LockBack.OWN) { val room = ImageBitmap.imageResource(R.drawable.room); Image(room, null, m.graphicsLayer { scaleX = 1.24f; scaleY = 1.24f; transformOrigin = TransformOrigin(.42f, .06f) }, contentScale = ContentScale.Crop) }
+    // The room has the light of the temperature here too
+    else if (back == LockBack.ROOM || back == LockBack.OWN) { val s = Climate.state; val on = s.on && s.tinted; val chill = if (on) roomChill(s.share()) else 0f; val warm = if (on) roomWarmth(s.share()) else 0f
+        Box(m) { Image(ImageBitmap.imageResource(R.drawable.room), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            roomShade(R.drawable.room_cold, chill > 0f)?.let { if (chill > 0f) Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = chill) }; roomShade(R.drawable.room_hot, warm > 0f)?.let { if (warm > 0f) Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = warm) } } }
     else Canvas(m) { when (back) {
         LockBack.NIGHT -> { drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1330), Color(0xFF2B2C5A), Color(0xFF6A4A6B), Color(0xFF1A1426)))); nightStars.forEach { (x, y, r) -> drawCircle(Color.White.copy(alpha = .75f), r * size.minDimension / 720f, Offset(x * size.width, y * size.height)) }; val o = Offset(size.width * .57f, size.height * .21f); drawCircle(Color(0x30FDF3D7), size.minDimension * .085f, o); drawCircle(Color(0xFFFDF3D7), size.minDimension * .05f, o) }
         LockBack.MIST -> drawRect(Brush.verticalGradient(0f to Color(0xFFCFD8DF), .45f to Color(0xFF8FA0AE), .7f to Color(0xFF4E6070), 1f to Color(0xFF26323C)))
@@ -130,7 +132,7 @@ fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() ->
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), .34f to Color.Transparent, .6f to Color.Transparent, 1f to Color(0x99000000))))
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(end = inset).graphicsLayer { translationY = pull.value * .4f; alpha = 1f + pull.value / size.height * 1.4f }) {
             val wide = maxWidth + inset > maxHeight; val edge = if (wide) 56.dp else 36.dp
-            Row(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 22.dp), Arrangement.SpaceBetween) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ModIcon("locked", 17.dp, Color.White.copy(alpha = .8f)); Say(say("CinematicOS lock screen", "Skrin kunci CinematicOS"), 14, Color.White.copy(alpha = .8f)) }; Say(SmartPerformanceEngine.signs.battery.let { if (it in 0..100) "$it%" else "" }, 15, Color.White) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 22.dp), Arrangement.SpaceBetween) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ModIcon("locked", 17.dp, Color.White.copy(alpha = .8f)); Say(say("CinematicOS lock screen", "Skrin kunci CinematicOS"), 14, Color.White.copy(alpha = .8f)) }; StatusMarks(now.format(DateTimeFormatter.ofPattern("HH:mm")), Color.White) }
             CompositionLocalProvider(LocalLetter provides Letter(rememberFont(look.font, look.weight), look.size / 100f * (FONT_SIZE[look.font] ?: 1f), ink, accent)) {
                 val side = listOf(Alignment.Start, Alignment.CenterHorizontally, Alignment.End)[x]; val text = listOf(TextAlign.Start, TextAlign.Center, TextAlign.End)[x]
                 Column(Modifier.fillMaxSize().padding(horizontal = edge).padding(top = 60.dp, bottom = 190.dp), listOf(Arrangement.Top, Arrangement.Center, Arrangement.Bottom)[y], side) {
@@ -170,7 +172,7 @@ private fun Part(p: LockPart, t: Tint) {
         LockPart.BATTERY -> { val b = rememberCharge(); card({ LineIcon("battery", t.ink, 30.dp) }, "${b.percent ?: "?"}%", if (b.charging == true) say("Charging", "Mengecas") else say("On battery", "Guna bateri")) }
         LockPart.MUSIC -> rememberNowPlaying()?.let { s -> card({ CoverArt(s, Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)), t.ink) }, s.title, s.artist) { Row { listOf(Triple("prev", say("Previous", "Sebelumnya")) { s.previous() }, Triple(if (s.playing) "pause" else "play", if (s.playing) say("Pause", "Jeda") else say("Play", "Main")) { s.toggle() }, Triple("next", say("Next", "Seterusnya")) { s.next() }).forEach { (i, n, f) -> Box(Modifier.size(42.dp).clip(CircleShape).clickable { f() }.semantics { contentDescription = n }, Alignment.Center) { LineIcon(i, t.ink, 23.dp) } } } } }
         LockPart.BLUETOOTH -> { val q = rememberQuick().bluetooth; card({ LineIcon("bluetooth", t.ink, 28.dp) }, "Bluetooth", if (q.on) say("On", "Hidup") else say("Off", "Mati")) }
-        LockPart.CLIMATE -> { val s = Climate.state; card({ ModIcon(modeIcon(s.mode), 32.dp, t.ink, 1.6f) }, if (s.on) "${s.degrees}° ${modeName(s.mode)}" else say("Aircond off", "Aircond tutup"), Climate.note.ifEmpty { "Demo" }) }
+        LockPart.CLIMATE -> { val s = Climate.state; card({ ModIcon(modeIcon(s.mode), 32.dp, t.ink, 1.6f) }, if (s.on) "${s.degrees}° ${modeName(s.mode)}" else say("Aircond off", "Aircond tutup"), Climate.note.ifEmpty { ClimateLink.short }) }
     }
 }
 fun cutName(k: LockCut) = when (k) { LockCut.TORCH -> tr("Torch"); LockCut.CAMERA -> say("Camera", "Kamera"); LockCut.MUSIC -> say("Music", "Muzik"); LockCut.CLIMATE -> "Aircond"; LockCut.NONE -> say("None", "Tiada") }

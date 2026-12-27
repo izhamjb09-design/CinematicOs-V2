@@ -66,14 +66,11 @@ private fun rememberNow(): LocalDateTime {
     return now
 }
 
-/** Time and battery, because the system bar is hidden. */
+/** Time, Wi-Fi and battery, because the system bar is hidden. */
 @Composable
 private fun StatusText() {
-    val context = androidx.compose.ui.platform.LocalContext.current
     val now = rememberNow()
-    val battery = SmartPerformanceEngine.signs.battery
-    Text(now.format(DateTimeFormatter.ofPattern("HH:mm")) + if (battery in 0..100) "  ·  $battery%" else "",
-        Modifier.padding(horizontal = 6.dp), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge)
+    StatusMarks(now.format(DateTimeFormatter.ofPattern("HH:mm")), MaterialTheme.colorScheme.onBackground, Modifier.padding(horizontal = 6.dp))
 }
 
 /** A dialog is its own window and would bring the system bars back, so it hides them too. */

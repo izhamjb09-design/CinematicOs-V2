@@ -215,7 +215,7 @@ class MainActivity : ComponentActivity() {
             val density = LocalDensity.current
             val mods = remember(prefs.mods) { ModConfig.decode(prefs.mods) }
             val lockOn = remember(prefs.lock) { LockConfig.decode(prefs.lock).on }
-            LaunchedEffect(prefs === Prefs.FIRST, lockOn) { if (prefs !== Prefs.FIRST) { Climate.load(prefs.air); LockGate.follow(this@MainActivity, lockOn) } }
+            LaunchedEffect(prefs === Prefs.FIRST, lockOn) { if (prefs !== Prefs.FIRST) { Climate.load(prefs.air); ClimateLink.start(this@MainActivity); LockGate.follow(this@MainActivity, lockOn) } }
             MaterialTheme(colours, AppShapes, AppType) {
                 CompositionLocalProvider(LocalSys provides sys, LocalMods provides mods, LocalDensity provides androidx.compose.ui.unit.Density(density.density * sys.zoom / 100f, density.fontScale), LocalIconPack provides prefs.icons, LocalSongWall provides prefs.songWall, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
                     LocalThemeTop provides if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.top) {
@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
-    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
+    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
         android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard() }
     @Deprecated("Every way of opening something from this screen ends here") override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { leave(); @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
     override fun onPause() { vm.visible = false; goneAt = android.os.SystemClock.uptimeMillis(); EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
@@ -683,6 +683,7 @@ class MainActivity : ComponentActivity() {
         } }
         AnimatedVisibility(studio, enter = fadeIn(tween(260)), exit = fadeOut(tween(200))) { LockStudio(remember(prefs.lock) { LockConfig.decode(prefs.lock) }, prefs.city, { n -> vm.update(LOCK) { n.encode() } }) { studio = false } }
         LiveIsland(mods, controls || alerts || studio || menu.isNotEmpty() && menu != "island" || gallery.isNotEmpty() || SongNow.full || connect || system || center || widget >= 0 || picker.isNotEmpty() || tab == "Music" || tab == "Kids", false)
+        if (ClimateLink.picking) PanelTheme { AircondPicker(apps, ::open) { menu = "climate" } }
         SideArrow(sideBack)
         if (effects) TouchFxLayer(fx, if (perf.particles) fxConfig else fxConfig.copy(particles = false), Modifier.fillMaxSize())
         // Swipe down from the top edge: notifications on the left half, Control Center on the right half

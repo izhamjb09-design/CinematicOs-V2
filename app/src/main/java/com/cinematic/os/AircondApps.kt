@@ -1,0 +1,110 @@
+package com.cinematic.os
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+private val DOORS = listOf(Door.SWITCHBOT, Door.TUYA, Door.HOME)
+private val DOOR_APPS = mapOf(Door.SWITCHBOT to setOf("com.theswitchbot.switchbot"), Door.TUYA to setOf("com.tuya.smartlife", "com.tuya.smart"), Door.HOME to setOf("io.homeassistant.companion.android", "io.homeassistant.companion.android.minimal"))
+private val DOOR_COLOUR = mapOf(Door.SWITCHBOT to Color(0xFFC8343C), Door.TUYA to Color(0xFFE2682A), Door.HOME to Color(0xFF1D9FD8), Door.NONE to Color(0xFF5A6072))
+/** Smart home apps come first in the list of the others. */
+private val HOMELY = Regex("broadlink|smarthome|smart.?home|xiaomi\\.smart|chromecast\\.app|google.?home|coway|iocare|aqara|sensibo|ailink|remote|aircon|midea|daikin|smartthings|ezviz|tapo|kasa", RegexOption.IGNORE_CASE)
+
+/** Which app controls the aircond. It can be changed at any time; the keys of the others stay. */
+@Composable
+fun AircondPicker(apps: List<App>, open: (App) -> Unit, more: () -> Unit) = Dialog({ ClimateLink.picking = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    KeepFullScreen()
+    val k = ClimateLink.config; fun close() { ClimateLink.picking = false }
+    BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { close() }.padding(14.dp), Alignment.CenterEnd) {
+        val wide = maxWidth > maxHeight
+        Surface(Modifier.align(if (wide) Alignment.CenterEnd else Alignment.BottomCenter).then(if (wide) Modifier.width(420.dp).fillMaxHeight() else Modifier.fillMaxWidth().heightIn(max = maxHeight * .62f)).clickable(remember { MutableInteractionSource() }, null) {},
+            RoundedCornerShape(32.dp), MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onBackground) {
+            Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(say("Aircond app", "App aircond"), Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.titleLarge); IconButton({ close() }, Modifier.semantics { contentDescription = say("Close", "Tutup") }) { LineIcon("close") } }
+                val others = remember(apps) { val own = DOOR_APPS.values.flatten(); apps.filter { it.pkg !in own }.sortedWith(compareByDescending<App> { HOMELY.containsMatchIn(it.pkg) || HOMELY.containsMatchIn(it.name) }.thenBy { it.name.lowercase() }) }
+                @Composable fun head(t: String) = Text(t, Modifier.padding(start = 6.dp, top = 12.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                LazyColumn(Modifier.weight(1f, wide)) {
+                    item { head(say("Controls without opening the app", "Kawal tanpa membuka app")) }
+                    items(DOORS) { d -> Choice(d.label, if (ClimateLink.has(d)) say("Key saved, ready to use", "Kunci disimpan, sedia diguna") else say("Needs a key once", "Perlu kunci sekali"), k.door == d, apps.find { it.pkg in DOOR_APPS.getValue(d) }, DOOR_COLOUR.getValue(d)) { ClimateLink.choose(d) } }
+                    item { Choice(say("None", "Tiada"), say("Demo, nothing is sent", "Demo, tiada isyarat dihantar"), k.door == Door.NONE, null, DOOR_COLOUR.getValue(Door.NONE)) { ClimateLink.choose(Door.NONE) } }
+                    item { head(say("Other apps on this tablet", "App lain dalam tablet ini")) }
+                    items(others, { it.pkg }) { a -> Choice(a.name, say("Opens the app", "Buka app itu"), k.door == Door.APP && k.pkg == a.pkg, a, Color.Gray) { ClimateLink.choose(Door.APP, a.pkg, a.name) } }
+                }
+                Spacer(Modifier.height(12.dp))
+                val chosen = if (k.door == Door.APP) apps.find { it.pkg == k.pkg } else null
+                Button({ close(); if (chosen != null) open(chosen) else if (k.door.direct) more() }, Modifier.fillMaxWidth().height(50.dp)) { Text(if (chosen != null) say("Open ${chosen.name}", "Buka ${chosen.name}") else if (k.door.direct) say("Connection settings", "Tetapan sambungan") else say("Done", "Selesai"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+    }
+}
+@Composable
+private fun Choice(name: String, note: String, on: Boolean, app: App?, colour: Color, pick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .26f) else Color.Transparent).clickable(onClick = pick).semantics { selected = on; role = Role.RadioButton }.heightIn(min = 62.dp).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    if (app != null) Box(Modifier.width(56.dp), Alignment.Center) { AppIcon(app, null, 40.dp) } else Box(Modifier.width(56.dp), Alignment.Center) { Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(colour), Alignment.Center) { if (colour == DOOR_COLOUR[Door.NONE]) ModIcon("ban", 22.dp, Color.White) else Text(name.take(1), color = Color.White, style = MaterialTheme.typography.titleMedium) } }
+    Column(Modifier.weight(1f)) { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge); Text(note, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodyMedium) }
+    Box(Modifier.size(24.dp).border(if (on) 7.dp else 2.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = .6f), CircleShape))
+}
+
+private fun help(d: Door) = when (d) {
+    Door.SWITCHBOT -> say("In the SwitchBot app: Profile, Preferences, Developer Options, Get Token. If Developer Options is missing, press App Version ten times. The Coway remote must already be in your SwitchBot hub.", "Dalam app SwitchBot: Profile, Preferences, Developer Options, Get Token. Kalau Developer Options tiada, tekan App Version sepuluh kali. Remote Coway mesti sudah ada dalam hub SwitchBot awak.")
+    Door.TUYA -> say("At iot.tuya.com: make a Cloud project, link your Smart Life account under Devices, and add the service IR Control Hub Open Service. The free trial has to be renewed there. The hub ID is the Virtual ID of the infrared hub in Smart Life, under Device Information.", "Di iot.tuya.com: buat projek Cloud, pautkan akaun Smart Life di bahagian Devices, dan tambah servis IR Control Hub Open Service. Percubaan percuma perlu diperbaharui di situ. ID hub ialah Virtual ID hub infrared dalam Smart Life, di Device Information.")
+    else -> say("In Home Assistant: your profile, Security, Long-lived access tokens. An address such as 192.168.1.10 works at home; from outside it must start with https.", "Dalam Home Assistant: profil awak, Security, Long-lived access tokens. Alamat seperti 192.168.1.10 boleh diguna di rumah; dari luar ia mesti bermula dengan https.")
+}
+@Composable
+private fun KeyDialog(d: Door, close: () -> Unit) {
+    var typed by remember { mutableStateOf(d.keys.map { "" }) }
+    AlertDialog(close, title = { Text(d.label) }, text = {
+        KeepFullScreen()
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(help(d), style = MaterialTheme.typography.bodyMedium)
+            d.keys.forEachIndexed { i, n -> val open = n == "Address" || n.endsWith("ID")
+                OutlinedTextField(typed[i], { v -> typed = typed.toMutableList().also { it[i] = v.replace("\n", "").take(600) } }, Modifier.fillMaxWidth(), label = { Text(n) }, singleLine = true, visualTransformation = if (open) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = if (n == "Address") KeyboardType.Uri else KeyboardType.Password)) }
+            Text(say("Kept encrypted on this tablet only. Never part of a backup file.", "Disimpan secara tersulit dalam tablet ini sahaja. Tidak masuk dalam fail sandaran."), color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
+        }
+    }, confirmButton = { TextButton({ ClimateLink.keep(d, typed); close() }, enabled = typed.all { it.isNotBlank() }) { Text(say("Save and connect", "Simpan dan sambung")) } }, dismissButton = { TextButton(close) { Text(say("Cancel", "Batal")) } })
+}
+
+/** The connection in the settings of the climate control. */
+@Composable
+fun LinkSettings() {
+    val k = ClimateLink.config; val d = k.door; var ask by remember(d) { mutableStateOf(false) }
+    SetGroup(say("App that controls the aircond", "App yang mengawal aircond"), SetKind.OWN) {
+        PanelRow(if (d == Door.NONE) say("None", "Tiada") else k.label, when { d == Door.NONE -> say("Demo, nothing is sent", "Demo, tiada isyarat dihantar"); d == Door.APP -> say("Opens the app. It has no way in for other apps.", "Buka app itu. Ia tiada jalan masuk untuk app lain."); else -> say("Controls the aircond without opening the app", "Kawal aircond tanpa membuka app") },
+            end = { Text(say("Change app", "Tukar app"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }) { ClimateLink.picking = true }
+    }
+    if (!d.direct) return
+    if (ask) KeyDialog(d) { ask = false }
+    SetGroup(d.label, null, say("Infrared goes one way: a signal is shown as sent, never as received. Only power, mode, temperature and fan speed can be passed on, so the other functions are hidden while this app is chosen.", "Infrared sehala sahaja: isyarat ditulis sebagai dihantar, bukan diterima. Hanya kuasa, mod, suhu dan kelajuan kipas boleh dihantar, jadi fungsi lain disorok semasa app ini dipilih.")) {
+        PanelRow(d.keys.joinToString(", "), if (ClimateLink.has(d)) say("Saved, encrypted on this tablet", "Disimpan, tersulit dalam tablet ini") else say("Not entered yet", "Belum dimasukkan"), end = { Text(if (ClimateLink.has(d)) say("Change", "Tukar") else say("Enter", "Masukkan"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }) { ask = true }
+        if (ClimateLink.found.size > 1) PanelChoice(say("Which aircond", "Aircond yang mana"), ClimateLink.found.map { it.name }, ClimateLink.found.indexOfFirst { it.id == k.device?.id }) { ClimateLink.take(ClimateLink.found[it]) }
+        else SetValue("Aircond", k.device?.name ?: say("Found by itself after the key", "Dijumpai sendiri selepas kunci"))
+        SetValue("Status", ClimateLink.status + if (ClimateLink.words.isEmpty()) "" else "\n" + ClimateLink.words)
+        if (ClimateLink.has(d)) { PanelRow(say("Test the connection", "Uji sambungan"), say("Reads the account, sends nothing to the aircond", "Baca akaun, tiada isyarat ke aircond"), end = {}) { ClimateLink.sync() }
+            PanelRow(say("Remove the key", "Buang kunci"), "", end = {}) { ClimateLink.forget(d) } }
+    }
+    SetGroup(say("Automatic", "Automatik"), SetKind.OWN) {
+        PanelSwitch(say("Connect by itself", "Sambung sendiri"), say("After a restart, when CinematicOS opens and when Wi-Fi comes back", "Selepas restart, bila CinematicOS dibuka dan bila Wi-Fi kembali"), k.auto) { ClimateLink.settings(k.copy(auto = it)) }
+        PanelSwitch(say("Send my last setting after a restart", "Hantar tetapan terakhir selepas restart"), say("Off: the aircond keeps doing what it does now", "Mati: aircond kekal seperti sekarang"), k.again) { ClimateLink.settings(k.copy(again = it)) }
+    }
+}

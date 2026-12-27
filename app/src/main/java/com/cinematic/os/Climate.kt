@@ -42,8 +42,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The aircond, one state for Home, the widget, the live island and the lock screen. No way of sending exists yet: the codes of this Coway remote are not
- * published, and nothing here pretends otherwise. Every change says that nothing was sent.
+ * The aircond, one state for Home, the widget, the live island and the lock screen. ClimateLink sends the changes through the chosen app's own service;
+ * without one the control is a demo, and every change says that nothing was sent.
  */
 object Climate {
     var state by mutableStateOf(AcState())
@@ -53,9 +53,9 @@ object Climate {
         private set
     /** The temperature under the finger, before it counts. */
     var held by mutableStateOf<Int?>(null)
-    /** How frozen and how hot the room looks; read only while drawing. */
-    var cold by mutableFloatStateOf(0f)
-    var hot by mutableFloatStateOf(0f)
+    /** How cold and how warm the bedroom looks; read only while drawing. */
+    var chill by mutableFloatStateOf(0f)
+    var warm by mutableFloatStateOf(0f)
     private var loaded = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saying: kotlinx.coroutines.Job? = null
@@ -67,10 +67,16 @@ object Climate {
     /** A change the aircond would have to hear about. */
     fun change(c: Context, next: AcState) {
         if (next == state) return
+        val told = next.core() != state.core()
         own(c, next)
-        saying?.cancel(); note = say("Demo, nothing sent", "Demo, tiada isyarat dihantar")
-        saying = scope.launch { delay(2200); note = "" }
+        when {
+            ClimateLink.linked -> if (told) ClimateLink.queue()
+            ClimateLink.now == LinkNow.DEMO -> tell(say("Demo, nothing sent", "Demo, tiada isyarat dihantar"), 2200)
+            else -> tell(if (ClimateLink.now == LinkNow.OPEN) say("Not sent, use ", "Tidak dihantar, guna ") + ClimateLink.config.label else say("Not sent, key needed", "Tidak dihantar, perlu kunci"), 2600)
+        }
     }
+    fun tell(text: String, ms: Long) { saying?.cancel(); note = text; saying = scope.launch { delay(ms); note = "" } }
+    fun quiet() { saying?.cancel(); note = "" }
     fun power(c: Context) {
         val s = state
         if (s.lock) return tell(c, say("Child Lock is on", "Kunci kanak-kanak hidup"))
@@ -79,7 +85,7 @@ object Climate {
     }
     fun step(c: Context, by: Int) { val s = state; if (s.lock) tell(c, say("Child Lock is on", "Kunci kanak-kanak hidup")) else if (!s.on) tell(c, say("Turn the aircond on first", "Hidupkan aircond dahulu")) else change(c, s.warmth(s.degrees + by)) }
     fun tell(c: Context, text: String) = Toast.makeText(c, text, Toast.LENGTH_SHORT).show()
-    val status get() = note.ifEmpty { say("Demo / Not connected", "Demo / Tidak disambung") }
+    val status get() = note.ifEmpty { ClimateLink.status }
     fun emitter(c: Context) = runCatching { c.getSystemService(ConsumerIrManager::class.java)?.hasIrEmitter() }.getOrNull() == true
 }
 
@@ -96,7 +102,10 @@ private fun why(p: AcPart, b: AcBar) = when (b) {
 }
 
 @Composable
-fun ClimateChip(t: Tint, modifier: Modifier = Modifier) = Row(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { ModIcon("ban", 20.dp, t.ink); Say(Climate.status, 14, t.ink) }
+fun ClimateChip(t: Tint, modifier: Modifier = Modifier) = Row(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    if (Climate.note.isNotEmpty() || ClimateLink.now == LinkNow.READY || ClimateLink.now == LinkNow.SYNC) Box(Modifier.size(20.dp), Alignment.Center) { Box(Modifier.size(9.dp).clip(CircleShape).background(if (ClimateLink.now == LinkNow.READY) t.accent else t.soft)) }
+    else ModIcon(when (ClimateLink.now) { LinkNow.NOKEY, LinkNow.BADKEY -> "locked"; LinkNow.OPEN -> "open"; else -> "ban" }, 20.dp, t.ink)
+    Say(Climate.status, 14, t.ink) }
 
 /** The approved control: the temperature at the top right, four modes and the panel with the functions below. */
 @Composable
@@ -106,18 +115,22 @@ fun ClimatePanel(tone: Tone) {
     val t = if (s.tinted) remember(share, plain.light) { val h = heatColour(share); val icy = share < .3f; fun of(rgb: Int) = Color(rgb or (0xFF shl 24))
         Tint(plain.light, plain.ink, of(if (plain.light) blend(h, 0x10151F, .42f) else blend(h, 0xFFFFFF, .18f)), of(blend(h, 0x0B2A5E, if (icy) .42f else .14f)), of(blend(h, 0x0B1C40, if (icy) .62f else .38f))) } else plain
     val cold = if (s.on && s.weather) coldness(share) else 0f; val hot = if (s.on && s.weather) hotness(share) else 0f
-    SideEffect { Climate.cold = cold; Climate.hot = hot }
+    // The bedroom goes along, and is as it was while the aircond is off
+    val follows = s.on && s.tinted; val aim = s.share(Climate.held ?: s.degrees)
+    val chill by androidx.compose.animation.core.animateFloatAsState(if (follows) roomChill(aim) else 0f, androidx.compose.animation.core.tween(800), label = "chill"); val warm by androidx.compose.animation.core.animateFloatAsState(if (follows) roomWarmth(aim) else 0f, androidx.compose.animation.core.tween(800), label = "warm")
+    SideEffect { Climate.chill = chill; Climate.warm = warm }
+    val time = airTime(cold > 0f || hot > 0f)
     DisposableEffect(Unit) { onDispose { Climate.held = null } }
     val dim by androidx.compose.animation.core.animateFloatAsState(if (s.on) 1f else .42f, label = "power")
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 1000.dp
         Column(horizontalAlignment = Alignment.End) {
             Row(Modifier.padding(top = 2.dp, bottom = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                Box(Modifier.height(44.dp).frost(t, 22.dp).padding(horizontal = 17.dp), Alignment.Center) { ClimateChip(t) }
+                Box(Modifier.height(44.dp).frost(t, 22.dp).clickable(onClickLabel = say("Change the aircond app", "Tukar app aircond")) { ClimateLink.picking = true }.padding(horizontal = 17.dp), Alignment.Center) { ClimateChip(t) }
                 Box(Modifier.size(52.dp).frost(t, 26.dp).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Tutup aircond") else say("Turn the aircond on", "Hidupkan aircond"); role = Role.Button }, Alignment.Center) { ModIcon("power", 26.dp, if (s.on) t.accent else t.ink, 2.2f) }
             }
             Box(Modifier.padding(end = if (wide) 9.dp else 0.dp).size(319.dp, 280.dp).frost(t, 40.dp)) {
-            if (cold > 0f || hot > 0f) ClimateAir(cold, hot, t.light)
+            if (cold > 0f || hot > 0f) ClimateAir(cold, hot, t.light, time)
             Column(Modifier.fillMaxSize().padding(start = 30.dp, end = 30.dp, top = 20.dp, bottom = 18.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
                 Row(Modifier.alpha(dim), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { if (s.on) ModIcon(modeIcon(s.mode), 37.dp, t.accent, 2f); Say(if (s.on) modeName(s.mode) else "Off", 23, t.accent) }
                 Row(Modifier.alpha(dim).padding(start = 14.dp).semantics(mergeDescendants = true) { contentDescription = say("Set to ${s.degrees} degrees", "Ditetapkan ${s.degrees} darjah") }) { Degrees(s.degrees, 94, t.ink); Say("°C", 37, t.ink, Modifier.padding(start = 9.dp, top = 4.dp), FontWeight.Normal) }
@@ -131,18 +144,19 @@ fun ClimatePanel(tone: Tone) {
             }
             Spacer(Modifier.height(if (wide) 13.dp else 96.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = if (wide) 40.dp else 0.dp), Arrangement.spacedBy(if (wide) 20.dp else 12.dp, Alignment.CenterHorizontally)) {
-                AcMode.entries.forEach { m ->
+                AcMode.entries.filter { m -> ClimateLink.device?.let { m in it.modes } != false }.forEach { m ->
                     val on = s.mode == m
                     val base = Modifier.weight(if (m == AcMode.AUTO) 213f else if (m == AcMode.FAN) 225f else 250f, wide.not()).then(if (wide) Modifier.widthIn(max = if (m == AcMode.AUTO) 213.dp else if (m == AcMode.FAN) 225.dp else 250.dp).fillMaxWidth() else Modifier.fillMaxWidth()).height(63.dp)
                     val face = if (on) Modifier.shadow(if (s.on) 14.dp else 0.dp, CircleShape, ambientColor = t.strong, spotColor = t.strong).clip(CircleShape).background(Brush.verticalGradient(if (s.on) listOf(t.strong, t.deep) else listOf(Color(0xFF6B7384), Color(0xFF545C6C)))).border(1.2.dp, Color(0x80FFFFFF), CircleShape) else Modifier.frost(t, 32.dp)
-                    Row(base.then(face).clickable { if (s.lock) Climate.tell(c, say("Child Lock is on", "Kunci kanak-kanak hidup")) else if (!s.on) Climate.tell(c, why(AcPart.FAN, AcBar.OFF)) else Climate.change(c, s.mode(m)) }.semantics { selected = on; role = Role.Button }, Arrangement.spacedBy(if (wide) 20.dp else 12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Box(base) { Box(face.fillMaxSize().clickable { if (s.lock) Climate.tell(c, say("Child Lock is on", "Kunci kanak-kanak hidup")) else if (!s.on) Climate.tell(c, why(AcPart.FAN, AcBar.OFF)) else Climate.change(c, s.mode(m)) }.semantics { selected = on; role = Role.Button }, Alignment.Center) {
                         val ink = if (on) Color.White else t.ink
-                        ModIcon(modeIcon(m), if (wide) 36.dp else 30.dp, ink); Say(modeName(m), if (wide) 21 else 19, ink)
-                    }
+                        if (cold > 0f || hot > 0f) ControlAir(cold, hot, t.light, time, m.ordinal, 5, 3, 46.dp, false)
+                        Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) { ModIcon(modeIcon(m), if (wide) 36.dp else 30.dp, ink); Say(modeName(m), if (wide) 21 else 19, ink) }
+                    }; if (cold > 0f) SnowCap(cold, m.ordinal, 11.dp, 7.dp) }
                 }
             }
             Spacer(Modifier.height(13.dp))
-            Functions(s, t, if (wide) 6 else 4)
+            Box(Modifier.fillMaxWidth()) { Functions(s, t, if (wide) 6 else 4, cold, hot, time); if (cold > 0f) SnowCap(cold, 4, 14.dp, 9.dp) }
         }
     }
 }
@@ -171,14 +185,16 @@ private fun WarmSlider(s: AcState, t: Tint, modifier: Modifier, set: (Int) -> Un
 }
 
 @Composable
-private fun Functions(s: AcState, t: Tint, columns: Int) = Column(Modifier.fillMaxWidth().frost(t, 34.dp).padding(horizontal = if (columns == 6) 24.dp else 14.dp).padding(top = 6.dp, bottom = 8.dp)) {
+private fun Functions(s: AcState, t: Tint, columns: Int, cold: Float, hot: Float, time: State<Float>) = Box(Modifier.fillMaxWidth().frost(t, 34.dp)) {
+    if (cold > 0f || hot > 0f) ControlAir(cold, hot, t.light, time, 7, if (s.folded) 10 else 38, if (s.folded) 6 else 13, 130.dp, !s.folded, Modifier.matchParentSize())
+    Column(Modifier.fillMaxWidth().padding(horizontal = if (columns == 6) 24.dp else 14.dp).padding(top = 6.dp, bottom = 8.dp)) {
     val c = LocalContext.current
     Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(CircleShape).clickable { Climate.own(c, s.copy(folded = !s.folded)) }.padding(horizontal = 6.dp, vertical = 7.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { LineIcon(if (s.folded) "hide" else "show", t.ink, 22.dp); Say("More Functions", 16, t.ink) }
         Spacer(Modifier.weight(1f))
         Row(Modifier.clip(CircleShape).clickable { Climate.change(c, s.copy(lock = !s.lock)) }.padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { val ink = if (s.lock) t.accent else t.soft; ModIcon(if (s.lock) "locked" else "unlock", 20.dp, ink); Say("Child Lock ${yes(s.lock)}", 14, ink) }
     }
-    if (!s.folded) AcPart.entries.filter { it !in s.hidden }.chunked(columns).forEachIndexed { row, parts ->
+    if (!s.folded) AcPart.entries.filter { it !in s.hidden && (it == AcPart.FAN || ClimateLink.device == null) }.chunked(columns).forEachIndexed { row, parts ->
         if (row > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(t.faint))
         Row(Modifier.fillMaxWidth().height(74.dp), verticalAlignment = Alignment.CenterVertically) {
             parts.forEachIndexed { i, p ->
@@ -187,6 +203,7 @@ private fun Functions(s: AcState, t: Tint, columns: Int) = Column(Modifier.fillM
             }
             repeat(columns - parts.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
     }
 }
 
@@ -211,7 +228,7 @@ private fun Cell(p: AcPart, s: AcState, t: Tint, modifier: Modifier, roomy: Bool
         @Composable fun head(text: String) = Text(text, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).widthIn(max = 220.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
         @Composable fun pick(name: String, on: Boolean, stay: Boolean = false, next: () -> AcState) = DropdownMenuItem({ Text(name) }, { Climate.change(c, next()); if (!stay) open = false }, trailingIcon = { if (on) LineIcon("check", MaterialTheme.colorScheme.primary, 18.dp) })
         when (p) {
-            AcPart.FAN -> AcFan.entries.filter { (it != AcFan.TURBO || s.bar(AcPart.TURBO) == null) && (it != AcFan.QUIET || s.bar(AcPart.QUIET) == null) }.forEach { f -> pick(f.label, s.fan == f) { s.fan(f) } }
+            AcPart.FAN -> AcFan.entries.filter { ClimateLink.device?.let { d -> it in d.fans } != false && (it != AcFan.TURBO || s.bar(AcPart.TURBO) == null) && (it != AcFan.QUIET || s.bar(AcPart.QUIET) == null) }.forEach { f -> pick(f.label, s.fan == f) { s.fan(f) } }
             AcPart.SWING -> { head("Up/Down"); pick("Swing", s.upDown, true) { s.swing(ud = true) }; pick("Hold still", !s.upDown, true) { s.swing(ud = false) }; head("Left/Right"); pick("Swing ", s.leftRight, true) { s.swing(lr = true) }; pick("Hold still ", !s.leftRight, true) { s.swing(lr = false) } }
             AcPart.FRESH -> AcAir.entries.forEach { a -> pick(when (a) { AcAir.OFF -> "Off"; AcAir.LOW -> "Low"; AcAir.MID -> "Mid"; AcAir.HIGH -> "High" }, s.fresh == a) { s.air(a) } }
             AcPart.TIMER -> {

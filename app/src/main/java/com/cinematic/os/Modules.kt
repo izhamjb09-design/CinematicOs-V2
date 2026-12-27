@@ -161,8 +161,17 @@ object Room {
         return floatArrayOf((w - iw * s) * if (tall) .47f else .5f, (box - ih * s) * if (tall) .5f else .64f, iw * s, ih * s)
     }
 }
+/** The bedroom in blue or in amber. Read only once it is needed, away from the screen's own thread. */
+@Composable
+fun roomShade(id: Int, wanted: Boolean): ImageBitmap? {
+    val c = LocalContext.current; var on by remember { mutableStateOf(false) }
+    if (wanted && !on) SideEffect { on = true }
+    return produceState<ImageBitmap?>(null, on) { if (on && value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { android.graphics.BitmapFactory.decodeResource(c.resources, id, android.graphics.BitmapFactory.Options().apply { inScaled = false })?.asImageBitmap() } }.value
+}
 @Composable
 fun RoomBackdrop() {
+    val icy by remember { derivedStateOf { Climate.chill > 0f } }; val warm by remember { derivedStateOf { Climate.warm > 0f } }
+    val cold = roomShade(R.drawable.room_cold, icy); val hot = roomShade(R.drawable.room_hot, warm)
     val picture = ImageBitmap.imageResource(R.drawable.room)
     val ground = MaterialTheme.colorScheme.background
     val light = ground.luminance() > .5f
@@ -172,12 +181,11 @@ fun RoomBackdrop() {
         val at = Room.place(picture.width, picture.height, size.width, size.height)
         val p = Room.part(density); val up = Room.scroll().coerceAtMost(size.height * 3) * .3f
         drawImage(picture, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = 1f - p * .86f, filterQuality = FilterQuality.Medium)
+        listOf(cold to Climate.chill, hot to Climate.warm).forEach { (shade, k) -> if (shade != null && k > 0f && p < 1f) drawImage(shade, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = k * (1f - p * .86f), filterQuality = FilterQuality.Medium) }
         val end = if (size.height > size.width) size.height * .7f - up else size.height - up
         val fade = if (size.height > size.width) .42f else p * .62f
         if (fade > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, ground), end - size.height * fade, end))
         if (end < size.height) drawRect(ground, Offset(0f, end), androidx.compose.ui.geometry.Size(size.width, size.height - end))
-        // Cold or warm light from the side of the aircond
-        listOf(Climate.cold * .42f to Color(0xFF9FDCFF), Climate.hot * .36f to Color(0xFFFF6A2E)).forEach { (k, c) -> if (k > 0f && p < 1f) drawRect(Brush.radialGradient(listOf(c.copy(alpha = k * (1f - p)), Color.Transparent), Offset(size.width * .88f, size.height * .3f), size.width * .68f)) }
         // The words of the tabs stay readable
         drawRect(Brush.verticalGradient(0f to ground.copy(alpha = if (light) .75f else .68f), .13f to ground.copy(alpha = .28f), .3f to Color.Transparent))
         if (light) drawRect(Brush.verticalGradient(.62f to Color.Transparent, .92f to ground.copy(alpha = .75f)))
@@ -185,7 +193,7 @@ fun RoomBackdrop() {
 }
 /** Frosted glass: the part of the bedroom behind it, blurred beforehand, under a tint. Nothing has to be blurred while the page moves. */
 fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = composed {
-    val soft = ImageBitmap.imageResource(R.drawable.room_soft)
+    val soft = ImageBitmap.imageResource(R.drawable.room_soft); val softCold = ImageBitmap.imageResource(R.drawable.room_soft_cold); val softHot = ImageBitmap.imageResource(R.drawable.room_soft_hot)
     val screen = androidx.compose.ui.platform.LocalView.current.rootView
     val shape = RoundedCornerShape(radius)
     var where by remember { mutableStateOf(Offset.Zero) }
@@ -196,6 +204,7 @@ fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = c
             val at = Room.place(soft.width, soft.height, w, h); val up = if (fixed) 0f else Room.scroll().coerceAtMost(h * 3) * .3f
             drawRect(ground)
             drawImage(soft, dstOffset = IntOffset((at[0] - where.x).toInt(), (at[1] - up - where.y).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = if (fixed) 1f else 1f - Room.part(density) * .86f, filterQuality = FilterQuality.Medium)
+            if (!fixed) listOf(softCold to Climate.chill, softHot to Climate.warm).forEach { (shade, k) -> if (k > 0f) drawImage(shade, dstOffset = IntOffset((at[0] - where.x).toInt(), (at[1] - up - where.y).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = k * (1f - Room.part(density) * .86f), filterQuality = FilterQuality.Medium) }
             drawRect(if (tint.light) Brush.linearGradient(listOf(Color(0xD9FFFFFF), Color(0xA6FFFFFF), Color(0xA6F4EFE8))) else Brush.linearGradient(listOf(Color(0x38FFFFFF), Color(0x8F3A3642), Color(0xA3262430))))
         } else drawRect(if (tint.light) Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xCCF4EFE8))) else Brush.linearGradient(listOf(Color(0xC2595663), Color(0xCC34313D), Color(0xD126242F))))
     }.border(1.2.dp, Brush.linearGradient(if (tint.light) listOf(Color(0xE6FFFFFF), Color(0x99FFFFFF)) else listOf(Color(0x73FFFFFF), Color(0x38FFFFFF))), shape)
