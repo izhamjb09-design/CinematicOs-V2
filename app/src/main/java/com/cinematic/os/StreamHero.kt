@@ -172,7 +172,7 @@ fun MovingPoster(key: String, first: Scene, video: String, live: Boolean, modifi
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, tall: Dp, choose: (Source) -> Unit, add: () -> Unit, openApp: (App) -> Unit) {
+fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active: Boolean, tall: Dp, choose: (Source) -> Unit, add: () -> Unit, watch: Set<String>, keep: (String) -> Unit, openApp: (App) -> Unit) {
     val context = LocalContext.current
     val t = state.now
     val reel = state.reel
@@ -182,23 +182,29 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
         delay(maxOf(config.seconds, 8) * 1000L)
         state.alone++; reel.settle(1, calm, state::turn)
     }
-    val tube = LocalTube.current
+    val tube = LocalTube.current; var details by remember(t?.key) { mutableStateOf(false) }; if (details && t != null) ContentDetails(t, config.quality, t.title in watch, { keep(t.title) }) { details = false }
     val home = t?.let { homeOf(it.source, apps) }
     val app = home?.let { h -> state.sources.firstOrNull { it.name == h.name }?.app ?: apps.firstOrNull { it.real == h.pkg || it.pkg == h.pkg } }
     PosterWords(reel, state.many, tall, { dir -> state.alone = 0; state.turn(dir) }, null,
         when { t == null -> ""; t.channel.isNotEmpty() && t.video.isNotEmpty() -> say("Picture: official channel of ", "Gambar: saluran rasmi ") + t.channel; t.show > 0 -> say("Picture: TVmaze", "Gambar: TVmaze"); else -> "" },
-        state.list?.size ?: 0, state.list.orEmpty().indexOfFirst { it.key == t?.key }, top = {
+        state.list?.size ?: 0, state.list.orEmpty().indexOfFirst { it.key == t?.key }, foot = {
+            // Five posters of this app, how far along they are, and what can be done with this one
+            val list = state.list.orEmpty(); val at = list.indexOfFirst { it.key == t?.key }.coerceAtLeast(0); val first = (at / 5 * 5).coerceAtMost((list.size - 5).coerceAtLeast(0))
+            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(9.dp)) { list.drop(first).take(5).forEach { c -> val on = c.key == t?.key; val shape = RoundedCornerShape(14.dp); Box(Modifier.size(112.dp, 72.dp).clip(shape).then(if (on) Modifier.border(2.dp, Color.White, shape) else Modifier).clickable(onClickLabel = c.title) { state.alone = 0; state.show(c) }.semantics { contentDescription = c.title; selected = on }) { ContentPicture(c, 2, Modifier.fillMaxSize().graphicsLayer { alpha = if (on) 1f else .62f }) } } }
+                if (t != null) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { val saved = t.title in watch; listOf(Triple(if (saved) "heartf" else "heart", if (saved) say("In watchlist", "Dalam senarai tonton") else say("Add to watchlist", "Tambah ke senarai tonton")) { keep(t.title) }, Triple("info", say("Details", "Butiran")) { details = true }).forEach { (icon, name, click) -> Box(Modifier.size(54.dp).crystal(27.dp, Tone.DARK, GlassKind.CLEAR).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 24.dp, Color.White) } } } }
+                if (list.size > 1) { val k by animateFloatAsState((at + 1f) / list.size, tween(420), label = "place"); androidx.compose.foundation.Canvas(Modifier.size(150.dp, 3.dp)) { val r = androidx.compose.ui.geometry.CornerRadius(size.height); drawRoundRect(Color.White.copy(alpha = .28f), cornerRadius = r); drawRoundRect(Color.White, size = androidx.compose.ui.geometry.Size(size.width * k, size.height), cornerRadius = r) } } } }, top = {
         // The apps stand right below the tabs
-        val look = LocalIconLook.current; val pack = LocalIconPack.current; val high = 46.dp * look.scale
+        val look = LocalIconLook.current; val pack = LocalIconPack.current; val high = LocalLook.current.top.dp
         val wide = if (isCardPack(pack)) look.ratio else if (pack == 7) 1.5f else 1f
-        val named = !isCardPack(pack) || look.name == 0 || look.name == 1 && (look.form == 2 || high < 46.dp)
-        FlowRow(Modifier.offset(x = (-11).dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val named = !isCardPack(pack) || look.name == 0 || look.name == 1 && (look.form == 2 || high < 28.dp)
+        FlowRow(Modifier.offset(x = (-9).dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             state.sources.forEach { s ->
                 val own = s.app ?: apps.firstOrNull { it.real in s.pkgs }
                 val on = s.name == state.source.name
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { state.alone = 0; choose(s) }.semantics { selected = on }.padding(5.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { state.alone = 0; choose(s) }.semantics { selected = on }.padding(4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                     // The same card as in the Apps tab, with every icon setting; the chosen one has a white line around it
-                    Box(Modifier.border(3.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape((high + 10.dp) / 2 * (look.round / 100f))).padding(5.dp)) {
+                    Box(Modifier.border(2.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape((high + 8.dp) / 2 * (look.round / 100f))).padding(4.dp)) {
                         if (own != null) AppIcon(own, if (named) null else s.name, high, card = true)
                         else Box(Modifier.size(high * wide, high).clip(look.corner(high)).background(Color(0xCC1A2030)), Alignment.Center) { Text(s.name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge) }
                     }
@@ -206,7 +212,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                 }
             }
             // An added app gets posters of its own at once
-            Box(Modifier.padding(10.dp).size(high * wide, high).clip(look.corner(high)).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), look.corner(high)).clickable(onClick = add).semantics { contentDescription = say("Add app", "Tambah app") }, Alignment.Center) { LineIcon("plus", Color.White, 18.dp) }
+            Box(Modifier.padding(8.dp).size(high * wide, high).clip(look.corner(high)).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), look.corner(high)).clickable(onClick = add).semantics { contentDescription = say("Add app", "Tambah app") }, Alignment.Center) { LineIcon("plus", Color.White, 18.dp) }
         }
     }) {
         fun words(c: Content) = Words(c.key, c.title, (listOf(c.source) + c.facts).joinToString("  ·  "), c.short)
@@ -222,6 +228,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                     Text(if (youtube) tube.name?.let { say("Open ", "Buka ") + it } ?: say("Choose YouTube app", "Pilih app YouTube") else (if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
                 }
             }
+            Glassy({ details = true }) { Text(say("Details", "Butiran")) }
             if (youtube && tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
         }
     }
@@ -229,7 +236,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
 
 /** The area over a full-screen poster, used by the Movies and Kids tabs: [top] below the tabs, words at the bottom left, dots at the bottom right. */
 @Composable
-fun PosterWords(reel: Reel, many: Boolean, tall: Dp, turn: (Int) -> Unit, tap: (() -> Unit)?, credit: String, count: Int, at: Int, top: @Composable () -> Unit = {}, words: @Composable ColumnScope.() -> Unit) {
+fun PosterWords(reel: Reel, many: Boolean, tall: Dp, turn: (Int) -> Unit, tap: (() -> Unit)?, credit: String, count: Int, at: Int, foot: (@Composable () -> Unit)? = null, top: @Composable () -> Unit = {}, words: @Composable ColumnScope.() -> Unit) {
     val calm = LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = tall).posterDrag(reel, many, calm, turn).then(if (tap == null) Modifier else Modifier.posterTap(say("Open", "Buka"), tap)), Alignment.BottomStart) {
@@ -239,9 +246,10 @@ fun PosterWords(reel: Reel, many: Boolean, tall: Dp, turn: (Int) -> Unit, tap: (
                 Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 24.dp)) { top() }
                 Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.widthIn(max = room), Arrangement.spacedBy(16.dp), content = words)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    foot?.invoke()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         Text(credit, Modifier.weight(1f), color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-                        ReelDots(count, at)
+                        if (foot == null) ReelDots(count, at)
                     }
                 }
             }
@@ -292,7 +300,7 @@ private fun TitleBlock(w: Words, seen: Boolean) {
     val shade = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = .55f), androidx.compose.ui.geometry.Offset(0f, 2f), 18f)
     // The words outside the screen are not read out
     Column(if (seen) Modifier else Modifier.clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val size = when { w.title.length <= 26 -> MaterialTheme.typography.displayMedium; w.title.length <= 52 -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineMedium }
+        val size = when { w.title.length <= 18 -> MaterialTheme.typography.displayLarge; w.title.length <= 30 -> MaterialTheme.typography.displayMedium; w.title.length <= 52 -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineMedium }
         Text(w.title, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = size.copy(shadow = shade))
         if (w.line.isNotEmpty()) Text(w.line, color = Color.White.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(shadow = shade))
         if (w.about.isNotEmpty()) Text(w.about, color = Color.White.copy(alpha = .86f), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(shadow = shade))

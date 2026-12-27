@@ -30,9 +30,10 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
     /** Light under the finger, 0 still to 2 lively, fading edges */ val touch: Boolean = true, val live: Int = 1, val fade: Boolean = true,
     /** Notifications beside the controls */ val duo: Boolean = true, /** Apps in a row; 0 as many as fit */ val row: Int = 6, /** Height of the app cards in the Movies tab, in dp */ val top: Int = 32,
     val style: Style = Style.GLASS, val scheme: Int = 0, /** How much of the wallpaper comes through, in percent */ val through: Int = 100, val shadow: Int = 40,
-    /** Percent of the usual speed of every movement */ val speed: Int = 100, /** Size of the words in percent */ val words: Int = 100, /** An accent colour of the person's own as ARGB, 0 none */ val accent: Int = 0) {
+    /** Percent of the usual speed of every movement */ val speed: Int = 100, /** Size of the words in percent */ val words: Int = 100, /** An accent colour of the person's own as ARGB, 0 none */ val accent: Int = 0,
+    /** Water drop when an app opens; light while it loads: 0 never, 1 heavy apps, 2 all; water over the album for the next song */ val open: Boolean = true, val load: Int = 1, val song: Boolean = true) {
     val classic get() = style == Style.CLASSIC
-    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent).joinToString("\n") { "${it.first}=${it.second}" }
+    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song)).joinToString("\n") { "${it.first}=${it.second}" }
     fun light(theme: Boolean, hour: Int, system: Boolean = false) = when (shade) { Shade.THEME -> theme; Shade.SYSTEM -> system; Shade.DARK -> false; Shade.LIGHT -> true; Shade.TIME -> hour in 7..18 }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -41,7 +42,7 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
             fun num(k: String, other: Int, range: IntRange) = v[k]?.toIntOrNull()?.coerceIn(range) ?: other
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
             return GlassLook(GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, num("blur", d.blur, 0..100), num("body", d.body, 0..100), num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
-                on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0)
+                on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0, on("open", true), num("load", 1, 0..2), on("song", true))
         }
     }
 }

@@ -27,6 +27,8 @@ val LocalSongWall = compositionLocalOf { 2 }
 
 /** The song the player shows now, for the wallpaper behind the whole Music tab. */
 object SongNow {
+    /** The next song spreads from below, the one before from above. */
+    var onward by mutableStateOf(true)
     var key by mutableStateOf("")
     var art by mutableStateOf<Bitmap?>(null)
     var playing by mutableStateOf(false)

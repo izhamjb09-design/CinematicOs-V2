@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 
 /** The speed of every movement in the launcher, as chosen under Appearance. 1 is the usual one; larger takes longer. */
 object SpeedScale : MotionDurationScale { override var scaleFactor by mutableFloatStateOf(1f) }
+@OptIn(androidx.compose.ui.InternalComposeUiApi::class)
 fun android.view.View.speedRecomposer(owner: androidx.lifecycle.LifecycleOwner): androidx.compose.runtime.CompositionContext = createLifecycleAwareWindowRecomposer(SpeedScale, owner.lifecycle)
 
 /** One of the painted wallpapers behind Home instead of the bedroom. It darkens towards the lower part of the page as the bedroom does. */

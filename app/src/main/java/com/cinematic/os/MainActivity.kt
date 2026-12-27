@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) backFromApp = 0L
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) { backFromApp = 0L; pressedAt = Offset(event.x, event.y) }
         if (sideSwipe(event)) return true
         when (event.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> { val d = resources.displayMetrics.density; edgeTouch = edgeLevel > 0 && event.rawY < 40 * d; edgeStart = event.rawY; edgeX = event.rawX; edgeOpen = event.rawY < EdgeRule.band(edgeLevel) * d }
@@ -206,8 +206,7 @@ class MainActivity : ComponentActivity() {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
         ClimateLink.start(this); AcClock.start(this)
-        window.decorView.compositionContext = window.decorView.speedRecomposer(this)
-        setContent {
+        setContent(window.decorView.speedRecomposer(this)) {
             val prefs by vm.prefs.collectAsState()
             SideEffect { malay = prefs.english == 0 }
             val theme = themes.getOrElse(prefs.theme) { themes[0] }
@@ -232,7 +231,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
-    override fun onResume() { super.onResume(); lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
+    override fun onResume() { super.onResume(); if (goneAt > 0L) Diving.back++; lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
         android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard() }
     @Deprecated("Every way of opening something from this screen ends here") override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { leave(); @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
     override fun onPause() { vm.visible = false; goneAt = android.os.SystemClock.uptimeMillis(); EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
@@ -267,9 +266,18 @@ class MainActivity : ComponentActivity() {
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
         .onFailure { Toast.makeText(this, "This can't be opened on this device", Toast.LENGTH_SHORT).show() }
 
+    /** Where the finger went down last, in pixels of the window. */
+    private var pressedAt = Offset.Zero
     private fun open(app: App) {
+        val look = GlassLook.decode(vm.prefs.value.glass)
+        if (Diving.now != null) return
+        if (!look.open || still || !vm.visible) { launch(app); return }
+        val p = vm.prefs.value; val sort = sortOf(app.real, app.name, p.isGame(app), p.isVideo(app)); val w = window.decorView
+        Diving.now = Dive(app, if (pressedAt == Offset.Zero) Offset(w.width / 2f, w.height / 2f) else pressedAt, loads(look.load, sort, app.inner.isNotEmpty()), sort) { launch(app) }
+    }
+    private fun launch(app: App): Boolean {
         // The app starts first; the list of recent apps is saved once its window is up
-        if (VirtualAppBridge.open(this, app.pkg, app.name).also { if (it) leave() }) window.decorView.postDelayed({ vm.opened(app.pkg) }, 700)
+        val ok = VirtualAppBridge.open(this, app.pkg, app.name); if (ok) { leave(); window.decorView.postDelayed({ vm.opened(app.pkg) }, 700) }; return ok
     }
 
     private fun pin(app: App) {
@@ -493,7 +501,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             // In view means: more than half of the player is on the screen and nothing lies over it
                             val near by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 170 * resources.displayMetrics.density } }
-                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), with(LocalDensity.current) { high.toDp() }.let { h -> if (resources.configuration.screenHeightDp > resources.configuration.screenWidthDp) h * .6f else (h - 188.dp).coerceAtLeast(360.dp) }, { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, openFilm)
+                            StreamHero(streams, prefs.stream, shown, near && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty(), with(LocalDensity.current) { high.toDp() }.let { h -> if (resources.configuration.screenHeightDp > resources.configuration.screenWidthDp) h * .6f else (h - foot).coerceAtLeast(360.dp) }, { s -> vm.update(MOVIE) { s.key } }, { picker = "video" }, prefs.watch, keep, openFilm)
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) { PosterRow(streams, prefs.stream.quality, prefs.watch, keep, pick) }
                         item(span = { GridItemSpan(maxLineSpan) }) { FilmApps(streaming, streams.now?.source, openFilm) { picker = "video" } }
@@ -503,7 +511,7 @@ class MainActivity : ComponentActivity() {
                     }
                     "Music" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            MusicTab(shown.sortedByDescending { it.real in music }, prefs.player, prefs.lyrics == 1, with(LocalDensity.current) { high.toDp() } - maxOf(foot, 84.dp), prefs.songWide == 1, { n -> vm.update(SYS) { sys.copy(player = n).encode() } }, vm::setPlayer, ::open)
+                            MusicTab(shown.sortedByDescending { it.real in music }, prefs.player, prefs.lyrics == 1, with(LocalDensity.current) { high.toDp() } - foot, prefs.songWide == 1, { n -> vm.update(SYS) { sys.copy(player = n).encode() } }, vm::setPlayer, ::open)
                         }
                     }
                     "Gaming" -> {
@@ -689,7 +697,7 @@ class MainActivity : ComponentActivity() {
         AnimatedVisibility(studio, enter = fadeIn(tween(260)), exit = fadeOut(tween(200))) { LockStudio(remember(prefs.lock) { LockConfig.decode(prefs.lock) }, prefs.city, { n -> vm.update(LOCK) { n.encode() } }) { studio = false } }
         LiveIsland(mods, controls || alerts || studio || menu.isNotEmpty() && menu != "island" || gallery.isNotEmpty() || SongNow.full || connect || system || center || widget >= 0 || picker.isNotEmpty() || tab == "Music" || tab == "Kids", false)
         if (ClimateLink.picking) PanelTheme { AircondPicker(apps, ::open) { menu = "climate" } }
-        SideArrow(sideBack)
+        SideArrow(sideBack); WaterDive()
         if (effects) TouchFxLayer(fx, if (perf.particles) fxConfig else fxConfig.copy(particles = false), Modifier.fillMaxSize())
         // Swipe down from the top edge: notifications on the left half, Control Center on the right half
         var pull by remember { mutableFloatStateOf(0f) }
@@ -724,27 +732,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Tile(app: App, prefs: Prefs) {
         var menu by remember { mutableStateOf(false) }
-        val flip = remember { Animatable(0f) }
-        val scope = rememberCoroutineScope()
-        val perf = LocalPerf.current
-        Box(Modifier.graphicsLayer {
-            rotationY = flip.value * 75f
-            scaleX = 1f + flip.value * .35f
-            scaleY = 1f + flip.value * .35f
-            alpha = 1f - flip.value * .5f
-            cameraDistance = 12f * density
-        }) {
+        Box {
             val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val held by source.collectIsPressedAsState()
             val lift by animateFloatAsState(if (held && LocalHomeAnim.current > 0) 1.07f else 1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium), label = "lift")
             Column(Modifier.graphicsLayer { scaleX = lift; scaleY = lift }.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                 .combinedClickable(source, androidx.compose.material3.ripple(), onClick = {
-                    if (perf.level == AnimLevel.LOW || perf.reducedMotion) open(app)
-                    else if (!flip.isRunning) {
-                        // The turn plays while the app is already starting, so it costs no time
-                        open(app)
-                        scope.launch { flip.animateTo(1f, tween(220)); delay(500); flip.snapTo(0f) }
-                    }
+                    open(app)
                 }, onLongClick = { menu = true })
                 .padding(if (isCardPack(prefs.icons)) 6.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.ambient()) { AppIcon(app, if (isCardPack(prefs.icons)) app.name else null, 72.dp * LocalIconLook.current.scale) }

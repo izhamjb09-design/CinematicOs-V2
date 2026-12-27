@@ -176,7 +176,7 @@ fun Pane.brush() = Brush.linearGradient(listOf(Color(a), Color(b), Color(c)))
 fun DrawScope.rim(p: Pane, radius: Float) {
     val r = CornerRadius(minOf(radius, size.minDimension / 2)); val one = 1.dp.toPx()
     drawRoundRect(Color.White.copy(alpha = p.edge * .62f), Offset(one / 2, one / 2), Size(size.width - one, size.height - one), r, Stroke(one))
-    val w = 1.7.dp.toPx(); val i = one + w / 2; if (p.shine > 0f && size.minDimension > 4 * i) drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = .62f * p.shine), .34f to Color.White.copy(alpha = .06f * p.shine), .7f to Color.White.copy(alpha = .02f), 1f to Color.White.copy(alpha = .34f * p.shine)), Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius((r.x - i).coerceAtLeast(0f)), Stroke(w))
+    val w = 1.7.dp.toPx(); val i = one + w / 2; if (p.shine > 0f && size.minDimension > 4 * i) drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = .62f * p.shine), .34f to Color.White.copy(alpha = .06f * p.shine), .7f to Color.White.copy(alpha = .02f), 1f to Color.White.copy(alpha = .34f * p.shine)), Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius((r.x - i).coerceAtLeast(0f)), style = Stroke(w))
 }
 /** A picture that fills the whole screen, drawn from inside a part of it at [where]. */
 fun DrawScope.screenPicture(b: ImageBitmap, where: Offset, w: Float, h: Float, alpha: Float = 1f) { val s = maxOf(w / b.width, h / b.height)
@@ -197,7 +197,7 @@ fun Modifier.crystal(size: Dp, tone: Tone = Tone.FOLLOW, kind: GlassKind? = null
         if (show) { screenPicture(soft!!, where, screen.width.toFloat(), screen.height.toFloat()); if (look.through < 100) drawRect(ground.copy(alpha = 1f - look.through / 100f)) } else if (soft == null) drawRect(if (t.light) Color(0xB8F4F1EE) else Color(0xB81B1E2C))
         drawRect(brush)
     }.drawWithContent { drawContent(); rim(p, radius.toPx())
-        if (sheen && Sheen.at >= 0f) { val x = (Sheen.at * 1.5f - .25f) * screen.width - where.x; val w = 90.dp.toPx(); if (x > -w && x < size.width + w) drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .13f), Color.Transparent), Offset(x - w, 0f), Offset(x + w, w * .5f))) } }
+        if (sheen && Sheen.at >= 0f) { val x = (Sheen.at * 1.5f - .25f) * screen.width - where.x; val w = 90.dp.toPx(); if (x > -w && x < this.size.width + w) drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .13f), Color.Transparent), Offset(x - w, 0f), Offset(x + w, w * .5f))) } }
 }
 
 // ---- Under the finger ----

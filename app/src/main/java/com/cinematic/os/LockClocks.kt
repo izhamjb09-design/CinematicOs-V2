@@ -55,7 +55,8 @@ private fun D(text: String, size: Number = 24, color: Color = LocalLetter.curren
 @Composable
 fun FaceClock(look: LockLook, now: LocalDateTime, locale: Locale, wide: Boolean, text: TextAlign) {
     val l = LocalLetter.current; val m = look.made; val k = look.size / 100f; val ink = l.ink; val accent = l.accent
-    fun f(p: String) = now.format(DateTimeFormatter.ofPattern(p, locale)); val hm = f("HH:mm"); val h = f("HH"); val mm = f("mm"); val date = f("EEEE, d MMMM"); val small = if (wide) 1f else .8f
+    fun f(p: String): String { return now.format(DateTimeFormatter.ofPattern(p, locale)) }
+    val hm = f("HH:mm"); val h = f("HH"); val mm = f("mm"); val date = f("EEEE, d MMMM"); val small = if (wide) 1f else .8f
     val day = (now.hour * 60 + now.minute) / 1440f
     when (look.clock) {
         LockClock.DIGITAL -> { D(date); N(168 * small, hm, m) }

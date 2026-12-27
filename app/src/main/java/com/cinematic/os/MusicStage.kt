@@ -144,55 +144,56 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
     val seek: ((Long) -> Unit)? = if (track != null && track.length > 0) { ms -> runCatching { track.player.transportControls.seekTo(ms.coerceIn(0L, track.length)) } } else null
     SideEffect { SongNow.words = words; SongNow.line = line; SongNow.shift = shift; SongNow.seek = seek?.let { go -> { at: Long -> go(at - shift) } }
         SongNow.move = { by -> shift = (shift + by).coerceIn(-15_000L, 15_000L); LyricBook.shift(context, song, shift) } }
-    val theme = MaterialTheme.colorScheme.primary
-    val card = if (bare) Modifier else {
-        val two = remember(track?.look, theme) { coverColours(track?.art) ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)) }
-        Modifier.clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(two.first, two.second))).padding(22.dp)
-    }
+    val theme = MaterialTheme.colorScheme.primary; val glass = style == 8; val classic = LocalLook.current.classic; var choosing by remember { mutableStateOf(false) }
+    val two = remember(track?.look, theme) { coverColours(track?.art) ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)) }
+    val panel = RoundedCornerShape(if (classic) 20.dp else 36.dp)
+    val ground = if (classic) Modifier.background(Color(0xFF1A1D24)) else (if (bare) Modifier else Modifier.background(Brush.linearGradient(listOf(two.first, two.second)))).background(Brush.linearGradient(0f to Color(0x24FFFFFF), .4f to Color(0x7320243A), 1f to Color(0x80141A3A)))
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        BoxWithConstraints(card.fillMaxWidth()) {
-            val wide = maxWidth > 760.dp
-            val side = (if (wide) minOf(maxWidth * .44f, room - (PLAYER_HEIGHT[style] + 28).dp - if (bare) 0.dp else 44.dp) else minOf(maxWidth * .62f, 460.dp)).coerceIn(220.dp, 640.dp)
-            val main = minOf(if (wide) maxWidth.value * .046f else maxWidth.value * .062f, 58f).coerceAtLeast(28f).sp
-            val between = (maxWidth * .045f).coerceIn(28.dp, 60.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(between), Alignment.CenterVertically) {
-                    Cover(track, app, apps, selected, side, select, openApp)
-                    Words(words, line, main, lyrics && !title.isNullOrBlank(), Modifier.weight(1f).height(side))
-                } else {
-                    Cover(track, app, apps, selected, side, select, openApp)
-                    if (lyrics) Words(words, line, main, !title.isNullOrBlank(), Modifier.fillMaxWidth().height(300.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val wide = maxWidth > 760.dp; val low = if (glass) 118 else PLAYER_HEIGHT[style] + 6
+            val tall = (room - (low + 12).dp).coerceIn(300.dp, 660.dp)
+            val main = minOf(if (wide) maxWidth.value * .04f else maxWidth.value * .062f, 52f).coerceAtLeast(28f).sp
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                @Composable fun source() = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Beats(track?.playing == true); Text(if (track != null) say("Playing from ", "Dimainkan dari ") + (app?.name ?: "") else app?.name.orEmpty(), Modifier.weight(1f), color = Color.White.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    Box(Modifier.height(42.dp).clip(CircleShape).background(Color(0x24FFFFFF)).clickable { choosing = !choosing }.padding(horizontal = 17.dp), Alignment.Center) { Text(say("Change", "Tukar"), style = MaterialTheme.typography.labelLarge) } }
+                if (wide) Row(Modifier.fillMaxWidth().height(tall).clip(panel).then(ground).border(1.2.dp, Color(0x40FFFFFF), panel)) {
+                    Cover(track, app, apps, selected, Modifier.width(minOf(maxWidth * .46f, tall * 1.06f)).fillMaxHeight(), !glass, choosing, { choosing = it }, select, openApp)
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(start = 40.dp, end = 30.dp, top = 22.dp, bottom = 20.dp)) { source(); Words(words, line, main, lyrics && !title.isNullOrBlank(), Modifier.fillMaxWidth().weight(1f)) }
+                } else Column(Modifier.fillMaxWidth().clip(panel).then(ground).border(1.2.dp, Color(0x40FFFFFF), panel), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Cover(track, app, apps, selected, Modifier.fillMaxWidth().height(minOf(maxWidth * .62f, 460.dp)), !glass, choosing, { choosing = it }, select, openApp)
+                    Column(Modifier.padding(horizontal = 24.dp, vertical = 18.dp)) { source(); if (lyrics) Words(words, line, main, !title.isNullOrBlank(), Modifier.fillMaxWidth().height(300.dp)) }
                 }
                 Controls(track, app, wide, words.lyrics?.let { it.timed && it.lines.size > 1 } == true, shift, seek, openApp, style) { restyle((style + 1) % PLAYER_STYLES.size) }
             }
         }
     }
 }
+/** Four bars that move while something plays. */
+@Composable
+private fun Beats(on: Boolean) { val loop = rememberSlowLoop(4000, on && !LocalPerf.current.reducedMotion); val c = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(23.dp, 20.dp)) { val v = (loop?.value ?: 0f) * 2 * Math.PI.toFloat(); val w = 3.5.dp.toPx(); repeat(4) { i -> val h = size.height * if (loop == null) .25f else .3f + .35f * (1f + kotlin.math.sin(v * (4 + i) + i * 1.9f)); drawRoundRect(c, Offset(i * w * 1.85f, size.height - h), Size(w, h), CornerRadius(w / 2)) } } }
 
 /** The cover with the song's name on it and, in its corner, the app it plays in. A press on that corner chooses another app. */
 @Composable
-private fun Cover(track: Track?, app: App?, apps: List<App>, selected: String, side: Dp, select: (String) -> Unit, openApp: (App) -> Unit) {
+private fun Cover(track: Track?, app: App?, apps: List<App>, selected: String, modifier: Modifier, named: Boolean, choosing: Boolean, choose: (Boolean) -> Unit, select: (String) -> Unit, openApp: (App) -> Unit) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(28.dp)
-    var choosing by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (track?.going == true) 1f else .97f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessLow), label = "cover")
-    Box(Modifier.size(side).graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).background(Color.White.copy(alpha = .12f)).border(2.dp, Color.White.copy(alpha = .5f), shape).clickable(enabled = app != null && !choosing) { app?.let(openApp) }) {
+    Box(modifier.clip(RoundedCornerShape(if (LocalLook.current.classic) 18.dp else 34.dp)).background(Color.White.copy(alpha = .1f)).clickable(enabled = app != null && !choosing) { app?.let(openApp) }) {
         // Only another picture is faded in. The same one in a new copy stays as it is, and a sharper copy simply takes its place
         val pictures = remember { HashMap<Int, Bitmap>() }
         val look = track?.look ?: 0
         track?.art?.let { pictures[look] = it }
-        FadeOver(look, 450, Modifier.fillMaxSize()) { id ->
+        WaterOver(look, SongNow.onward, LocalLook.current.song && !LocalPerf.current.let { it.level == AnimLevel.LOW || it.reducedMotion }, Modifier.fillMaxSize()) { id ->
             val art = pictures[id]
-            LaunchedEffect(look) { delay(900); pictures.keys.retainAll(setOf(look)) }
+            LaunchedEffect(look) { delay(2600); pictures.keys.retainAll(setOf(look)) }
             if (id != 0 && art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xFF39404E)), Alignment.Center) { LineIcon("music", Color.White, 72.dp) }
         }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .74f)))).padding(start = 24.dp, end = 24.dp, top = 64.dp, bottom = 20.dp)) {
+        if (named) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .74f)))).padding(start = 24.dp, end = 24.dp, top = 64.dp, bottom = 20.dp)) {
             Text(track?.title ?: say("Choose a song", "Pilih satu lagu"), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium)
             if (!track?.artist.isNullOrEmpty()) Text(track!!.artist, color = Color.White.copy(alpha = .86f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
         }
         val sources = remember(apps) { musicApps(context, apps) }
-        if (choosing) Column(Modifier.fillMaxSize().background(Color(0xF0101319)).clickable(remember { MutableInteractionSource() }, null) { choosing = false }.padding(top = 72.dp, start = 14.dp, end = 14.dp, bottom = 14.dp).verticalScroll(rememberScrollState())) {
-            @Composable fun choice(name: String, icon: ImageBitmap?, on: Boolean, click: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Color.White.copy(alpha = .16f) else Color.Transparent).clickable { click(); choosing = false }.heightIn(min = 52.dp).padding(horizontal = 14.dp),
+        if (choosing) Column(Modifier.fillMaxSize().background(Color(0xF0101319)).clickable(remember { MutableInteractionSource() }, null) { choose(false) }.padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 14.dp).verticalScroll(rememberScrollState())) {
+            @Composable fun choice(name: String, icon: ImageBitmap?, on: Boolean, click: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Color.White.copy(alpha = .16f) else Color.Transparent).clickable { click(); choose(false) }.heightIn(min = 52.dp).padding(horizontal = 14.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 if (icon != null) Image(icon, null, Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))) else Box(Modifier.size(28.dp), Alignment.Center) { LineIcon("music", Color.White, 20.dp) }
                 Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
@@ -200,11 +201,6 @@ private fun Cover(track: Track?, app: App?, apps: List<App>, selected: String, s
             }
             choice(say("Auto: the app that plays", "Auto: app yang sedang main"), null, selected.isEmpty()) { select("") }
             sources.forEach { a -> choice(a.name, a.icon, selected == a.pkg) { select(a.pkg) } }
-        }
-        Row(Modifier.padding(14.dp).clip(CircleShape).background(Color.Black.copy(alpha = .58f)).clickable(onClickLabel = say("Choose the music app", "Pilih app muzik")) { choosing = !choosing }.heightIn(min = 44.dp).padding(start = 10.dp, end = 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-            if (app != null) Image(app.icon, null, Modifier.size(26.dp).clip(RoundedCornerShape(8.dp))) else LineIcon("music", Color.White, 18.dp)
-            Text(app?.name ?: say("Music app", "App muzik"), maxLines = 1, style = MaterialTheme.typography.labelLarge)
-            LineIcon("hide", Color.White.copy(alpha = .8f), 14.dp)
         }
     }
 }
@@ -360,9 +356,9 @@ private fun LineSlider(value: Float, name: String, ink: Color, modifier: Modifie
 }
 
 /** The looks of the control bar. Every one of them has the same functions. */
-val PLAYER_STYLES get() = listOf(say("Ruler", "Pembaris"), say("Capsule", "Kapsul"), say("Wave", "Gelombang"), "Dail", say("Cassette", "Kaset"), "Minimal", "Neon", say("Dots", "Titik"))
+val PLAYER_STYLES get() = listOf(say("Ruler", "Pembaris"), say("Capsule", "Kapsul"), say("Wave", "Gelombang"), "Dail", say("Cassette", "Kaset"), "Minimal", "Neon", say("Dots", "Titik"), say("Glass", "Kaca"))
 /** Height of each on a wide screen, so the cover above it can be as large as possible. */
-internal val PLAYER_HEIGHT = listOf(144, 94, 144, 144, 178, 140, 148, 148)
+internal val PLAYER_HEIGHT = listOf(144, 94, 144, 144, 178, 140, 148, 148, 118)
 private val PAPER = Brush.verticalGradient(listOf(Color(0xFFE9DFC9), Color(0xFFCDBF9F)))
 private val COCOA = Color(0xFF2A241A)
 
@@ -408,8 +404,8 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     val play = { if (playing) MusicWake.pause(track?.player) else MusicWake.play(context, track?.player, app?.pkg) { app?.let(openApp) }; Unit }
     val word = if (playing) tr("Pause") else tr("Play")
     @Composable fun key(icon: String, label: String, on: Boolean, size: Dp = 26.dp, click: () -> Unit) = IconButton(click, Modifier.size(if (wide) 52.dp else 46.dp).semantics { contentDescription = label }, enabled = on) { LineIcon(icon, if (on) ink else ink.copy(alpha = .35f), size) }
-    @Composable fun before() = key("prev", tr("Previous"), controls != null) { controls?.skipToPrevious() }
-    @Composable fun after() = key("next", tr("Next"), controls != null) { controls?.skipToNext() }
+    @Composable fun before() = key("prev", tr("Previous"), controls != null) { SongNow.onward = false; controls?.skipToPrevious() }
+    @Composable fun after() = key("next", tr("Next"), controls != null) { SongNow.onward = true; controls?.skipToNext() }
     @Composable fun mixed() = key("shuffle", tr("Shuffle"), shuffle != null, 23.dp) { shuffle?.let { controls?.sendCustomAction(it, null) } }
     @Composable fun again() = key("repeat", tr("Repeat"), repeat != null, 23.dp) { repeat?.let { controls?.sendCustomAction(it, null) } }
     @Composable fun centre() {
@@ -438,6 +434,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
 
     val round = RoundedCornerShape(if (style == 1 && wide) 48.dp else if (style == 7) 22.dp else 28.dp)
     val shell = when (style) {
+        8 -> Modifier.clip(RoundedCornerShape(if (LocalLook.current.classic) 20.dp else 32.dp)).background(if (LocalLook.current.classic) SolidColor(Color(0xFF1A1D24)) else Brush.linearGradient(0f to Color(0x24FFFFFF), .4f to Color(0x8C20243A), 1f to Color(0x99141A3A))).border(1.2.dp, Color(0x40FFFFFF), RoundedCornerShape(if (LocalLook.current.classic) 20.dp else 32.dp)).padding(horizontal = if (wide) 24.dp else 18.dp, vertical = 10.dp)
         1 -> Modifier.clip(round).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .26f), Color.White.copy(alpha = .11f)))).border(1.2.dp, Color.White.copy(alpha = .5f), round).padding(horizontal = if (wide) 20.dp else 14.dp, vertical = 9.dp)
         4 -> Modifier.clip(round).background(PAPER).border(1.dp, Color.White.copy(alpha = .5f), round).padding(horizontal = if (wide) 20.dp else 14.dp, vertical = 12.dp)
         5 -> Modifier.padding(horizontal = 4.dp)
@@ -505,14 +502,22 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
                     @Composable fun square(icon: String, label: String, on: Boolean, hot: Boolean = false, click: () -> Unit) = Box(Modifier.size(if (wide) 56.dp else 50.dp, 56.dp).clip(RoundedCornerShape(9.dp)).background(if (hot) Color(0xFF8C3A14) else Color(0xFF8F8263)).padding(bottom = 4.dp).clip(RoundedCornerShape(9.dp))
                         .background(if (hot) Color(0xFFE8662C) else Color(0xFFF7F0DF)).clickable(enabled = on, onClick = click).semantics { contentDescription = label; role = Role.Button }, Alignment.Center) { LineIcon(icon, if (hot) Color.White else if (on) COCOA else COCOA.copy(alpha = .35f), 24.dp) }
                     square("shuffle", tr("Shuffle"), shuffle != null) { shuffle?.let { controls?.sendCustomAction(it, null) } }
-                    square("prev", tr("Previous"), controls != null) { controls?.skipToPrevious() }
+                    square("prev", tr("Previous"), controls != null) { SongNow.onward = false; controls?.skipToPrevious() }
                     square(if (playing) "pause" else "play", word, true, true, play)
-                    square("next", tr("Next"), controls != null) { controls?.skipToNext() }
+                    square("next", tr("Next"), controls != null) { SongNow.onward = true; controls?.skipToNext() }
                     square("repeat", tr("Repeat"), repeat != null) { repeat?.let { controls?.sendCustomAction(it, null) } }
                 } }
                 if (wide) { Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) { tape(Modifier.weight(1f)); push(Modifier) }
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { loud(Modifier.width(280.dp)); tools(Modifier) } }
                 else { tape(Modifier.fillMaxWidth()); push(Modifier.fillMaxWidth()); loud(Modifier.fillMaxWidth()); tools(Modifier.fillMaxWidth()) }
+            }
+            8 -> {
+                val name: @Composable (Modifier) -> Unit = { m -> Column(m) { Text(track?.title ?: say("Choose a song", "Pilih satu lagu"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall); if (!track?.artist.isNullOrEmpty()) Text(track!!.artist, color = Color.White.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) } }
+                val middle: @Composable (Modifier) -> Unit = { m -> Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 18.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) { mixed(); before(); Box(Modifier.size(58.dp).clip(CircleShape).background(Color.White).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) { LineIcon(if (playing) "pause" else "play", Color(0xFF0D1018), 28.dp) }; after(); again() }
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { elapsed(14.sp, FontWeight.Medium); time(Modifier.weight(1f).height(28.dp)) { now, all -> line(now / all, 5.dp, theme, Color.White.copy(alpha = .22f), 8.dp) }; total(14.sp) } } }
+                if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) { name(Modifier.weight(1f)); middle(Modifier.weight(1.45f)); Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) { loud(Modifier.fillMaxWidth()); tools(Modifier) } }
+                else { name(Modifier.fillMaxWidth()); middle(Modifier.fillMaxWidth()); loud(Modifier.fillMaxWidth()); tools(Modifier.fillMaxWidth()) }
             }
             2 -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> wave(now, all, path) }; lower() }
             5 -> { upper(50.sp, FontWeight.Light, 22.sp, 44.dp) { now, all -> line(now / all, 2.dp, Color.White, Color.White.copy(alpha = .4f), 6.dp) }; lower() }

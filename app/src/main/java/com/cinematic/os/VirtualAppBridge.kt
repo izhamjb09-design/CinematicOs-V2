@@ -302,7 +302,7 @@ object VirtualAppBridge {
         val info = installed(c, pkg) ?: return LaunchResult(LaunchResult.State.MISSING)
         if (!info.enabled) return LaunchResult(LaunchResult.State.DISABLED)
         val i = c.packageManager.getLaunchIntentForPackage(pkg) ?: return LaunchResult(LaunchResult.State.NO_ENTRY)
-        return try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); LaunchResult(LaunchResult.State.OK) }
+        return try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Diving.options(c)); LaunchResult(LaunchResult.State.OK) }
         catch (e: Exception) { reason(e).let { if (it.state == LaunchResult.State.SHORTCUT_GONE || it.state == LaunchResult.State.DENIED) LaunchResult(LaunchResult.State.FAILED, it.detail) else it } }
     }
     private fun openShortcut(c: Context, key: String): LaunchResult {
@@ -312,7 +312,7 @@ object VirtualAppBridge {
             Way.ENTRY -> return try { l.startMainActivity(ComponentName(owner, entryActivity(id)), me(), null, null); LaunchResult(LaunchResult.State.OK) } catch (e: Exception) { reason(e) }
             Way.LEGACY -> {
                 val i = runCatching { Intent.parseUri(read(c).first { it.key == key }.link, Intent.URI_INTENT_SCHEME) }.getOrNull() ?: return LaunchResult(LaunchResult.State.SHORTCUT_GONE)
-                return try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); LaunchResult(LaunchResult.State.OK) } catch (e: Exception) { reason(e) }
+                return try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Diving.options(c)); LaunchResult(LaunchResult.State.OK) } catch (e: Exception) { reason(e) }
             }
             else -> {}
         }
