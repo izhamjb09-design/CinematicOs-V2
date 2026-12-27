@@ -106,13 +106,13 @@ fun ClimatePanel(tone: Tone, high: Dp) {
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(Modifier.height(46.dp).frost(t, 23.dp).clickable { ClimateLink.picking = true }.padding(horizontal = 17.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("home", t.ink, 19.dp); Say(say("Bedroom", "Bilik tidur"), 15, t.ink); LineIcon("hide", t.soft, 16.dp) }
-            Box(Modifier.size(52.dp).frost(t, 26.dp).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Tutup aircond") else say("Turn the aircond on", "Hidupkan aircond"); role = Role.Button }, Alignment.Center) { ModIcon("power", 26.dp, if (s.on) t.accent else t.ink, 2.2f) }
+            Box(Modifier.size(52.dp).frost(t, 26.dp).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Tutup aircond") else say("Turn the aircond on", "Hidupkan aircond"); role = Role.Button }, Alignment.Center) { if (s.on) Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(t.strong, t.deep)))); ModIcon("power", 26.dp, if (s.on) Color.White else t.ink, 2.2f) }
         }
         // The temperature
         val px = LocalDensity.current.density
         fun Modifier.goes(x: Float, y: Float, k: Float = 1f, fromCorner: Boolean = false) = graphicsLayer { val r = rest.value; translationX = x * px * r; translationY = y * px * r; val z = 1f + (k - 1f) * r; scaleX = z; scaleY = z; if (fromCorner) transformOrigin = TransformOrigin(0f, 0f) }
         val middle = (w.value / 2 - 165) * px
-        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 150.dp).size(330.dp, 280.dp).graphicsLayer { val r = rest.value; translationX = middle * (1f - r); translationY = -84 * px * (1f - r) - 212 * px * lift.value * r }) {
+        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 150.dp).size(330.dp, 280.dp).graphicsLayer { val r = rest.value; translationX = middle * (1f - r); translationY = -84 * px * (1f - r) - 232 * px * lift.value * r }) {
             Box(Modifier.offset(142.dp, 0.dp).goes(-142f, 229f, .72f)) { LitIcon(if (s.on) modeIcon(s.mode) else "power", 46.dp, 1.7f) }
             val now by rememberUpdatedState(s)
             Row(Modifier.offset(76.dp, 46.dp).goes(-34f, 184f, .4f, true).alpha(dim).pointerInput(s.on, s.lock) { if (s.on && !s.lock) { var way = 0f; var from = 0
@@ -128,7 +128,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
             if (small) Box(Modifier.align(Alignment.BottomStart).size(330.dp, 76.dp).offset(y = 8.dp).clip(RoundedCornerShape(24.dp)).clickable { small = false; touched++ }.semantics { contentDescription = say("Temperature ${s.degrees}°C, press to change", "Suhu ${s.degrees}°C, tekan untuk ubah") })
         }
         // Mode
-        Bar(t, cold, hot, time, 1, Modifier.align(Alignment.BottomStart).padding(bottom = 76.dp).graphicsLayer { translationY = -212 * px * lift.value }.height(58.dp)) {
+        Bar(t, cold, hot, time, 1, Modifier.align(Alignment.BottomStart).padding(bottom = 76.dp).graphicsLayer { translationY = -232 * px * lift.value }.height(58.dp)) {
             Row(Modifier.fillMaxHeight().padding(start = 4.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Lead("four", "Mode", open == "mode", t) { flip("mode") }
                 AcMode.entries.filter { m -> ClimateLink.device?.let { m in it.modes } != false }.forEach { m -> val on = s.mode == m
@@ -180,7 +180,7 @@ private fun Lead(icon: String, name: String, open: Boolean, t: Tint, press: () -
     Row(Modifier.fillMaxHeight().clip(CircleShape).clickable(onClick = press).padding(horizontal = 16.dp).semantics { role = Role.Button; stateDescription = if (open) say("Open", "Dibuka") else say("Closed", "Ditutup") }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { ModIcon(icon, if (icon == "wind") 27.dp else 22.dp, t.ink, 1.9f); Say(name, 17, t.ink); Box(Modifier.graphicsLayer { rotationZ = turn }) { LineIcon("show", t.soft, 17.dp) } } }
 
 @Composable
-private fun Sheet(title: String, told: String, t: Tint, width: Dp, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.size(width, 204.dp).frost(t, 26.dp).padding(horizontal = 16.dp).padding(top = 9.dp, bottom = 10.dp)) {
+private fun Sheet(title: String, told: String, t: Tint, width: Dp, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.size(width, 224.dp).frost(t, 26.dp).padding(horizontal = 16.dp).padding(top = 9.dp, bottom = 10.dp)) {
     Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, 14, t.soft, Modifier.weight(1f)); Say(told, 14, t.ink); Box(Modifier.padding(start = 8.dp).size(36.dp, 28.dp).clip(CircleShape).clickable(onClick = close).semantics { contentDescription = say("Close", "Tutup") }, Alignment.Center) { LineIcon("hide", t.ink, 20.dp) } }
     content()
 }
