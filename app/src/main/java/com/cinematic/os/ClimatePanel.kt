@@ -97,7 +97,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
     BoxWithConstraints(Modifier.fillMaxWidth().height(high.coerceAtLeast(520.dp))) {
         val w = maxWidth; val half = minOf(468.dp, w / 2 - 7.dp); val narrow = w < 880.dp
         // Name, connection, room and power
-        Row(Modifier.align(Alignment.TopStart).padding(top = 6.dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = say("Change the aircond app", "Tukar app aircond")) { ClimateLink.picking = true }.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.TopStart).padding(top = 2.dp).offset(x = (-14).dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = say("Change the aircond app", "Tukar app aircond")) { ClimateLink.picking = true }.padding(horizontal = 14.dp, vertical = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
             Column { Lit("coway", 29, FontWeight.Bold); Lit("Air Conditioner", 15) }
             Box(Modifier.padding(horizontal = 20.dp).size(1.5.dp, 46.dp).background(Color(0x80FFFFFF)))
             val fine = ClimateLink.now == LinkNow.READY
