@@ -387,7 +387,7 @@ fun HomeWidgets(list: List<HomeWidget>, city: String, selected: Int, save: (List
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column {
-                Text("Widget", style = MaterialTheme.typography.titleLarge)
+                Text(say("Dashboard", "Papan pemuka"), style = MaterialTheme.typography.titleLarge)
                 Text(say("Hold a widget to change it", "Tekan lama widget untuk ubah"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f))
             }
             FilledTonalButton(add) { LineIcon("plus", size = 18.dp); Spacer(Modifier.width(8.dp)); Text(say("Add widget", "Tambah widget")) }

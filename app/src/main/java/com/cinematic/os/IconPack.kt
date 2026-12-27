@@ -1,5 +1,11 @@
 package com.cinematic.os
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,9 +30,9 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-val iconPacks = listOf("Original", "Glass", "Cinema Gold", "Soft Neon", "Minimal Mono", "Follow theme", "Glass and theme", "Poster tile", "Android TV", "Android TV Dark", "Android TV White", "Android TV Glass")
+val iconPacks = listOf("Original", "Glass", "Cinema Gold", "Soft Neon", "Minimal Mono", "Follow theme", "Glass and theme", "Poster tile", "Android TV", "Android TV Dark", "Android TV White", "Android TV Glass", "Liquid Glass", "Tinted Glass")
 /** The card packs made for this launcher. */
-fun isCardPack(pack: Int) = pack in 8..11
+fun isCardPack(pack: Int) = pack in 8..13
 val LocalIconPack = compositionLocalOf { 8 }
 
 /** [round] 0 is square and 100 fully round. [size] 0 small to 2 large. [form] is the card's proportion, [name] where the app's name goes: 0 below, 1 on the card, 2 nowhere. */
@@ -94,12 +100,12 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
     if (isCardPack(pack) && (card || size >= 50.dp)) {
         // Android TV card: one calm surface, the logo always at the same visual weight
         val own = remember(app.color) { calmCard(app.color) }
-        val paper = when (pack) { 9 -> Color(0xFF1D2027); 10 -> Color(0xFFF3F4F6); 11 -> Color.White.copy(alpha = .15f); else -> own }
+        val paper = when (pack) { 9 -> Color(0xFF1D2027); 10 -> Color(0xFFF3F4F6); 11 -> Color.White.copy(alpha = .15f); 13 -> lerp(MaterialTheme.colorScheme.primary, Color(0xFF101A38), .45f); else -> own }
         val ink = if (pack != 11 && paper.luminance() > .45f) Color(0xFF22252B) else Color.White
         val width = size * look.ratio
         val shape = look.corner(size)
-        val fill = remember(paper) { if (pack == 11) SolidColor(paper) else Brush.verticalGradient(listOf(lerp(paper, Color.White, .1f), paper, lerp(paper, Color.Black, .1f))) }
-        Box(modifier.size(width, size).clip(shape).background(fill).border(1.dp, Color.White.copy(alpha = .12f), shape)
+        val fill = remember(paper) { if (pack == 11) SolidColor(paper) else if (pack >= 12) Brush.linearGradient(listOf(lerp(paper, Color.White, .35f).copy(alpha = .8f), paper.copy(alpha = .64f), lerp(paper, Color.White, .2f).copy(alpha = .72f))) else Brush.verticalGradient(listOf(lerp(paper, Color.White, .1f), paper, lerp(paper, Color.Black, .1f))) }
+        Box(modifier.size(width, size).clip(shape).background(fill).then(if (pack >= 12) Modifier.drawWithContent { drawContent(); glassEdge(look.round / 100f) } else Modifier.border(1.dp, Color.White.copy(alpha = .12f), shape))
             .semantics(mergeDescendants = true) { label?.let { contentDescription = it } }, Alignment.Center) {
             val banner = app.banner
             val art = app.logo ?: icon
@@ -154,3 +160,7 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
         Image(icon, label, Modifier.size(size - inset * 2).clip(if (fill != null) RoundedCornerShape(size / 5) else shape), colorFilter = filter)
     }
 }
+
+/** Light on the rim of a drop of glass: strong at the top left, fainter at the bottom right. */
+private fun DrawScope.glassEdge(round: Float) { val r = size.height / 2 * round.coerceIn(0f, 1f); val w = 1.6.dp.toPx(); drawRect(Brush.radialGradient(listOf(Color(0x59FFFFFF), Color.Transparent), Offset(size.width * .2f, 0f), size.width * .7f))
+    drawRoundRect(Brush.linearGradient(0f to Color(0xD9FFFFFF), .4f to Color(0x1FFFFFFF), .7f to Color(0x14FFFFFF), 1f to Color(0x80FFFFFF)), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius((r - w / 2).coerceAtLeast(0f)), style = Stroke(w)) }

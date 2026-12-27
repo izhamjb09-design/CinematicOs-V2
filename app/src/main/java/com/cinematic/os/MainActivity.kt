@@ -477,7 +477,7 @@ class MainActivity : ComponentActivity() {
             // Room for the dock below the lists
             val foot = 28.dp
             if (tab == "Kids") KidsFront(KidsEntry(kidsApp, { kidsApp?.let(::open) }) { picker = "kidsapp" }, kids, foot, menu.isEmpty() && picker.isEmpty() && !perf.covered, { openSettings("kids") }, Modifier.fillMaxWidth().weight(1f).then(sliding))
-            else LazyVerticalGrid(if (look.row > 0 && tab == "Apps" && resources.configuration.screenWidthDp > resources.configuration.screenHeightDp) GridCells.Fixed(look.row) else GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f).onSizeChanged { high = it.height }, state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp * (sys.space / 100f)),
+            else LazyVerticalGrid(if (look.row > 0 && tab == "Apps" && resources.configuration.screenWidthDp > resources.configuration.screenHeightDp) GridCells.Fixed(look.row) else GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..13 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f).onSizeChanged { high = it.height }, state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp * (sys.space / 100f)),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot, end = if (widget >= 0 && resources.configuration.screenWidthDp > resources.configuration.screenHeightDp) 400.dp else 0.dp)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(tr(text), Modifier.reveal(), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
@@ -492,6 +492,8 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) { ClimatePanel(mods.climate, with(LocalDensity.current) { high.toDp() }) }
                         item(span = { GridItemSpan(maxLineSpan) }) { GuardHint(false) }
                         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "all" } } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeCards(look, { n -> vm.update(GLASS) { n.encode() } }, ::openAlerts) } }
+                        val favourites = shown.filter { it.pkg in prefs.fav }; if (favourites.isNotEmpty()) section(say("Favourites", "Kegemaran"), favourites, "")
                         val recent = prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }
                         if (recent.isNotEmpty()) section("Recently opened", recent, "")
                     }
@@ -643,7 +645,7 @@ class MainActivity : ComponentActivity() {
                     else -> SetGroup { when (page) {
                     "past" -> PastPage(sys)
                     "look" -> {
-                        val order = (8..11) + (0..7)
+                        val order = listOf(12, 13) + (8..11) + (0..7)
                         PanelChoice(say("Icon pack", "Pek ikon"), order.map { iconPacks[it] }, order.indexOf(prefs.icons)) { vm.set(ICONS, order[it]) }
                         IconShapeSettings(shown.sortedByDescending { it.real in movies || it.real in music }.take(4), LocalIconLook.current, isCardPack(prefs.icons),
                             { vm.set(ICON_ROUND, it) }, { vm.set(CARD_FORM, it) }) { vm.set(CARD_NAME, it) }
