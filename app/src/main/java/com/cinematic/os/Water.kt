@@ -46,19 +46,19 @@ import kotlinx.coroutines.launch
  */
 
 /** The opening of one app. [at] is the place on the screen in pixels. */
-class Dive(val app: App, val at: Offset, val light: Boolean, val sort: Sort, val go: () -> Boolean) { val hues: List<Color> by lazy { val b = app.icon.asAndroidBitmap(); val px = runCatching { val s = android.graphics.Bitmap.createScaledBitmap(if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b, 24, 24, true); IntArray(576).also { s.getPixels(it, 0, 24, 0, 0, 24, 24) } }.getOrDefault(IntArray(0)); iconHues(px, app.color).map { Color(it or (0xFF shl 24)) } } }
+class Dive(val app: App, val at: Offset, val light: Boolean, val sort: Sort, /** Drawn over the app that opens instead of in the launcher */ val over: Boolean = false, val go: () -> Boolean) { val hues: List<Color> by lazy { val b = app.icon.asAndroidBitmap(); val px = runCatching { val s = android.graphics.Bitmap.createScaledBitmap(if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b, 24, 24, true); IntArray(576).also { s.getPixels(it, 0, 24, 0, 0, 24, 24) } }.getOrDefault(IntArray(0)); iconHues(px, app.color).map { Color(it or (0xFF shl 24)) } } }
 object Diving {
     var now by mutableStateOf<Dive?>(null)
     /** Set when the launcher is in front again: the drop goes back to its icon. */
     var back by mutableIntStateOf(0)
     private var late = false
     /** How the window of the app comes in. The heavy ones load behind the light, so the light costs no time of its own. */
-    fun options(c: Context): Bundle? { val d = now ?: return null; return runCatching { ActivityOptions.makeCustomAnimation(c, if (d.light) R.anim.water_late else R.anim.water_in, if (d.light) R.anim.water_stay else R.anim.water_hold).toBundle() }.getOrNull() }
+    fun options(c: Context): Bundle? { val d = now ?: return null; return runCatching { if (d.over) ActivityOptions.makeCustomAnimation(c, 0, 0).toBundle() else ActivityOptions.makeCustomAnimation(c, if (d.light) R.anim.water_late else R.anim.water_in, if (d.light) R.anim.water_stay else R.anim.water_hold).toBundle() }.getOrNull() }
 }
 
 @Composable
-fun WaterDive() {
-    val d = Diving.now ?: return
+fun WaterDive(over: Boolean = false) {
+    val d = Diving.now ?: return; if (d.over != over) return
     key(d) {
         val spread = remember { Animatable(0f) }; val light = remember { Animatable(0f) }; val seen = remember { Animatable(1f) }; val back = remember { Diving.back }; val scope = rememberCoroutineScope()
         var opened by remember { mutableStateOf(false) }; val hues = remember { d.hues }; val time = remember { mutableFloatStateOf(0f) }
@@ -66,12 +66,14 @@ fun WaterDive() {
             if (d.light) launch { delay(330); light.animateTo(1f, tween(300)) }
             spread.animateTo(1f, tween(540, easing = LinearEasing)); opened = d.go()
             if (!opened) { launch { light.animateTo(0f, tween(160)) }; spread.animateTo(0f, tween(320)); if (Diving.now === d) Diving.now = null; return@LaunchedEffect }
+            // The app opens under the water without any movement of its own, and the water clears once it had time to draw
+            if (d.over) { delay(if (d.light) 2500 else 420); seen.animateTo(0f, tween(280)); if (Diving.now === d) Diving.now = null; return@LaunchedEffect }
             // Still in front after a while: whatever was to open did not cover the launcher
             delay(if (d.light) 5200 else 2600); launch { light.animateTo(0f, tween(200)) }; seen.animateTo(0f, tween(260)); if (Diving.now === d) Diving.now = null
         }
-        if (Diving.back != back) LaunchedEffect(Diving.back) { light.snapTo(0f); spread.animateTo(0f, tween(360, easing = LinearEasing)); if (Diving.now === d) Diving.now = null }
+        if (Diving.back != back && !d.over) LaunchedEffect(Diving.back) { light.snapTo(0f); spread.animateTo(0f, tween(360, easing = LinearEasing)); if (Diving.now === d) Diving.now = null }
         if (d.light) LaunchedEffect(d) { val from = withFrameMillis { it }; while (true) withFrameMillis { time.floatValue = (it - from) / 1000f } }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }.pointerInput(d) { detectTapGestures { } }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }.then(if (d.over) Modifier else Modifier.pointerInput(d) { detectTapGestures { } })) {
             val brush = remember(hues) { listOf(lerp(hues[0], Color(0xFF05060C), .34f), lerp(hues[0], Color(0xFF05060C), .12f), hues[0]) }
             Canvas(Modifier.fillMaxSize()) { val far = reach(d.at.x, d.at.y, size.width, size.height) * 1.04f; val v = spread.value; val r = dropRadius(v, 34.dp.toPx(), far); if (r <= .5f) return@Canvas
                 // A ring of water runs ahead
@@ -138,4 +140,13 @@ fun <T> WaterOver(target: T, below: Boolean, on: Boolean, modifier: Modifier, co
         Box(Modifier.fillMaxSize().then(if (!new) Modifier else Modifier.drawWithContent { val at = Offset(size.width / 2, if (from) size.height else 0f); val r = kotlin.math.hypot(size.width / 2, size.height) * 1.04f * p.value
             path.rewind(); path.addOval(Rect(at, r)); clipPath(path) { this@drawWithContent.drawContent() }
             if (p.value > 0f && p.value < 1f) { val a = 1f - p.value * .5f; drawCircle(Color.White.copy(alpha = .62f * a), r, at, style = Stroke(3.dp.toPx())); drawCircle(Color.White.copy(alpha = .14f * a), (r - 12.dp.toPx()).coerceAtLeast(0f), at, style = Stroke(20.dp.toPx())) } })) { content(one) } } } }
+}
+
+/** What a drawing over other apps needs to run by itself. */
+class OverOwner : androidx.lifecycle.LifecycleOwner, androidx.savedstate.SavedStateRegistryOwner {
+    private val life = androidx.lifecycle.LifecycleRegistry(this); private val saved = androidx.savedstate.SavedStateRegistryController.create(this)
+    override val lifecycle: androidx.lifecycle.Lifecycle get() = life
+    override val savedStateRegistry get() = saved.savedStateRegistry
+    init { saved.performRestore(null); life.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+    fun end() { life.currentState = androidx.lifecycle.Lifecycle.State.DESTROYED }
 }

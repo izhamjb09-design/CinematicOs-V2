@@ -146,24 +146,24 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
         SongNow.move = { by -> shift = (shift + by).coerceIn(-15_000L, 15_000L); LyricBook.shift(context, song, shift) } }
     val theme = MaterialTheme.colorScheme.primary; val glass = style == 8; val classic = LocalLook.current.classic; var choosing by remember { mutableStateOf(false) }
     val two = remember(track?.look, theme) { coverColours(track?.art) ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)) }
-    val panel = RoundedCornerShape(if (classic) 20.dp else 36.dp)
-    val ground = if (classic) Modifier.background(Color(0xFF1A1D24)) else (if (bare) Modifier else Modifier.background(Brush.linearGradient(listOf(two.first, two.second)))).background(Brush.linearGradient(0f to Color(0x24FFFFFF), .4f to Color(0x7320243A), 1f to Color(0x80141A3A)))
+    val panel = RoundedCornerShape(if (classic) 20.dp else if (glass) 44.dp else 36.dp)
+    val ground = if (glass && !classic) (if (bare) Modifier else Modifier.background(Brush.linearGradient(listOf(two.first, two.second)))).background(Brush.linearGradient(0f to Color(0xB31A2030), .45f to Color(0xAB141824), 1f to Color(0xA61D224A))) else if (classic) Modifier.background(Color(0xFF1A1D24)) else (if (bare) Modifier else Modifier.background(Brush.linearGradient(listOf(two.first, two.second)))).background(Brush.linearGradient(0f to Color(0x24FFFFFF), .4f to Color(0x7320243A), 1f to Color(0x80141A3A)))
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val full = maxWidth; val wide = full > 760.dp; val low = if (glass) 118 else PLAYER_HEIGHT[style] + 6
-            val tall = (room - (low + 12).dp).coerceIn(300.dp, 660.dp)
+            val full = maxWidth; val wide = full > 760.dp; val tall = (if (glass) room - 26.dp else room - (PLAYER_HEIGHT[style] + 18).dp).coerceIn(300.dp, 700.dp); var hide by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             val main = minOf(if (wide) maxWidth.value * .04f else maxWidth.value * .062f, 52f).coerceAtLeast(28f).sp
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 @Composable fun source() = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Beats(track?.playing == true); Text(if (track != null) say("Playing from ", "Dimainkan dari ") + (app?.name ?: "") else app?.name.orEmpty(), Modifier.weight(1f), color = Color.White.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                     Box(Modifier.height(42.dp).clip(CircleShape).background(Color(0x24FFFFFF)).clickable { choosing = !choosing }.padding(horizontal = 17.dp), Alignment.Center) { Text(say("Change", "Tukar"), style = MaterialTheme.typography.labelLarge) } }
-                if (wide) Row(Modifier.fillMaxWidth().height(tall).clip(panel).then(ground).border(1.2.dp, Color(0x40FFFFFF), panel)) {
-                    Cover(track, app, apps, selected, Modifier.width(minOf(full * .46f, tall * 1.06f)).fillMaxHeight(), !glass, choosing, { choosing = it }, select, openApp)
-                    Column(Modifier.weight(1f).fillMaxHeight().padding(start = 40.dp, end = 30.dp, top = 22.dp, bottom = 20.dp)) { source(); Words(words, line, main, lyrics && !title.isNullOrBlank(), Modifier.fillMaxWidth().weight(1f)) }
+                @Composable fun controls() = Controls(track, app, wide, words.lyrics?.let { it.timed && it.lines.size > 1 } == true, shift, seek, openApp, style, !hide, { hide = !hide }) { restyle((style + 1) % PLAYER_STYLES.size) }
+                if (wide) Row((if (glass) Modifier.padding(start = 34.dp, end = 34.dp, top = 12.dp) else Modifier).fillMaxWidth().height(tall).clip(panel).then(ground).border(1.3.dp, Color(if (glass) 0x57FFFFFF else 0x40FFFFFF), panel)) {
+                    Cover(track, app, apps, selected, Modifier.width(if (glass) minOf((full - 68.dp) * .45f, tall) else minOf(full * .46f, tall * 1.06f)).fillMaxHeight(), !glass, choosing, { choosing = it }, select, openApp)
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(start = 40.dp, end = 30.dp, top = 22.dp, bottom = 20.dp)) { source(); Words(words, line, main, lyrics && !hide && !title.isNullOrBlank(), Modifier.fillMaxWidth().weight(1f)); if (glass) controls() }
                 } else Column(Modifier.fillMaxWidth().clip(panel).then(ground).border(1.2.dp, Color(0x40FFFFFF), panel), horizontalAlignment = Alignment.CenterHorizontally) {
                     Cover(track, app, apps, selected, Modifier.fillMaxWidth().height(minOf(full * .62f, 460.dp)), !glass, choosing, { choosing = it }, select, openApp)
-                    Column(Modifier.padding(horizontal = 24.dp, vertical = 18.dp)) { source(); if (lyrics) Words(words, line, main, !title.isNullOrBlank(), Modifier.fillMaxWidth().height(300.dp)) }
+                    Column(Modifier.padding(horizontal = 24.dp, vertical = 18.dp)) { source(); if (lyrics) Words(words, line, main, !hide && !title.isNullOrBlank(), Modifier.fillMaxWidth().height(300.dp)); if (glass) controls() }
                 }
-                Controls(track, app, wide, words.lyrics?.let { it.timed && it.lines.size > 1 } == true, shift, seek, openApp, style) { restyle((style + 1) % PLAYER_STYLES.size) }
+                if (!glass) controls()
             }
         }
     }
@@ -364,7 +364,7 @@ private val COCOA = Color(0xFF2A241A)
 
 /** One wide bar below cover and words. */
 @Composable
-private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, shift: Long, seek: ((Long) -> Unit)?, openApp: (App) -> Unit, style: Int, restyle: () -> Unit) {
+private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, shift: Long, seek: ((Long) -> Unit)?, openApp: (App) -> Unit, style: Int, seen: Boolean, flip: () -> Unit, restyle: () -> Unit) {
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
     val clock = rememberClock(track)
@@ -434,7 +434,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
 
     val round = RoundedCornerShape(if (style == 1 && wide) 48.dp else if (style == 7) 22.dp else 28.dp)
     val shell = when (style) {
-        8 -> Modifier.clip(RoundedCornerShape(if (LocalLook.current.classic) 20.dp else 32.dp)).background(if (LocalLook.current.classic) SolidColor(Color(0xFF1A1D24)) else Brush.linearGradient(0f to Color(0x24FFFFFF), .4f to Color(0x8C20243A), 1f to Color(0x99141A3A))).border(1.2.dp, Color(0x40FFFFFF), RoundedCornerShape(if (LocalLook.current.classic) 20.dp else 32.dp)).padding(horizontal = if (wide) 24.dp else 18.dp, vertical = 10.dp)
+        8 -> Modifier.drawBehind { drawLine(Color(0x24FFFFFF), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.padding(top = 14.dp)
         1 -> Modifier.clip(round).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .26f), Color.White.copy(alpha = .11f)))).border(1.2.dp, Color.White.copy(alpha = .5f), round).padding(horizontal = if (wide) 20.dp else 14.dp, vertical = 9.dp)
         4 -> Modifier.clip(round).background(PAPER).border(1.dp, Color.White.copy(alpha = .5f), round).padding(horizontal = if (wide) 20.dp else 14.dp, vertical = 12.dp)
         5 -> Modifier.padding(horizontal = 4.dp)
@@ -512,12 +512,16 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
                 else { tape(Modifier.fillMaxWidth()); push(Modifier.fillMaxWidth()); loud(Modifier.fillMaxWidth()); tools(Modifier.fillMaxWidth()) }
             }
             8 -> {
-                val name: @Composable (Modifier) -> Unit = { m -> Column(m) { Text(track?.title ?: say("Choose a song", "Pilih satu lagu"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall); if (!track?.artist.isNullOrEmpty()) Text(track!!.artist, color = Color.White.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) } }
-                val middle: @Composable (Modifier) -> Unit = { m -> Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 18.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) { mixed(); before(); Box(Modifier.size(58.dp).clip(CircleShape).background(Color.White).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) { LineIcon(if (playing) "pause" else "play", Color(0xFF0D1018), 28.dp) }; after(); again() }
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { elapsed(14.sp, FontWeight.Medium); time(Modifier.weight(1f).height(28.dp)) { now, all -> line(now / all, 5.dp, theme, Color.White.copy(alpha = .22f), 8.dp) }; total(14.sp) } } }
-                if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) { name(Modifier.weight(1f)); middle(Modifier.weight(1.45f)); Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) { loud(Modifier.fillMaxWidth()); tools(Modifier) } }
-                else { name(Modifier.fillMaxWidth()); middle(Modifier.fillMaxWidth()); loud(Modifier.fillMaxWidth()); tools(Modifier.fillMaxWidth()) }
+                // Inside the panel, below the words
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(track?.title ?: say("Choose a song", "Pilih satu lagu"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall); if (!track?.artist.isNullOrEmpty()) Text(track!!.artist, color = Color.White.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
+                    key("prev", tr("Previous"), controls != null, 32.dp) { SongNow.onward = false; controls?.skipToPrevious() }
+                    Box(Modifier.size(64.dp).clip(CircleShape).background(Color.White).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) { LineIcon(if (playing) "pause" else "play", Color(0xFF0D1018), 30.dp) }
+                    key("next", tr("Next"), controls != null, 32.dp) { SongNow.onward = true; controls?.skipToNext() } }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { elapsed(14.sp, FontWeight.Medium); time(Modifier.weight(1f).height(32.dp)) { now, all -> line(now / all, 5.dp, theme, Color.White.copy(alpha = .22f), 8.dp) }; total(14.sp) }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { loud(Modifier.weight(1f).padding(end = 10.dp))
+                    @Composable fun small(icon: String, name: String, lit: Boolean = false, click: () -> Unit) = Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0x14FFFFFF)).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 22.dp, if (lit) theme else Color.White) }
+                    small("cast", say("Sound output", "Output bunyi")) { openPanel("sound") }; small("words", say("Lyrics", "Lirik"), seen, flip); small("full", say("Lyrics on the whole screen", "Lirik penuh skrin")) { if (!track?.title.isNullOrBlank()) SongNow.full = true } }
             }
             2 -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> wave(now, all, path) }; lower() }
             5 -> { upper(50.sp, FontWeight.Light, 22.sp, 44.dp) { now, all -> line(now / all, 2.dp, Color.White, Color.White.copy(alpha = .4f), 6.dp) }; lower() }

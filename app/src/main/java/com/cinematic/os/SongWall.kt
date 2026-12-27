@@ -146,3 +146,17 @@ fun MusicTabWallpaper() {
         Box(Modifier.fillMaxSize().background(if (ground.luminance() > .5f) SolidColor(ground.copy(alpha = .5f)) else Brush.verticalGradient(listOf(Color.Black.copy(alpha = .3f), Color.Black.copy(alpha = .16f), Color.Black.copy(alpha = .4f)))))
     }
 }
+
+/** The cover itself, large and softly out of focus behind the whole Music tab, dark at the left and below, with cool light at the right. */
+@Composable
+fun PosterBackdrop() { val art = SongNow.art; val key = SongNow.key; val latest by rememberUpdatedState(art); val ground = MaterialTheme.colorScheme.background
+    val soft by produceState<Pair<String, ImageBitmap?>>("" to null, key) { value = key to withContext(Dispatchers.Default) { runCatching { latest?.let { a -> val w = 260; val h = (260f * a.height / a.width).toInt().coerceIn(60, 400); val p = IntArray(w * h)
+        Bitmap.createScaledBitmap(if (a.config == Bitmap.Config.HARDWARE) a.copy(Bitmap.Config.ARGB_8888, false) else a, w, h, true).getPixels(p, 0, w, 0, 0, w, h); val q = IntArray(p.size); repeat(2) { blurPass(p, q, w, h, 2); blurPass(q, p, h, w, 2) }; Bitmap.createBitmap(p, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() } }.getOrNull() } }
+    Box(Modifier.fillMaxSize().background(Color(0xFF05070E))) {
+        if (key.isNotEmpty()) FadeOver(soft, 900, Modifier.fillMaxSize().tilted(1.4f)) { (_, b) -> Canvas(Modifier.fillMaxSize()) { if (b != null) { val s = maxOf(size.width * 1.24f / b.width, size.height * 1.24f / b.height); val w = b.width * s; val h = b.height * s
+            // The upper middle of a cover, where faces are, stands in the middle of the screen
+            drawImage(b, dstOffset = IntOffset((size.width * .53f - w / 2).toInt(), (size.height * .55f - h * .42f).toInt().coerceAtMost(0)), dstSize = IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.Medium) } } }
+        Canvas(Modifier.fillMaxSize()) { val w = size.width; val h = size.height
+            drawRect(Brush.verticalGradient(.34f to Color.Transparent, .9f to Color(0xC203060E))); drawRect(Brush.horizontalGradient(0f to Color(0xC204100F), .22f to Color(0x4D04100F), .48f to Color.Transparent, 1f to Color(0x66040A24)))
+            drawRect(Brush.radialGradient(listOf(Color(0x8C2F4DC0), Color.Transparent), Offset(w, h * .12f), w * .45f)); drawRect(Brush.radialGradient(listOf(Color(0x668A2F8C), Color.Transparent), Offset(w, h * .62f), w * .25f))
+            if (ground.luminance() > .5f) drawRect(Color(0x14FFFFFF)) } } }

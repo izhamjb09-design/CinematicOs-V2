@@ -98,6 +98,7 @@ import kotlinx.coroutines.withContext
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 private val SIGNAL = Color(0xFF2F7FE6)
 private val GREEN = Color(0xFF34C759)
+private val SKY = Color(0xFF55A2FF)
 
 /** Text that grows with the panel, so the layout is the same on every screen. */
 @Composable
@@ -125,7 +126,7 @@ private fun Key(icon: String, name: String, size: Dp, on: Color? = null, tint: C
 
 /** Drag anywhere on the bar. The value follows the finger, a tap jumps to that place, holding opens the details. */
 @Composable
-private fun GlassSlider(icon: String, name: String, value: Float, upright: Boolean, modifier: Modifier, hold: () -> Unit, number: Boolean = !upright, change: (Float, Boolean) -> Unit) {
+private fun GlassSlider(icon: String, name: String, value: Float, upright: Boolean, modifier: Modifier, hold: () -> Unit, number: Boolean = !upright, /** A bright fill */ solid: Boolean = false, change: (Float, Boolean) -> Unit) {
     val moves = LocalMoves.current
     val unit = LocalGlass.current.unit
     val now by rememberUpdatedState(value)
@@ -144,11 +145,11 @@ private fun GlassSlider(icon: String, name: String, value: Float, upright: Boole
                 send(at, false)
             }
         }.drawBehind {
-            val fill = Color.White.copy(alpha = .42f)
+            val fill = Color.White.copy(alpha = if (solid) .92f else .42f)
             if (upright) drawRect(fill, Offset(0f, size.height * (1 - shown)), androidx.compose.ui.geometry.Size(size.width, size.height * shown))
             else drawRect(fill, size = androidx.compose.ui.geometry.Size(size.width * shown, size.height))
         }) {
-        GlassIcon(icon, unit * .42f, modifier = if (upright) Modifier.align(Alignment.BottomCenter).padding(bottom = unit * .29f) else Modifier.align(Alignment.CenterStart).padding(start = unit * .29f))
+        GlassIcon(icon, if (solid) 28.dp else unit * .42f, if (solid && value > .2f) Color(0xFF3A4260) else Color.White, modifier = if (upright) Modifier.align(Alignment.BottomCenter).padding(bottom = unit * .29f) else Modifier.align(Alignment.CenterStart).padding(start = unit * .29f))
         if (number) Words("${(value * 100).roundToInt()}%", .19f, Modifier.align(Alignment.CenterEnd).padding(end = unit * .3f), bold = held)
     }
 }
@@ -167,16 +168,16 @@ private fun Line(icon: String, name: String, state: String, on: Color? = null, c
 }
 
 private class Tool(val icon: String, val name: String, val on: Color?, val state: String, val able: Boolean = true)
-fun tileIcon(id: String) = if (id == "hotspot") "hub" else id
+fun tileIcon(id: String) = when (id) { "hotspot" -> "hub"; "silent" -> "mute"; "eye" -> "sun"; "dark" -> "focus"; else -> id }
 fun tileName(id: String) = when (id) {
     "wifi" -> "Wi-Fi"; "bluetooth" -> "Bluetooth"; "plane" -> say("Airplane mode", "Mod pesawat"); "rotate" -> say("Auto-rotate", "Auto putar"); "cast" -> say("Screen cast", "Siaran skrin"); "torch" -> say("Flashlight", "Lampu suluh")
     "camera" -> say("Camera", "Kamera"); "bell" -> say("Notifications", "Notifikasi"); "timer" -> say("Timer", "Pemasa"); "record" -> say("Screen recording", "Rakam skrin"); "screenshot" -> say("Screenshot", "Tangkap skrin")
-    "focus" -> say("Do Not Disturb", "Jangan Ganggu"); "battery" -> say("Battery saver", "Penjimat bateri"); "location" -> say("Location", "Lokasi"); "hotspot" -> "Hotspot"; else -> "Equalizer"
+    "focus" -> say("Do Not Disturb", "Jangan Ganggu"); "battery" -> say("Battery saver", "Penjimat bateri"); "location" -> say("Location", "Lokasi"); "hotspot" -> "Hotspot"; "silent" -> say("Silent", "Senyap"); "eye" -> say("Eye comfort", "Selesa mata"); "dark" -> say("Dark mode", "Mod gelap"); else -> "Equalizer"
 }
 
 /** Tiles of one height in rows. A press works the tile, holding opens its settings, holding and dragging moves it while the others make room. */
 @Composable
-private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp, u: Dp, gap: Dp, press: (String) -> Unit, long: (String) -> Unit, keep: (CcLayout) -> Unit) {
+private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp, u: Dp, gap: Dp, /** Round keys with their names below */ round: Dp? = null, press: (String) -> Unit, long: (String) -> Unit, keep: (CcLayout) -> Unit) {
     val moves = LocalMoves.current
     // The touch code below lives as long as the tile, so it calls through these. Never pass ::act here: two references to one local function
     // count as equal, and the first one, with its old values, would stay
@@ -203,7 +204,7 @@ private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp
             val face by animateColorAsState(t.on ?: Color.Transparent, moves.quick(), label = "face")
             val ink = if (!t.able) Color.White.copy(alpha = .45f) else if (t.on != null && t.on.luminance() > .5f) Color(0xFF16181D) else Color.White
             Box(Modifier.zIndex(if (dragId == id) 1f else 0f).offset { if (dragId == id) IntOffset((from.column * stepX + moved.x).roundToInt(), (from.row * stepY + moved.y).roundToInt()) else IntOffset(x.roundToPx(), y.roundToPx()) }
-                .size(wide, u).graphicsLayer { scaleX = lift; scaleY = lift }.glassPane(u * .32f).drawBehind { drawRect(face) }
+                .size(wide, u).graphicsLayer { scaleX = lift; scaleY = lift }.then(if (round != null) Modifier else Modifier.glassPane(u * .32f).drawBehind { drawRect(face) })
                 .pointerInput(id) {
                     awaitEachGesture {
                         val down = awaitFirstDown(); pressed = id
@@ -225,7 +226,10 @@ private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp
                         }
                     }
                 }.semantics(mergeDescendants = true) { contentDescription = t.name + if (t.state.isEmpty()) "" else ", " + t.state; role = Role.Button; onClick { act(id); true }; onLongClick { hold(id); true } }) {
-                if (c.span > 1) Row(Modifier.fillMaxSize().padding(horizontal = u * .2f), Arrangement.spacedBy(u * .16f), Alignment.CenterVertically) {
+                if (round != null) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                    val lit = t.on != null; Box(Modifier.size(round).glassPane(round / 2).then(if (lit) Modifier.background(Brush.linearGradient(listOf(SKY, SIGNAL))) else Modifier), Alignment.Center) { GlassIcon(t.icon, round * .42f, if (t.able) Color.White else Color.White.copy(alpha = .45f)) }
+                    Text(t.name, color = Color.White.copy(alpha = if (t.able) 1f else .5f), fontSize = with(LocalDensity.current) { 13.dp.toSp() }, lineHeight = with(LocalDensity.current) { 15.dp.toSp() }, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else if (c.span > 1) Row(Modifier.fillMaxSize().padding(horizontal = u * .2f), Arrangement.spacedBy(u * .16f), Alignment.CenterVertically) {
                     GlassIcon(t.icon, u * .4f, ink)
                     Column(Modifier.weight(1f)) { Words(t.name, .18f, bold = true, color = ink); if (t.state.isNotEmpty()) Words(t.state, .145f, color = ink.copy(alpha = ink.alpha * .8f)) }
                 } else Column(Modifier.fillMaxSize().padding(horizontal = u * .06f), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -248,7 +252,7 @@ private fun panelPrint(c: Context): String {
         read { c.getSystemService(TelephonyManager::class.java).simState }, read { Settings.Global.getInt(r, Settings.Global.AIRPLANE_MODE_ON, 0) }, read { Settings.System.getInt(r, Settings.System.ACCELEROMETER_ROTATION, 0) },
         read { Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) }, read { Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 0) }, read { Settings.System.canWrite(c) }, notes.currentInterruptionFilter, notes.isNotificationPolicyAccessGranted,
         read { c.getSystemService(PowerManager::class.java).isPowerSaveMode }, read { c.getSystemService(android.location.LocationManager::class.java).isLocationEnabled }, read { Settings.Secure.getString(r, "enabled_notification_listeners") },
-        listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_ALARM, AudioManager.STREAM_RING).map { read { audio.getStreamVolume(it) } }, read { audio.isStreamMute(AudioManager.STREAM_MUSIC) },
+        listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_ALARM, AudioManager.STREAM_RING).map { read { audio.getStreamVolume(it) } }, read { audio.isStreamMute(AudioManager.STREAM_MUSIC) }, read { audio.ringerMode },
         read { audioOutputs(c).joinToString { it.name } }, read { audio.isBluetoothA2dpOn }, ToolClock.timerEnd > 0, song).joinToString(";")
 }
 
@@ -275,7 +279,7 @@ private fun captureLauncher(activity: ComponentActivity) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, beside: (@Composable (Dp, Dp) -> Unit)? = null, close: () -> Unit) {
+fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
     val activity = context as ComponentActivity
@@ -379,6 +383,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
 
     val place = runCatching { context.getSystemService(android.location.LocationManager::class.java).isLocationEnabled }.getOrNull()
     val zen = alerts.isNotificationPolicyAccessGranted
+    val darkNow = MaterialTheme.colorScheme.background.luminance() < .5f; val saving = rememberCoroutineScope()
     val permit = say("Needs permission", "Perlu izin")
     val opens = say("Opens settings", "Buka tetapan")
     val none = say("Not on this tablet", "Tiada pada tablet ini")
@@ -402,6 +407,9 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             "battery" -> made(on.takeIf { saverOn }, onOff(saverOn))
             "location" -> made(BLUE.takeIf { place == true }, onOff(place), place != null)
             "hotspot" -> made(null, opens)
+            "eye" -> made(null, opens)
+            "dark" -> made(on.takeIf { darkNow }, onOff(darkNow))
+            "silent" -> made(on.takeIf { audio.ringerMode == AudioManager.RINGER_MODE_SILENT }, if (!zen) permit else onOff(audio.ringerMode == AudioManager.RINGER_MODE_SILENT))
             else -> made(null, "")
         }
     }
@@ -413,6 +421,9 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             "plane" -> go(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
             "location" -> go(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             "hotspot" -> hotspot()
+            "eye" -> go(Settings.ACTION_DISPLAY_SETTINGS)
+            "dark" -> saving.launch { context.applicationContext.store.edit { it[GLASS] = GlassLook.decode(it[GLASS].orEmpty()).copy(shade = if (darkNow) Shade.LIGHT else Shade.DARK).encode() } }
+            "silent" -> if (!alerts.isNotificationPolicyAccessGranted) { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) } else runCatching { audio.ringerMode = if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_SILENT }
             "rotate" -> if (Settings.System.canWrite(context)) Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, if (Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1) 0 else 1) else { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }
             "cast" -> go(Settings.ACTION_CAST_SETTINGS)
             "torch" -> if (flashId == null) toast(context, say("This tablet has no flashlight", "Tablet ini tiada lampu suluh")) else if (runCatching { camera.setTorchMode(flashId, !torch) }.isFailure) toast(context, say("The camera is in use", "Kamera sedang digunakan"))
@@ -449,14 +460,13 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         }
     }
 
-    val gridRows = if (layout.grid) (cells(layout.visible, layout.wide, layout.columns).maxOfOrNull { it.row } ?: -1) + 1 else 0
-    // Media, two sliders, the note about brightness, the tiles, the two shortcuts and "Customise", with a gap of .26 between them
-    val tall = if (layout.grid) 2.5f + .95f * 2 + .62f + .46f + (if (canWrite) 0f else .62f) + gridRows + .26f * (gridRows + if (canWrite) 4 else 5) else 0f
+        // The large panel has sizes of its own and scrolls where there is no room
+    val tall = 0f
     PanelSheet(Side.RIGHT, layout, screen, { if (page.isEmpty()) close() else page = "" }, close, tall) { glass ->
         // A slim column at the right edge
         val u = glass.unit
         val gap = u * .26f
-        val full = u * 5 + gap * 4
+        val full = if (layout.grid) minOf(572.dp, maxWidth - 32.dp) else u * 5 + gap * 4
         val four = u * 4 + gap * 3
         val pageWide = full
         val pageTall = minOf(maxHeight * .86f, maxHeight - 32.dp - LocalPanelFoot.current)
@@ -483,12 +493,40 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             }
         }
 
-        if (beside != null) CompositionLocalProvider(LocalContentColor provides Color.White) { Box(Modifier.align(Alignment.TopStart).width(minOf(maxWidth - full - 80.dp, 600.dp)).clickable(quiet, null) {}) { beside(u, roomTall) } }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Box(contentAlignment = Alignment.TopEnd) {
                 val wide by animateFloatAsState(if (page.isEmpty()) 0f else 1f, if (moves.still) snap() else moves.soft(), label = "page").let { a -> remember(a) { derivedStateOf { a.value.coerceIn(0f, 1f) } } }
                 val shown = layout.visible
-                if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }.then(if (layout.grid && u * tall > roomTall) Modifier.heightIn(max = roomTall).smoothScroll() else Modifier), Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
+                if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }.then(if (layout.grid) Modifier.heightIn(max = roomTall).smoothScroll() else Modifier), Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
+                    if (layout.grid) Column(Modifier.width(full), Arrangement.spacedBy(14.dp)) {
+                        val clock = rememberTime(); val soft = Color.White.copy(alpha = .78f)
+                        @Composable fun line(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Color.White, bold: Boolean = false) = Text(text, modifier, color, with(LocalDensity.current) { size.dp.toSp() }, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
+                            Column(Modifier.weight(1f)) { line("%02d:%02d".format(clock.hour, clock.minute), 50); line(clock.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH)), 15, color = soft) }
+                            Key("edit", say("Customise Control Center", "Ubah suai Control Center"), 50.dp, pane = true) { page = "edit" }; Key("gear", tr("Settings"), 50.dp, pane = true) { openPanel("main") }
+                        }
+                        val half = (full - 14.dp) / 2
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            listOf("wifi" to { page = "net" }, "bluetooth" to { openPanel("bt") }).forEach { (id, more) -> val k = tool(id)
+                                Row(Modifier.size(half, 92.dp).glassPane(32.dp).combinedClickable(quiet, null, onLongClick = { hold(id) }) { act(id) }.semantics(mergeDescendants = true) { contentDescription = k.name + ", " + k.state }.padding(start = 17.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                                    Box(Modifier.size(56.dp).clip(CircleShape).background(if (k.on != null) Brush.linearGradient(listOf(SKY, SIGNAL)) else SolidColor(Color.White.copy(alpha = .15f))), Alignment.Center) { GlassIcon(id, 25.dp) }
+                                    Column(Modifier.weight(1f)) { line(k.name, 17, bold = true); line(k.state, 14, color = soft) }
+                                    Box(Modifier.size(46.dp, 70.dp).clip(RoundedCornerShape(20.dp)).clickable { more() }.semantics { contentDescription = k.name + say(", more", ", lagi") }, Alignment.Center) { GlassIcon("right", 18.dp, soft) } } } }
+                        Row(Modifier.height(178.dp), Arrangement.spacedBy(14.dp)) {
+                            Box(Modifier.weight(1f).fillMaxHeight().glassPane(34.dp)) {
+                                if (player != null && sys.coverGlow && LocalSongWall.current > 0) SongWallpaper("art${now.look}", art, playing, Modifier.matchParentSize().graphicsLayer { alpha = .5f }, onTop = true)
+                                Column(Modifier.fillMaxSize().combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 10.dp), Arrangement.SpaceBetween) {
+                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { cover(74.dp); Column(Modifier.weight(1f)) { line(song, 18, bold = true); line(artist, 15, color = soft) }; Key("airplay", say("Sound output", "Output bunyi"), 42.dp) { chooseOutput() } }
+                                    keys(28.dp) } }
+                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, true, Modifier.width(92.dp).fillMaxHeight(), { openPanel("display") }, solid = true) { v, done -> light(v, done) }
+                            GlassSlider(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, true, Modifier.width(92.dp).fillMaxHeight(), { page = "volume" }, solid = true) { v, done -> loud(v, done) }
+                        }
+                        if (!canWrite) Row(Modifier.fillMaxWidth().glassPane(20.dp).clickable { go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }.padding(horizontal = 18.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { line(say("Press to let brightness work on the whole tablet", "Ketik supaya kecerahan berfungsi untuk seluruh tablet"), 13, Modifier.weight(1f)); GlassIcon("right", 15.dp) }
+                        TileGrid(shown.filter { it !in OWN_PLACE }.map { it to tool(it) }, layout.copy(columns = 5, wide = emptySet()), full, 104.dp, 6.dp, 66.dp, { act(it) }, { hold(it) }) { n -> save(layout.copy(order = n.order)) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            listOf(Triple("hub", say("Nearby devices", "Peranti berdekatan")) { close(); hub() }, Triple("battery", say("Battery saver", "Penjimat bateri")) { hold("battery") }).forEach { (icon, name, press) ->
+                                Row(Modifier.size(half, 62.dp).glassPane(31.dp).clickable { press() }.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { GlassIcon(icon, 23.dp); line(name, 16, Modifier.weight(1f)); GlassIcon("right", 17.dp, soft) } } }
+                    } else {
                     // Media, the largest pane
                     Box(Modifier.size(full, u * if (layout.grid) 2.5f else 2.75f).glassPane(u * .58f)) {
                     // The song's own picture shines through the glass
@@ -511,28 +549,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                         keys(u * .4f)
                     }
                     }
-                    if (layout.grid) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, false, Modifier.size(full - u * .95f - gap, u * .95f), { openPanel("display") }, change = { v, done -> light(v, done) })
-                            Key("auto", say("Automatic brightness ", "Kecerahan automatik ") + onOff(autoLight), u * .95f, BLUE.takeIf { autoLight }, pane = true, hold = { openPanel("display") }) {
-                                tap(); if (canWrite) Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, if (autoLight) 0 else 1) else go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true); tick++
-                            }
-                        }
-                        if (!canWrite) Row(Modifier.width(full).height(u * .62f).glassPane(u * .3f).clickable { go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }.padding(horizontal = u * .24f), Arrangement.spacedBy(u * .14f), Alignment.CenterVertically) {
-                            Words(say("Only the launcher's brightness changes. Press to allow it for the whole tablet.", "Hanya kecerahan launcher berubah. Ketik untuk benarkan bagi seluruh tablet."), .15f, Modifier.weight(1f), lines = 2); GlassIcon("right", u * .2f)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            GlassSlider(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, false, Modifier.size(full - u * .95f - gap, u * .95f), { page = "volume" }, change = { v, done -> loud(v, done) })
-                            Key("sliders", say("All volumes", "Semua kelantangan"), u * .95f, pane = true) { page = "volume" }
-                        }
-                        TileGrid(shown.map { it to tool(it) }, layout, full, u, gap, { act(it) }, { hold(it) }, save)
-                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            val half = (full - gap) / 2
-                            listOf(Triple("globe", say("Connections", "Sambungan"), "net"), Triple(if (wireless) "headphones" else "speaker", output.ifEmpty { say("Sound output", "Output bunyi") }, "device")).forEach { (icon, name, target) ->
-                                Row(Modifier.size(half, u * .62f).glassPane(u * .31f).clickable { page = target }.padding(horizontal = u * .22f), Arrangement.spacedBy(u * .12f), Alignment.CenterVertically) { GlassIcon(icon, u * .26f); Words(name, .165f, Modifier.weight(1f)); GlassIcon("right", u * .18f, Color.White.copy(alpha = .6f)) }
-                            }
-                        }
-                    } else Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 // Connectivity
@@ -589,6 +606,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                     Row(Modifier.glassPane(u * .25f).clickable { page = "edit" }.padding(horizontal = u * .22f, vertical = u * .12f), Arrangement.spacedBy(u * .1f), Alignment.CenterVertically) {
                         GlassIcon("sliders", u * .2f); Words(say("Customise", "Ubah suai"), .16f)
                     }
+                    }
                 }
 
                 var last by remember { mutableStateOf(page) }
@@ -623,6 +641,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                             }
                             Line("airplay", say("Sound output", "Output bunyi"), output) { chooseOutput() }
                             Line("eq", "Equalizer", "") { openPanel("eq") }
+                            Line("volume", say("All volumes", "Semua kelantangan"), "") { page = "volume" }
                         }
                         "volume" -> {
                             // The four sounds Android lets an app change. Each keeps its own level.
@@ -651,13 +670,12 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
                             }
                             Words(say("Panel", "Panel"), .17f)
                             chips(listOf(false to say("Compact", "Padat"), true to say("Expanded", "Luas")), layout.grid) { save(layout.copy(grid = it)) }
-                            if (layout.grid) { Words(say("Columns", "Lajur"), .17f, Modifier.padding(top = u * .1f)); chips(listOf(3 to "3", 4 to "4", 5 to "5"), layout.columns) { save(layout.copy(columns = it)) } }
                             Words(say("Glass quality", "Kualiti kaca"), .17f, Modifier.padding(top = u * .1f))
                             chips(listOf(GlassQuality.HIGH to say("High", "Tinggi"), GlassQuality.MEDIUM to say("Medium", "Sederhana"), GlassQuality.LITE to "Lite"), layout.quality) { save(layout.copy(quality = it)) }
                             Words(say("Glass tint", "Kelegapan kaca"), .17f, Modifier.padding(top = u * .1f))
                             Slider(layout.opacity.toFloat(), { save(layout.copy(opacity = it.roundToInt())) }, valueRange = 4f..45f, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = .25f)))
                             Words(say("Tools (tap to show or hide, hold one in the panel to move it)", "Alat (ketik untuk papar atau sorok, tekan lama dalam panel untuk pindah)"), .17f, lines = 2)
-                            (if (layout.grid) layout.order else layout.order.filter { it !in NET_TILES }).chunked(5).forEach { row ->
+                            layout.order.filter { it !in if (layout.grid) OWN_PLACE else NET_TILES }.chunked(5).forEach { row ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(gap * .8f)) {
                                     row.forEach { id ->
                                         val shown = id !in layout.hidden

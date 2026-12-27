@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
         if (Diving.now != null) return
         if (!look.open || still || !vm.visible) { launch(app); return }
         val p = vm.prefs.value; val sort = sortOf(app.real, app.name, p.isGame(app), p.isVideo(app)); val w = window.decorView
-        Diving.now = Dive(app, if (pressedAt == Offset.Zero) Offset(w.width / 2f, w.height / 2f) else pressedAt, loads(look.load, sort, app.inner.isNotEmpty()), sort) { launch(app) }
+        Diving.now = Dive(app, if (pressedAt == Offset.Zero) Offset(w.width / 2f, w.height / 2f) else pressedAt, loads(look.load, sort, app.inner.isNotEmpty()), sort, EdgeGuard.ready) { launch(app) }; EdgeGuard.dive()
     }
     private fun launch(app: App): Boolean {
         // The app starts first; the list of recent apps is saved once its window is up
@@ -320,8 +320,6 @@ class MainActivity : ComponentActivity() {
         var opening by remember { mutableStateOf(false) }
         val sys = LocalSys.current
         val mods = LocalMods.current
-        // Notifications and controls side by side where there is room
-        val both = LocalLook.current.duo && LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenWidthDp >= 900 }
         // The lock screen in its editor
         var studio by rememberSaveable { mutableStateOf(false) }
         // What battery, memory and profile leave of the blur
@@ -334,7 +332,6 @@ class MainActivity : ComponentActivity() {
         }
         fun openAlerts() {
             if (alerts || opening) return
-            if (both) { openControls(); return }
             // From the other panel the picture taken for it is used again
             if (controls) { controls = false; alerts = true; return }
             opening = true
@@ -417,7 +414,7 @@ class MainActivity : ComponentActivity() {
         WeatherLoader(vp, prefs.city)
         TimerAlarm()
         RestWatcher(perfConfig.auto && perfConfig.idle) { lastTouch }
-        RateKeeper(this@MainActivity)
+        RateKeeper(this@MainActivity); TiltKeeper()
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
         Box(Modifier.fillMaxSize().watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
@@ -430,12 +427,12 @@ class MainActivity : ComponentActivity() {
         if (prefs.wall.isEmpty() && !look.classic) HomeLights(MaterialTheme.colorScheme.primary)
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
-        AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { MusicTabWallpaper() }
+        AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (sys.player == 8 && !look.classic) PosterBackdrop() else MusicTabWallpaper() }
         AnimatedVisibility(tab == "Home" && mods.room, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (look.home == "room") { RoomBackdrop(); RoomLife() } else HomePaper(look.home) }
         AnimatedVisibility(tab == "Apps" || tab == "Gaming", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { WallPage(look.wall) {} }
         val streaming = remember(shown, prefs.videoAdd, prefs.videoRemove) { shown.filter(prefs::isVideo) }
         val streams = rememberStreams(this@MainActivity, tab == "Movies", prefs.movie, streaming)
-        AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, prefs.stream, shown, tab == "Movies" && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty()) }
+        AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { Box(Modifier.tilted()) { FilmBackdrop(streams, prefs.stream, shown, tab == "Movies" && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty()) } }
         val kids = rememberKidsPage(tab == "Kids", kidsApp)
         AnimatedVisibility(tab == "Kids" && kidsApp != null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(kids.film, prefs.stream, shown, tab == "Kids" && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty()) }
         AnimatedVisibility(tab == "Kids" && kidsApp == null, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { KidsSky(Modifier.fillMaxSize()) }
@@ -717,7 +714,7 @@ class MainActivity : ComponentActivity() {
         val moves = LocalMoves.current
         AnimatedVisibility(controls, enter = moves.open(Side.RIGHT), exit = moves.close(Side.RIGHT)) {
             PanelTheme { ControlCenter(cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true },
-                { if (both) openSettings("alerts") else openAlerts() }, { connect = true }, { timerOpen = true }, if (!both) null else { u, high -> ShadeSide(u, high, { c -> vm.update(SYS) { c.encode() } }, ::openSettings) { controls = false } }) { controls = false } }
+                { openAlerts() }, { connect = true }, { timerOpen = true }) { controls = false } }
         }
         AnimatedVisibility(alerts, enter = moves.open(Side.LEFT), exit = moves.close(Side.LEFT)) {
             PanelTheme { NotificationShade(cc, screen, { c -> vm.update(SYS) { c.encode() } }, { alerts = false; controls = true }, ::openSettings) { alerts = false } }

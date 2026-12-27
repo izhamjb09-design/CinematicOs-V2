@@ -15,12 +15,15 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 /**
  * Optional, and only the person can switch it on in Android's settings. Android lets nothing but an accessibility
  * service place something over its status bar. While the launcher is in front, an invisible strip on the top edge
  * takes swipes before the tablet's own panel does, and a black strip covers the tablet's bar for the moment it
- * appears. It cannot read the screen (canRetrieveWindowContent is false) and it is gone in every other app.
+ * appears. For the two seconds in which an app opens it may also show the launcher's own water drop over it, when that is
+ * switched on. It cannot read the screen (canRetrieveWindowContent is false) and nothing of it stays in another app.
  */
 class EdgeGuard : AccessibilityService() {
     companion object {
@@ -31,6 +34,9 @@ class EdgeGuard : AccessibilityService() {
         fun attach(firm: Int, onSwipe: (Boolean) -> Unit) { if (firm == 0) return detach(); level = firm; swipe = onSwipe; service?.show() }
         fun detach() { swipe = null; service?.hide() }
         fun cover() { service?.coverBar() }
+        val ready get() = service != null
+        /** Shows the drop of [Diving] over whatever opens. It lets every touch through and goes by itself. */
+        fun dive() { if (Diving.now?.over == true && service?.water() != true) Diving.now?.let { d -> Diving.now = null; d.go() } }
         fun enabled(context: Context): Boolean {
             val name = ComponentName(context, EdgeGuard::class.java)
             return Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().split(":")
@@ -75,6 +81,17 @@ class EdgeGuard : AccessibilityService() {
         }
         if (add(view, (14 * density).toInt(), 0)) strip = view
     }
+
+    private var drop: View? = null
+    private var owner: OverOwner? = null
+    private val dry = Runnable { dried() }
+    private fun dried() { handler.removeCallbacks(dry); remove(drop); drop = null; owner?.end(); owner = null; if (Diving.now?.over == true) Diving.now = null }
+    private fun water(): Boolean { dried0(); val o = OverOwner()
+        val view = androidx.compose.ui.platform.ComposeView(this).apply { setViewTreeLifecycleOwner(o); setViewTreeSavedStateRegistryOwner(o)
+            setContent { WaterDive(true); if (Diving.now == null) androidx.compose.runtime.LaunchedEffect(Unit) { handler.post(dry) } } }
+        val ok = add(view, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+        if (ok) { drop = view; owner = o; handler.postDelayed(dry, 7000) } else o.end(); return ok }
+    private fun dried0() { handler.removeCallbacks(dry); remove(drop); drop = null; owner?.end(); owner = null }
 
     private fun coverBar() {
         handler.removeCallbacks(uncover)

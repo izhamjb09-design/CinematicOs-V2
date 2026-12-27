@@ -141,7 +141,7 @@ fun alive(): Boolean = LocalLook.current.live > 0 && !LocalLook.current.classic 
 fun wave(v: Float) = .5f - .5f * cos(v * 2 * PI.toFloat())
 /** A slow drift, done by moving the finished picture only. */
 @Composable
-fun Modifier.drift(on: Boolean, millis: Int = 92_000): Modifier { val loop = rememberSlowLoop(millis, on); return graphicsLayer { val k = loop?.value?.let(::wave) ?: 0f; scaleX = 1.03f + .07f * k; scaleY = scaleX; translationX = -size.width * .02f * k; translationY = size.height * .012f * k } }
+fun Modifier.drift(on: Boolean, millis: Int = 92_000): Modifier { val loop = rememberSlowLoop(millis, on); return graphicsLayer { val k = loop?.value?.let(::wave) ?: 0f; val more = Tilt.room - 1f; scaleX = 1.03f + more + .05f * k; scaleY = scaleX; translationX = size.width * (Tilt.dx - .02f * k); translationY = size.height * (Tilt.dy + .012f * k) } }
 
 private fun veil(light: Boolean) = if (light) Color(0x70FFFFFF) else Color(0x3D05071A)
 /** A page on the wallpaper: the picture, a veil that keeps words readable, slow light, and the blurred copy for all glass on it. */
@@ -179,8 +179,8 @@ fun DrawScope.rim(p: Pane, radius: Float) {
     val w = 1.7.dp.toPx(); val i = one + w / 2; if (p.shine > 0f && size.minDimension > 4 * i) drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = .62f * p.shine), .34f to Color.White.copy(alpha = .06f * p.shine), .7f to Color.White.copy(alpha = .02f), 1f to Color.White.copy(alpha = .34f * p.shine)), Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius((r.x - i).coerceAtLeast(0f)), style = Stroke(w))
 }
 /** A picture that fills the whole screen, drawn from inside a part of it at [where]. */
-fun DrawScope.screenPicture(b: ImageBitmap, where: Offset, w: Float, h: Float, alpha: Float = 1f) { val s = maxOf(w / b.width, h / b.height)
-    drawImage(b, dstOffset = IntOffset(((w - b.width * s) / 2 - where.x).toInt(), ((h - b.height * s) / 2 - where.y).toInt()), dstSize = IntSize((b.width * s).toInt() + 1, (b.height * s).toInt() + 1), alpha = alpha, filterQuality = FilterQuality.Medium) }
+fun DrawScope.screenPicture(b: ImageBitmap, where: Offset, w: Float, h: Float, alpha: Float = 1f) { val s = maxOf(w / b.width, h / b.height) * Tilt.room
+    drawImage(b, dstOffset = IntOffset(((w - b.width * s) / 2 - where.x + w * Tilt.dx).toInt(), ((h - b.height * s) / 2 - where.y + h * Tilt.dy).toInt()), dstSize = IntSize((b.width * s).toInt() + 1, (b.height * s).toInt() + 1), alpha = alpha, filterQuality = FilterQuality.Medium) }
 
 /** The Classic theme: a plain card with a quiet edge. */
 fun Modifier.plainCard(look: GlassLook, light: Boolean, radius: Dp): Modifier { val c = SCHEMES[look.scheme].of(light); val shape = RoundedCornerShape(minOf(radius, 20.dp)); return softShadow(look.shadow / 2, radius).clip(shape).background(Color(c[1] or (0xFF shl 24))).border(1.dp, Color(c[2] or (0xFF shl 24)), shape) }

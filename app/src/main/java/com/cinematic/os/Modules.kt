@@ -163,22 +163,26 @@ object Room {
     fun part(density: Float) = (scroll() / (520 * density)).coerceIn(0f, 1f)
     /** Size and place of the picture on a screen, which it fills. */
     fun place(iw: Int, ih: Int, w: Float, h: Float): FloatArray {
-        val s = maxOf(w / iw, h / ih)
-        return floatArrayOf((w - iw * s) * if (h > w) .38f else .5f, (h - ih * s) * .5f, iw * s, ih * s)
+        // It follows the tilt of the tablet, and the glass shows the same place because it asks here too
+        val s = maxOf(w / iw, h / ih) * Tilt.room
+        return floatArrayOf((w - iw * s) * (if (h > w) .38f else .5f) + w * Tilt.dx, (h - ih * s) * .5f + h * Tilt.dy, iw * s, ih * s)
     }
 }
+/** The bedroom at full size; for the first moment a soft one. */
+@Composable
+fun roomPicture(): ImageBitmap = rememberPaper("room", Part.FULL) ?: ImageBitmap.imageResource(R.drawable.room_soft)
 /** The bedroom in blue or in amber. Read only once it is needed, away from the screen's own thread. */
 @Composable
 fun roomShade(id: Int, wanted: Boolean): ImageBitmap? {
     val c = LocalContext.current; var on by remember { mutableStateOf(false) }
     if (wanted && !on) SideEffect { on = true }
-    return produceState<ImageBitmap?>(null, on) { if (on && value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { android.graphics.BitmapFactory.decodeResource(c.resources, id, android.graphics.BitmapFactory.Options().apply { inScaled = false })?.asImageBitmap() } }.value
+    return produceState<ImageBitmap?>(null, on) { if (on && value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { android.graphics.BitmapFactory.decodeResource(c.resources, id, android.graphics.BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = android.graphics.Bitmap.Config.HARDWARE })?.asImageBitmap() } }.value
 }
 @Composable
 fun RoomBackdrop() {
     val icy by remember { derivedStateOf { Climate.chill > 0f } }; val warm by remember { derivedStateOf { Climate.warm > 0f } }
     val cold = roomShade(R.drawable.room_cold, icy); val hot = roomShade(R.drawable.room_hot, warm)
-    val picture = ImageBitmap.imageResource(R.drawable.room)
+    val picture = roomPicture()
     val ground = MaterialTheme.colorScheme.background
     val light = ground.luminance() > .5f
     DisposableEffect(Unit) { Room.on = true; onDispose { Room.on = false } }

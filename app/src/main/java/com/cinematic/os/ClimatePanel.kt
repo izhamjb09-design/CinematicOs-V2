@@ -94,7 +94,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
     var touched by remember { mutableIntStateOf(0) }; var small by rememberSaveable { mutableStateOf(false) }; val holding = Climate.held != null
     LaunchedEffect(touched, holding, s.degrees) { if (touched > 0 || holding) small = false; if (!holding) { delay(5000); small = true } }
     val rest = animateFloatAsState(if (small) 1f else 0f, spring(.82f, 170f), label = "rest"); val lift = animateFloatAsState(if (open == "air") 1f else 0f, spring(.85f, 320f), label = "lift")
-    BoxWithConstraints(Modifier.fillMaxWidth().height(high.coerceAtLeast(520.dp))) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(high.coerceAtLeast(520.dp)).padding(bottom = 26.dp)) {
         val w = maxWidth; val half = minOf(468.dp, w / 2 - 7.dp); val narrow = w < 880.dp
         // Name, connection, room and power
         Row(Modifier.align(Alignment.TopStart).padding(top = 2.dp).offset(x = (-14).dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = say("Change the aircond app", "Tukar app aircond")) { ClimateLink.picking = true }.padding(horizontal = 14.dp, vertical = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
@@ -122,9 +122,10 @@ fun ClimatePanel(tone: Tone, high: Dp) {
             Row(Modifier.offset(41.dp, 186.dp).size(248.dp, 58.dp).graphicsLayer { val r = rest.value; alpha = (1f - r * 2.4f).coerceIn(0f, 1f); translationX = -90 * px * r; translationY = 40 * px * r; scaleX = 1f - .6f * r; scaleY = scaleX }.frost(t, 29.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(Triple("minus", -1, say("Cooler", "Lebih sejuk")), Triple("plus", 1, say("Warmer", "Lebih panas"))).forEachIndexed { i, (icon, by, name) -> if (i == 1) Box(Modifier.size(1.5.dp, 28.dp).background(t.faint))
                     Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(!small) { touched++; Climate.step(c, by) }.semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 26.dp, t.ink, 2.4f) } } }
-            // Only what the aircond itself measures
-            if (s.roomNow != AcState.NONE || s.damp != AcState.NONE) Row(Modifier.offset(0.dp, 254.dp).width(330.dp).goes(56f, -10f, .94f).alpha(dim), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                if (s.roomNow != AcState.NONE) Lit(say("Room ", "Bilik ") + "${s.roomNow}°C", 16, FontWeight(550)); if (s.roomNow != AcState.NONE && s.damp != AcState.NONE) Box(Modifier.size(4.dp).clip(CircleShape).background(Color.White)); if (s.damp != AcState.NONE) Lit("${s.damp}%", 16, FontWeight(550)) }
+            // Only what the aircond itself measures. Some report 0 percent because they have no sensor for it
+            val damp = if (s.damp > 0) s.damp else AcState.NONE
+            if (s.roomNow != AcState.NONE || damp != AcState.NONE) Row(Modifier.offset(0.dp, 254.dp).width(330.dp).goes(56f, -10f, .94f).alpha(dim), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                if (s.roomNow != AcState.NONE) Lit(say("Room ", "Bilik ") + "${s.roomNow}°C", 16, FontWeight(550)); if (s.roomNow != AcState.NONE && damp != AcState.NONE) Box(Modifier.size(4.dp).clip(CircleShape).background(Color.White)); if (damp != AcState.NONE) Lit("${damp}%", 16, FontWeight(550)) }
             if (small) Box(Modifier.align(Alignment.BottomStart).size(330.dp, 76.dp).offset(y = 8.dp).clip(RoundedCornerShape(24.dp)).clickable { small = false; touched++ }.semantics { contentDescription = say("Temperature ${s.degrees}°C, press to change", "Suhu ${s.degrees}°C, tekan untuk ubah") })
         }
         // Mode

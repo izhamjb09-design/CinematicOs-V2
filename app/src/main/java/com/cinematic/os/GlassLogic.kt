@@ -31,9 +31,9 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
     /** Notifications beside the controls */ val duo: Boolean = true, /** Apps in a row; 0 as many as fit */ val row: Int = 6, /** Height of the app cards in the Movies tab, in dp */ val top: Int = 32,
     val style: Style = Style.GLASS, val scheme: Int = 0, /** How much of the wallpaper comes through, in percent */ val through: Int = 100, val shadow: Int = 40,
     /** Percent of the usual speed of every movement */ val speed: Int = 100, /** Size of the words in percent */ val words: Int = 100, /** An accent colour of the person's own as ARGB, 0 none */ val accent: Int = 0,
-    /** Water drop when an app opens; light while it loads: 0 never, 1 heavy apps, 2 all; water over the album for the next song */ val open: Boolean = true, val load: Int = 1, val song: Boolean = true) {
+    /** Water drop when an app opens; light while it loads: 0 never, 1 heavy apps, 2 all; water over the album for the next song */ val open: Boolean = true, val load: Int = 1, val song: Boolean = true, /** The pictures follow the tilt of the tablet: 0 off, 1 soft, 2 strong */ val tilt: Int = 1) {
     val classic get() = style == Style.CLASSIC
-    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song)).joinToString("\n") { "${it.first}=${it.second}" }
+    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt).joinToString("\n") { "${it.first}=${it.second}" }
     fun light(theme: Boolean, hour: Int, system: Boolean = false) = when (shade) { Shade.THEME -> theme; Shade.SYSTEM -> system; Shade.DARK -> false; Shade.LIGHT -> true; Shade.TIME -> hour in 7..18 }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -42,7 +42,7 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
             fun num(k: String, other: Int, range: IntRange) = v[k]?.toIntOrNull()?.coerceIn(range) ?: other
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
             return GlassLook(GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, num("blur", d.blur, 0..100), num("body", d.body, 0..100), num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
-                on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0, on("open", true), num("load", 1, 0..2), on("song", true))
+                on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0, on("open", true), num("load", 1, 0..2), on("song", true), num("tilt", 1, 0..2))
         }
     }
 }
@@ -63,3 +63,12 @@ fun blurOf(percent: Int): Int = (2 + percent.coerceIn(0, 100) * 14 / 100)
 fun fadePart(left: Float, zone: Float) = if (zone <= 0f) 0f else (left / (zone * .6f)).coerceIn(0f, 1f)
 
 /** Vertical shift in percent of the clock and what a wallpaper needs so that its front part covers only a little of it are kept in the themes. */
+
+/** Turns gravity into a tilt. The way the tablet is held becomes the middle after a few seconds, and the shaking of a hand is left out. */
+class TiltAim { private var bx = Float.NaN; private var by = 0f; private var x = 0f; private var y = 0f
+    /** Gravity along the width, the height and the depth of the screen. Null when nothing worth showing changed. */
+    fun feel(gx: Float, gy: Float, gz: Float): Pair<Float, Float>? { val g = kotlin.math.sqrt(gx * gx + gy * gy + gz * gz); if (g < 1f) return null
+        val ax = Math.toDegrees(kotlin.math.asin((gx / g).coerceIn(-1f, 1f)).toDouble()).toFloat(); val ay = Math.toDegrees(kotlin.math.asin((gy / g).coerceIn(-1f, 1f)).toDouble()).toFloat()
+        if (bx.isNaN()) { bx = ax; by = ay }; bx += (ax - bx) * .012f; by += (ay - by) * .012f
+        val nx = (-(ax - bx) / 16f).coerceIn(-1f, 1f); val ny = ((ay - by) / 16f).coerceIn(-1f, 1f); if (kotlin.math.abs(nx - x) + kotlin.math.abs(ny - y) < .045f) return null; x = nx; y = ny; return x to y }
+}
