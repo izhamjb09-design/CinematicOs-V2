@@ -19,11 +19,11 @@ private fun <T> Many(title: String, all: List<Pair<T, String>>, on: Set<T>, flip
 private val tones get() = listOf(say("Follow CinematicOS", "Ikut CinematicOS"), say("Light", "Cerah"), say("Dark", "Gelap"))
 
 @Composable
-fun ClimatePage() {
+fun ClimatePage(home: () -> Unit) { ClimateTiles(home)
     val c = LocalContext.current; val s = Climate.state; val ir = remember { Climate.emitter(c) }
     SetGroup(say("Your aircond", "Aircond awak"), SetKind.OWN) { PanelChoice(say("Coway model", "Model Coway"), AC_MODELS.map { "${it.first}, ${it.second}" }, s.model) { Climate.own(c, s.copy(model = it)) } }
     LinkSettings()
-    SetGroup(say("Tablet", "Tablet")) { SetValue(say("Infrared in this tablet", "Infrared pada tablet ini"), if (ir) say("Found, but the codes of this Coway remote are not published", "Dijumpai, tetapi kod remote Coway ini tidak diterbitkan") else say("None, so an infrared hub is needed", "Tiada, jadi hub infrared diperlukan")) }
+    SetGroup(say("Tablet", "Tablet")) { SetValue(say("Infrared in this tablet", "Infrared pada tablet ini"), if (ir) say("Found, but the codes of this Coway remote are not published", "Dijumpai, tetapi kod remote Coway ini tidak diterbitkan") else if (ClimateLink.now == LinkNow.READY) say("None, and not needed: the aircond is reached through Wi-Fi", "Tiada, dan tidak perlu: aircond dicapai melalui Wi-Fi") else say("None. Use an aircond with Wi-Fi, or an infrared hub", "Tiada. Guna aircond ber-Wi-Fi, atau hub infrared")) }
     SetGroup(say("Temperature on your remote", "Suhu pada remote awak"), SetKind.OWN) { SetSlider(say("Lowest", "Paling rendah"), s.low, 10..30, "°C") { Climate.own(c, s.limits(a = it)) }; SetSlider(say("Highest", "Paling tinggi"), s.high, 11..35, "°C") { Climate.own(c, s.limits(b = it)) } }
     SetGroup(say("On Home", "Di Utama"), SetKind.OWN) { Many(say("Functions that are shown", "Fungsi yang dipaparkan"), AcPart.entries.map { it to partName(it) }, AcPart.entries.toSet() - s.hidden) { p -> Climate.own(c, s.copy(hidden = if (p in s.hidden) s.hidden - p else s.hidden + p)) }
         PanelSwitch(say("Colour follows the temperature", "Warna ikut suhu"), say("The control from ice to red, the bedroom with it", "Kawalan dari ais hingga merah, bilik pun ikut"), s.tinted) { Climate.own(c, s.copy(tinted = it)) }
@@ -46,6 +46,7 @@ fun IslandPage(m: ModConfig, save: (ModConfig) -> Unit) {
 @Composable
 fun LockPage(k: LockConfig, save: (LockConfig) -> Unit, edit: () -> Unit) {
     val c = LocalContext.current; val secure = remember { c.getSystemService(KeyguardManager::class.java).isDeviceSecure }; val open = LocalOpenPanel.current
+    LockTiles(k, save, edit)
     SetGroup(say("CinematicOS lock screen", "Skrin kunci CinematicOS"), SetKind.OWN, say("It appears before the lock of the tablet, not instead of it. The PIN, the password and the finger stay with HarmonyOS; CinematicOS never sees them.", "Ia keluar sebelum kunci tablet, bukan menggantikannya. PIN, kata laluan dan cap jari kekal dengan HarmonyOS; CinematicOS tidak pernah melihatnya.")) {
         PanelSwitch(say("Show it when the screen turns on", "Papar bila skrin dihidupkan"), "", k.on) { save(k.copy(on = it)) }
         PanelRow(say("Edit the lock screen", "Ubah skrin kunci"), say("Clock, font, colours, wallpaper, widgets, saved themes", "Jam, font, warna, kertas dinding, widget, tema disimpan"), click = edit)

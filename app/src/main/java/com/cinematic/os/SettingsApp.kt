@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -32,7 +33,14 @@ import androidx.compose.ui.unit.dp
 
 /** One entry of the sidebar. */
 class SetCategory(val id: String, val icon: String, val color: Color, private val en: String, private val ms: String, private val noteEn: String, private val noteMs: String) { val name get() = say(en, ms); val note get() = say(noteEn, noteMs) }
+/** Headings of the sidebar and what stands below each. */
+private val FAMILIES = listOf(listOf("studio") to ("CinematicOS" to "CinematicOS"), listOf("climate", "programs", "alerts") to ("Home" to "Utama"), listOf("appearance", "motion", "look", "wallpapers", "lockscreen", "cc", "island", "personal") to ("Look" to "Rupa"), listOf("net", "links", "audio") to ("Connections" to "Sambungan"), listOf("screen", "battery", "perf", "storage", "safe", "system", "about") to ("Tablet" to "Tablet"))
 val SET_CATEGORIES = listOf(
+    SetCategory("studio", "brush", Color(0xFFC23B7E), "Studio", "Studio", "Everything at a glance", "Semua sekali pandang"),
+    SetCategory("appearance", "glass", Color(0xFF5661D8), "Appearance", "Penampilan", "Theme, glass, colours, text", "Tema, kaca, warna, tulisan"),
+    SetCategory("motion", "star4", Color(0xFF8A5BE0), "Motion and touch", "Gerakan dan sentuhan", "Water drop, loading, background", "Titisan air, loading, latar"),
+    SetCategory("look", "icons", Color(0xFFD9743A), "Home and icons", "Utama dan ikon", "Icon pack, shape, size", "Pek ikon, bentuk, saiz"),
+    SetCategory("wallpapers", "wallpaper", Color(0xFF2F9AA8), "Wallpaper", "Kertas dinding", "Home, Apps, Settings", "Utama, Apps, Tetapan"),
     SetCategory("climate", "timer", Color(0xFF2F6FD0), "Climate Control", "Kawalan aircond", "Coway, connection, functions", "Coway, sambungan, fungsi"),
     SetCategory("island", "nearby", Color(0xFF4A4F63), "Live Island", "Live Island", "Activities, place, look", "Aktiviti, tempat, rupa"),
     SetCategory("lockscreen", "lock", Color(0xFF7A55C8), "Lock screen", "Skrin kunci", "Clock, wallpaper, widgets", "Jam, kertas dinding, widget"),
@@ -52,12 +60,12 @@ val SET_CATEGORIES = listOf(
     SetCategory("about", "info", Color(0xFF7A7F8A), "About CinematicOS", "Tentang CinematicOS", "Version, device, diagnostics", "Versi, peranti, diagnostik"))
 
 /** Pages below a category, with the page they belong to. */
-private val PARENT = mapOf("look" to "personal", "modtheme" to "personal", "widgets" to "personal", "saver" to "personal", "display" to "screen", "sound" to "audio", "touch" to "audio", "eq" to "audio", "media" to "audio", "senders" to "alerts", "past" to "alerts", "tiles" to "cc",
+private val PARENT = mapOf("modtheme" to "personal", "widgets" to "personal", "saver" to "personal", "display" to "screen", "sound" to "audio", "touch" to "audio", "eq" to "audio", "media" to "audio", "senders" to "alerts", "past" to "alerts", "tiles" to "cc",
     "connect" to "links", "bt" to "links", "stream" to "programs", "kids" to "programs", "virtual" to "programs", "compat" to "virtual", "anim" to "perf", "perfram" to "perf", "perfbat" to "perf", "perfhz" to "perf", "perfmode" to "perf", "perflog" to "perf", "backup" to "system")
 fun parentPage(page: String): String? = PARENT[page]
 fun categoryOf(page: String): String { var p = page; while (PARENT[p] != null) p = PARENT.getValue(p); return p }
 fun pageName(page: String): String = SET_CATEGORIES.find { it.id == page }?.name ?: when (page) {
-    "modtheme" -> say("Theme of modules", "Tema modul"); "look" -> say("Icons, home and dock", "Ikon, Utama dan dok"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Movie posters", "Poster filem"); "kids" -> say("Kids tab", "Tab Kids")
+    "modtheme" -> say("Theme of modules", "Tema modul"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Movie posters", "Poster filem"); "kids" -> say("Kids tab", "Tab Kids")
     "virtual" -> say("GBox and GSpace apps", "App GBox dan GSpace"); "compat" -> say("Compatibility test", "Ujian keserasian"); "media" -> say("Music", "Muzik"); "connect" -> say("Connection tools", "Alat sambungan"); "sound" -> say("Volume and sound mode", "Kelantangan dan mod bunyi")
     "eq" -> "Equalizer"; "display" -> say("Tablet screen", "Skrin tablet"); "bt" -> "Bluetooth"; "touch" -> say("Touch and voice", "Sentuhan dan suara"); "saver" -> "Screensaver"; "backup" -> say("Backup and language", "Sandaran dan bahasa")
     "perfram" -> say("Memory", "Memori"); "perfbat" -> say("Battery saving", "Penjimatan bateri"); "perfhz" -> say("Refresh rate", "Kadar segar semula"); "perfmode" -> say("Performance profiles", "Profil prestasi"); "perflog" -> say("Optimisation history", "Sejarah pengoptimuman")
@@ -94,7 +102,7 @@ fun Modifier.rowLine(): Modifier { val c = MaterialTheme.colorScheme.onBackgroun
 
 /** Settings that belong together: a quiet heading, who they belong to, the rows and an explanation. */
 @Composable
-fun SetGroup(title: String = "", kind: SetKind? = null, note: String = "", content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 26.dp)) {
+fun SetGroup(title: String = "", kind: SetKind? = null, note: String = "", content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).then(if (LocalPlainRows.current) Modifier.crystal(28.dp, sheen = true).padding(start = 20.dp, end = 20.dp, top = 15.dp, bottom = 9.dp) else Modifier)) {
     if (title.isNotEmpty() || kind != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelLarge)
         if (kind != null) KindTag(kind)
@@ -136,23 +144,20 @@ fun PanelLink(title: String, note: String = "", click: () -> Unit) = PanelRow(ti
 fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () -> Unit, content: @Composable ColumnScope.(String) -> Unit) {
     val moves = LocalMoves.current
     var query by rememberSaveable { mutableStateOf("") }
-    // Solid and quiet: glass belongs to the Control Center, reading belongs here
-    val ground = MaterialTheme.colorScheme.background
-    val pane = MaterialTheme.colorScheme.onBackground.copy(alpha = .06f).compositeOver(ground)
-    Box(Modifier.fillMaxSize().background(ground).clickable(remember { MutableInteractionSource() }, null) {}) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(remember { MutableInteractionSource() }, null) {}) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, LocalPlainRows provides true) {
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).imePadding()) {
+        WallPage(LocalLook.current.wall) { BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).imePadding()) {
             val two = maxWidth >= 720.dp
             val barWidth = if (maxWidth > 1000.dp) 372.dp else 300.dp
             // On a wide screen the first category is open from the start
-            val shown = if (two && page == "main") "net" else page
+            val shown = if (two && page == "main") "studio" else page
             fun back() { val up = if (page == first) null else parentPage(page); if (query.isNotEmpty()) query = "" else if (up != null) go(up) else if (!two && page != "main" && page != first) go("main") else close() }
             BackHandler { back() }
             // The keyboard leaves with the search, so the page found is in full view
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
             Row(Modifier.fillMaxSize()) {
-                if (two || page == "main") SideBar(categoryOf(shown), two, query, { query = it }, close, if (two) Modifier.width(barWidth) else Modifier.weight(1f)) { focus.clearFocus(); query = ""; go(it) }
-                if (two || page != "main") Column(Modifier.weight(1f).fillMaxHeight().clip(if (two) RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp) else RectangleShape).background(if (two) pane else ground).padding(start = if (two) 30.dp else 20.dp, end = if (two) 30.dp else 20.dp, top = 20.dp)) {
+                if (two || page == "main") SideBar(categoryOf(shown), two, query, { query = it }, close, if (two) Modifier.width(barWidth).padding(start = 14.dp, top = 14.dp, bottom = 14.dp).crystal(34.dp) else Modifier.weight(1f)) { focus.clearFocus(); query = ""; go(it) }
+                if (two || page != "main") Column(Modifier.weight(1f).fillMaxHeight().padding(start = if (two) 30.dp else 20.dp, end = if (two) 30.dp else 20.dp, top = 20.dp)) {
                     val searching = query.isNotBlank()
                     Row(Modifier.fillMaxWidth().widthIn(max = 820.dp).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         if (!searching && (parentPage(shown) != null || !two)) IconButton({ back() }, Modifier.semantics { contentDescription = say("Back", "Kembali") }) { LineIcon("left") }
@@ -165,7 +170,7 @@ fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () ->
                     }
                 }
             }
-        }
+        } }
         }
     }
 }
@@ -188,17 +193,13 @@ private fun SideBar(chosen: String, two: Boolean, query: String, search: (String
     Column(Modifier.weight(1f).smoothScroll().padding(top = 8.dp, bottom = 72.dp)) {
         if (!two && query.isNotBlank()) Results(query.trim(), false, go) else {
             DeviceRow { go("about") }
-            SET_CATEGORIES.forEach { c ->
+            FAMILIES.forEach { (ids, name) -> Text(say(name.first, name.second), Modifier.padding(start = 12.dp, top = 14.dp, bottom = 5.dp), color = ink.copy(alpha = .7f), style = MaterialTheme.typography.labelLarge); ids.map { id -> SET_CATEGORIES.first { it.id == id } }.forEach { c ->
                 val on = two && c.id == chosen && query.isBlank()
-                val back by animateColorAsState(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .22f) else Color.Transparent, LocalMoves.current.quick(), label = "chosen")
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(back).clickable { go(c.id) }.heightIn(min = 60.dp * (LocalSys.current.space / 100f)).padding(horizontal = 12.dp, vertical = 7.dp * (LocalSys.current.space / 100f)), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(c.color), Alignment.Center) { ModIcon(when (c.id) { "climate" -> "snow"; "island" -> "isle"; else -> c.icon }, 21.dp, Color.White) }
-                    Column {
-                        Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                        Text(c.note, color = ink.copy(alpha = .66f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
+                val back by animateColorAsState(if (on) ink.copy(alpha = .16f) else Color.Transparent, LocalMoves.current.quick(), label = "chosen")
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(back).clickable { go(c.id) }.heightIn(min = 50.dp * (LocalSys.current.space / 100f)).padding(horizontal = 12.dp, vertical = 5.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(Brush.verticalGradient(listOf(lerp(c.color, Color.White, .16f), c.color))), Alignment.Center) { ModIcon(when (c.id) { "climate" -> "snow"; "island" -> "isle"; else -> c.icon }, 20.dp, Color.White) }
+                    Text(c.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge); LineIcon("right", ink.copy(alpha = .5f), 15.dp)
+                } } }
         }
     }
 }

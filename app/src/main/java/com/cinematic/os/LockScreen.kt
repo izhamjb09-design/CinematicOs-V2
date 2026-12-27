@@ -125,7 +125,7 @@ private fun LockTime(cfg: LockConfig, wide: Boolean, modifier: Modifier) { val l
         Column(modifier.graphicsLayer { translationY = look.drop.dp.toPx() }, listOf(Arrangement.Top, Arrangement.Center, Arrangement.Bottom)[y], listOf(Alignment.Start, Alignment.CenterHorizontally, Alignment.End)[x]) { FaceClock(look, now, locale, wide, listOf(TextAlign.Start, TextAlign.Center, TextAlign.End)[x]) } } }
 /** A small picture of a look, for the choices. */
 @Composable
-private fun LockMini(look: LockLook, picture: String, modifier: Modifier) = Box(modifier.clipToBounds(), Alignment.Center) { LockWall(look.paper, picture, false, small = true); Box(Modifier.fillMaxSize().background(Color(0x26000000)))
+fun LockMini(look: LockLook, picture: String, modifier: Modifier) = Box(modifier.clipToBounds(), Alignment.Center) { LockWall(look.paper, picture, false, small = true); Box(Modifier.fillMaxSize().background(Color(0x26000000)))
     BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) { val k = maxWidth.value / 900f; LockTime(LockConfig(look = look.copy(drop = 0, place = 4)), true, Modifier.requiredSize(900.dp, 900.dp * (maxHeight / maxWidth)).graphicsLayer { scaleX = k; scaleY = k }) }
     if (look.depth) LockFront(look.paper, false, true) }
 

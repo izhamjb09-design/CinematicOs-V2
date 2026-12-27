@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
  */
 class SetHost(private val vm: LauncherViewModel, val prefs: Prefs, val cc: CcLayout, val perf: PerfConfig, val apps: List<App>, val kids: App?, val go: (String) -> Unit, val leave: (String) -> Unit, val open: (App) -> Unit) {
     fun sys(c: SysConfig) = vm.update(SYS) { c.encode() }
+    fun glass(l: GlassLook) = vm.update(GLASS) { l.encode() }
     fun cc(c: CcLayout) = vm.update(CC) { c.encode() }
     fun perf(c: PerfConfig) = vm.update(PERF) { c.encode() }
     fun set(key: Preferences.Key<Int>, value: Int) = vm.set(key, value)

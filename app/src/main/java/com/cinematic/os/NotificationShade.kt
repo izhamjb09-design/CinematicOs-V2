@@ -85,8 +85,17 @@ fun NotificationShade(layout: CcLayout, screen: ImageBitmap?, save: (SysConfig) 
     }
 }
 
+/** The notifications beside the controls, in one screen. */
 @Composable
-private fun ShadeClock(u: androidx.compose.ui.unit.Dp, controls: () -> Unit, settings: () -> Unit) {
+fun ShadeSide(u: androidx.compose.ui.unit.Dp, high: androidx.compose.ui.unit.Dp, save: (SysConfig) -> Unit, settings: (String) -> Unit, close: () -> Unit) { val sys = LocalSys.current; var past by remember { mutableStateOf(false) }; val context = LocalContext.current
+    BackHandler(past) { past = false }
+    Column(Modifier.fillMaxWidth().heightIn(max = high), Arrangement.spacedBy(14.dp)) { ShadeClock(u, null) { settings("alerts") }
+        Column(Modifier.fillMaxWidth().glassPane(u * .5f).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+            if (MediaListener.service == null) { Text(say("Notifications need your permission", "Notifikasi perlukan izin anda"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium); Button({ go(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) { Text(tr("Allow access")) } }
+            else ShadeList(sys, past, { past = it }, save, settings, close) } } }
+
+@Composable
+private fun ShadeClock(u: androidx.compose.ui.unit.Dp, controls: (() -> Unit)?, settings: () -> Unit) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Wakes up once a minute, exactly when the clock changes
@@ -102,7 +111,7 @@ private fun ShadeClock(u: androidx.compose.ui.unit.Dp, controls: () -> Unit, set
             } }
         }
         RoundKey("settings", say("Notification settings", "Tetapan notifikasi"), settings)
-        RoundKey("sliders", tr("Control Center"), controls)
+        if (controls != null) RoundKey("sliders", tr("Control Center"), controls)
     }
 }
 @Composable

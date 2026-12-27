@@ -45,6 +45,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -319,6 +320,8 @@ class MainActivity : ComponentActivity() {
         var opening by remember { mutableStateOf(false) }
         val sys = LocalSys.current
         val mods = LocalMods.current
+        // Notifications and controls side by side where there is room
+        val both = LocalLook.current.duo && LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenWidthDp >= 900 }
         // The lock screen in its editor
         var studio by rememberSaveable { mutableStateOf(false) }
         // What battery, memory and profile leave of the blur
@@ -331,6 +334,7 @@ class MainActivity : ComponentActivity() {
         }
         fun openAlerts() {
             if (alerts || opening) return
+            if (both) { openControls(); return }
             // From the other panel the picture taken for it is used again
             if (controls) { controls = false; alerts = true; return }
             opening = true
@@ -473,7 +477,7 @@ class MainActivity : ComponentActivity() {
             // Room for the dock below the lists
             val foot = 28.dp
             if (tab == "Kids") KidsFront(KidsEntry(kidsApp, { kidsApp?.let(::open) }) { picker = "kidsapp" }, kids, foot, menu.isEmpty() && picker.isEmpty() && !perf.covered, { openSettings("kids") }, Modifier.fillMaxWidth().weight(1f).then(sliding))
-            else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f).onSizeChanged { high = it.height }, state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp * (sys.space / 100f)),
+            else LazyVerticalGrid(if (look.row > 0 && tab == "Apps" && resources.configuration.screenWidthDp > resources.configuration.screenHeightDp) GridCells.Fixed(look.row) else GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f).onSizeChanged { high = it.height }, state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp * (sys.space / 100f)),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot, end = if (widget >= 0 && resources.configuration.screenWidthDp > resources.configuration.screenHeightDp) 400.dp else 0.dp)) {
                 fun heading(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(tr(text), Modifier.reveal(), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
@@ -528,6 +532,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     else -> {
+                        item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().padding(top = 4.dp), Alignment.Center) { val ink = tintOf(Tone.FOLLOW).ink; Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(54.dp).crystal(27.dp).clickable { picker = "search" }.padding(horizontal = 20.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { LineIcon("search", ink.copy(alpha = .8f), 20.dp); Say(tr("Search apps"), 16, ink.copy(alpha = .8f)) } } }
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (prefs.details == 1) {
@@ -630,6 +635,8 @@ class MainActivity : ComponentActivity() {
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
+                    "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
+                    "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
                     "cc" -> ControlPage(host); "tiles" -> TilesPage(host); "net" -> NetPage(host); "links" -> LinksPage(host); "media" -> MediaPage(host); "programs" -> ProgramsPage(host)
                     "battery" -> BatteryPage(host); "perf" -> PerfHome(host); "perfram" -> PerfMemory(host); "perfbat" -> PerfBattery(host); "perfhz" -> PerfRate(host); "perfmode" -> PerfProfiles(host); "perflog" -> PerfHistory(host); "storage" -> StoragePage(host); "system" -> SystemPage(host); "safe" -> SafePage(host); "about" -> AboutPage(host)
@@ -642,15 +649,14 @@ class MainActivity : ComponentActivity() {
                             { vm.set(ICON_ROUND, it) }, { vm.set(CARD_FORM, it) }) { vm.set(CARD_NAME, it) }
                         PanelChoice(say("Icon size", "Saiz ikon"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), prefs.iconSize) { vm.set(ICON_SIZE, it) }
                         PanelSwitch(say("Bedroom behind Home", "Bilik di belakang Utama"), say("Off shows your own wallpaper there", "Mati akan papar kertas dinding awak di situ"), mods.room) { on -> vm.update(MODS) { mods.copy(room = on).encode() } }
+                        val rows = listOf(0, 5, 6, 7, 8); PanelChoice(say("Apps in a row", "App sebaris"), rows.map { if (it == 0) say("Automatic", "Automatik") else "$it" }, rows.indexOf(look.row)) { n -> vm.update(GLASS) { look.copy(row = rows[n]).encode() } }
+                        SetSlider(say("Icons on top of Movies", "Ikon di atas Movies"), look.top, 22..60, " dp") { n -> vm.update(GLASS) { look.copy(top = n).encode() } }
                         PanelRow(say("Hidden apps", "App tersembunyi"), "${prefs.hidden.size}", "hide", Color(0xFF7A7F8A)) { leave { picker = "hidden" } }
                     }
                     "widgets" -> {
                         LOOKS.forEach { (id, k) -> PanelRow(say("${k.name} style", "Gaya ${k.name}"), say("${DESIGNS.size} designs", "${DESIGNS.size} reka bentuk"), "icons", Color(0xFF8B5CF6)) { leave { tab = "Home"; gallery = id } } }
                         PanelRow(say("Restore the first set", "Pulihkan set asal"), "", "restore", Color(0xFF7A7F8A)) { vm.update(WIDGETS) { "" } }
                     }
-                    "climate" -> ClimatePage()
-                    "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
-                    "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }
                     "modtheme" -> ModThemePage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "sound" -> SoundPage()
                     "kids" -> KidsGuardPage(prefs.kids == 1, { vm.set(KIDS_TAB, if (it) 1 else 0) }, prefs.kidsDirect == 1, { vm.set(KIDS_DIRECT, if (it) 1 else 0) })
@@ -709,7 +715,7 @@ class MainActivity : ComponentActivity() {
         val moves = LocalMoves.current
         AnimatedVisibility(controls, enter = moves.open(Side.RIGHT), exit = moves.close(Side.RIGHT)) {
             PanelTheme { ControlCenter(cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true },
-                { openAlerts() }, { connect = true }, { timerOpen = true }) { controls = false } }
+                { if (both) openSettings("alerts") else openAlerts() }, { connect = true }, { timerOpen = true }, if (!both) null else { u, high -> ShadeSide(u, high, { c -> vm.update(SYS) { c.encode() } }, ::openSettings) { controls = false } }) { controls = false } }
         }
         AnimatedVisibility(alerts, enter = moves.open(Side.LEFT), exit = moves.close(Side.LEFT)) {
             PanelTheme { NotificationShade(cc, screen, { c -> vm.update(SYS) { c.encode() } }, { alerts = false; controls = true }, ::openSettings) { alerts = false } }

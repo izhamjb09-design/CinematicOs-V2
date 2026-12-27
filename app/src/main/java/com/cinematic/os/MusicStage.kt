@@ -150,17 +150,17 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
     val ground = if (classic) Modifier.background(Color(0xFF1A1D24)) else (if (bare) Modifier else Modifier.background(Brush.linearGradient(listOf(two.first, two.second)))).background(Brush.linearGradient(0f to Color(0x24FFFFFF), .4f to Color(0x7320243A), 1f to Color(0x80141A3A)))
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val wide = maxWidth > 760.dp; val low = if (glass) 118 else PLAYER_HEIGHT[style] + 6
+            val full = maxWidth; val wide = full > 760.dp; val low = if (glass) 118 else PLAYER_HEIGHT[style] + 6
             val tall = (room - (low + 12).dp).coerceIn(300.dp, 660.dp)
             val main = minOf(if (wide) maxWidth.value * .04f else maxWidth.value * .062f, 52f).coerceAtLeast(28f).sp
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 @Composable fun source() = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Beats(track?.playing == true); Text(if (track != null) say("Playing from ", "Dimainkan dari ") + (app?.name ?: "") else app?.name.orEmpty(), Modifier.weight(1f), color = Color.White.copy(alpha = .78f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                     Box(Modifier.height(42.dp).clip(CircleShape).background(Color(0x24FFFFFF)).clickable { choosing = !choosing }.padding(horizontal = 17.dp), Alignment.Center) { Text(say("Change", "Tukar"), style = MaterialTheme.typography.labelLarge) } }
                 if (wide) Row(Modifier.fillMaxWidth().height(tall).clip(panel).then(ground).border(1.2.dp, Color(0x40FFFFFF), panel)) {
-                    Cover(track, app, apps, selected, Modifier.width(minOf(maxWidth * .46f, tall * 1.06f)).fillMaxHeight(), !glass, choosing, { choosing = it }, select, openApp)
+                    Cover(track, app, apps, selected, Modifier.width(minOf(full * .46f, tall * 1.06f)).fillMaxHeight(), !glass, choosing, { choosing = it }, select, openApp)
                     Column(Modifier.weight(1f).fillMaxHeight().padding(start = 40.dp, end = 30.dp, top = 22.dp, bottom = 20.dp)) { source(); Words(words, line, main, lyrics && !title.isNullOrBlank(), Modifier.fillMaxWidth().weight(1f)) }
                 } else Column(Modifier.fillMaxWidth().clip(panel).then(ground).border(1.2.dp, Color(0x40FFFFFF), panel), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Cover(track, app, apps, selected, Modifier.fillMaxWidth().height(minOf(maxWidth * .62f, 460.dp)), !glass, choosing, { choosing = it }, select, openApp)
+                    Cover(track, app, apps, selected, Modifier.fillMaxWidth().height(minOf(full * .62f, 460.dp)), !glass, choosing, { choosing = it }, select, openApp)
                     Column(Modifier.padding(horizontal = 24.dp, vertical = 18.dp)) { source(); if (lyrics) Words(words, line, main, !title.isNullOrBlank(), Modifier.fillMaxWidth().height(300.dp)) }
                 }
                 Controls(track, app, wide, words.lyrics?.let { it.timed && it.lines.size > 1 } == true, shift, seek, openApp, style) { restyle((style + 1) % PLAYER_STYLES.size) }

@@ -275,7 +275,7 @@ private fun captureLauncher(activity: ComponentActivity) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, close: () -> Unit) {
+fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, beside: (@Composable (Dp, Dp) -> Unit)? = null, close: () -> Unit) {
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
     val activity = context as ComponentActivity
@@ -483,6 +483,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             }
         }
 
+        if (beside != null) CompositionLocalProvider(LocalContentColor provides Color.White) { Box(Modifier.align(Alignment.TopStart).width(minOf(maxWidth - full - 80.dp, 600.dp)).clickable(quiet, null) {}) { beside(u, roomTall) } }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Box(contentAlignment = Alignment.TopEnd) {
                 val wide by animateFloatAsState(if (page.isEmpty()) 0f else 1f, if (moves.still) snap() else moves.soft(), label = "page").let { a -> remember(a) { derivedStateOf { a.value.coerceIn(0f, 1f) } } }

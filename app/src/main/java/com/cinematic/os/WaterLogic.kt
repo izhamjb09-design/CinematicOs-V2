@@ -29,6 +29,7 @@ fun iconHues(pixels: IntArray, other: Int): List<Int> {
     val some = order.filter { bins[it].n > best * .07f }.fold(emptyList<Int>()) { all, i -> if (all.size < 3 && all.none { minOf((it - i + 18) % 18, (i - it + 18) % 18) < 2 }) all + i else all }.map { i -> bins[i].let { lift(((it.r / it.n).toInt() shl 16) or ((it.g / it.n).toInt() shl 8) or (it.b / it.n).toInt()) } }
     val a = some.getOrNull(0) ?: lift(other and 0xFFFFFF); val b = some.getOrNull(1) ?: blend(a, 0x6A5CFF, .34f); val c = some.getOrNull(2) ?: blend(a, 0xFFFFFF, .5f); return listOf(a, b, c)
 }
-private fun lift(rgb: Int): Int { val top = maxOf(rgb shr 16 and 255, rgb shr 8 and 255, rgb and 255); if (top == 0) return 0x5A78C8; val k = maxOf(1f, 215f / top); fun c(s: Int) = ((rgb shr s and 255) * k).toInt().coerceAtMost(255) shl s; return c(16) or c(8) or c(0) }
+private fun lift(rgb: Int): Int { val top = maxOf(rgb shr 16 and 255, rgb shr 8 and 255, rgb and 255); if (top == 0) return 0x5A78C8; val k = maxOf(1f, 215f / top); fun c(s: Int) = ((rgb shr s and 255) * k).toInt().coerceAtMost(255) shl s
+    return c(16) or c(8) or c(0) }
 private fun hsl(p: Int): Triple<Float, Float, Float> { val r = (p shr 16 and 255) / 255f; val g = (p shr 8 and 255) / 255f; val b = (p and 255) / 255f; val hi = maxOf(r, g, b); val lo = minOf(r, g, b); val l = (hi + lo) / 2; val d = hi - lo; if (d == 0f) return Triple(0f, 0f, l)
     val s = d / (1f - kotlin.math.abs(2 * l - 1f)).coerceAtLeast(.001f); val h = when (hi) { r -> ((g - b) / d + 6f) % 6f; g -> (b - r) / d + 2f; else -> (r - g) / d + 4f } * 60f; return Triple(h, s.coerceAtMost(1f), l) }
