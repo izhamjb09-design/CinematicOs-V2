@@ -8,25 +8,29 @@ import java.net.URI
 import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.security.MessageDigest
 import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /*
  * How the aircond is reached: only through the ways that SwitchBot, Tuya and Home Assistant publish for this, with keys the person makes in his own account.
+ * Tuya's own keys never come here: they lie in the backend (folder backend), and this app only knows the key of that backend.
  * No Android code, so that every request can be checked on an ordinary computer.
  */
 
 /** The ways to an aircond. APP only opens another app. */
 enum class Door(val label: String, val keys: List<String>) {
-    SWITCHBOT("SwitchBot", listOf("Token", "Secret key")), TUYA("Smart Life", listOf("Access ID", "Access Secret", "Infrared hub ID")), HOME("Home Assistant", listOf("Address", "Access token")), APP("", emptyList()), NONE("", emptyList());
+    SWITCHBOT("SwitchBot", listOf("Token", "Secret key")), TUYA("Smart Life", listOf("Backend address", "App key")), HOME("Home Assistant", listOf("Address", "Access token")), APP("", emptyList()), NONE("", emptyList());
     val direct get() = keys.isNotEmpty()
 }
 /** An aircond as the service describes it. [modes] and [fans] hold the service's own words. */
-data class AcDevice(val id: String, val name: String, val low: Int, val high: Int, val modes: Map<AcMode, String>, val fans: Map<AcFan, String>)
-/** What the service believes the aircond does now. */
-data class AcSeen(val on: Boolean, val mode: AcMode?, val degrees: Int?, val fan: AcFan?)
+data class AcDevice(val id: String, val name: String, val low: Int, val high: Int, val modes: Map<AcMode, String>, val fans: Map<AcFan, String>, /** Tuya: the datapoints as the device describes them */ val schema: String = "", /** Maker, category, model */ val about: String = "") {
+    val plan by lazy { if (schema.isEmpty()) null else DpPlan(Json.read(schema).list()) }
+    /** What can be passed on. */
+    val parts: Set<AcPart> get() = plan?.parts ?: setOf(AcPart.FAN)
+}
+/** What became of a command: whether the aircond itself reported it back, and what it does now where that is known. */
+class Sent(val confirmed: Boolean, val now: AcState? = null)
 enum class Fault { KEY, OFFLINE, HUB, LIMIT, GONE, REFUSED }
 class LinkFault(val fault: Fault, val words: String = "") : IOException(words)
 
@@ -34,10 +38,10 @@ private fun enc(s: String) = URLEncoder.encode(s, "UTF-8"); private fun dec(s: S
 fun packWords(all: List<String>) = all.joinToString("&") { enc(it) }
 fun unpackWords(text: String) = if (text.isEmpty()) emptyList() else text.split("&").map(::dec)
 private fun <K : Enum<K>> words(m: Map<K, String>) = m.entries.joinToString(",") { "${it.key.name}:${enc(it.value)}" }
-fun AcDevice.pack() = packWords(listOf(id, name, "$low", "$high", words(modes), words(fans)))
+fun AcDevice.pack() = packWords(listOf(id, name, "$low", "$high", words(modes), words(fans), schema, about))
 fun unpackDevice(text: String): AcDevice? = runCatching {
     val v = unpackWords(text); fun map(s: String) = s.split(",").filter { ':' in it }.associate { it.substringBefore(':') to dec(it.substringAfter(':')) }
-    AcDevice(v[0], v[1], v[2].toInt(), v[3].toInt(), map(v[4]).mapKeys { AcMode.valueOf(it.key) }, map(v[5]).mapKeys { AcFan.valueOf(it.key) })
+    AcDevice(v[0], v[1], v[2].toInt(), v[3].toInt(), map(v[4]).mapKeys { AcMode.valueOf(it.key) }, map(v[5]).mapKeys { AcFan.valueOf(it.key) }, v.getOrElse(6) { "" }, v.getOrElse(7) { "" })
 }.getOrNull()
 
 /** The choice of the person. The keys are kept apart from this, encrypted. */
@@ -81,6 +85,7 @@ class Json private constructor(private val s: String) {
     companion object {
         /** Null when it is no JSON. */
         fun read(text: String): Any? = runCatching { Json(text).value(0) }.getOrNull()
+        fun write(v: Any?): String = when (v) { null -> "null"; is Map<*, *> -> v.entries.joinToString(",", "{", "}") { quote("${it.key}") + ":" + write(it.value) }; is List<*> -> v.joinToString(",", "[", "]") { write(it) }; is Double -> if (v % 1 == 0.0) "${v.toLong()}" else "$v"; is Number, is Boolean -> "$v"; else -> quote("$v") }
         fun quote(t: String) = buildString { append('"'); t.forEach { c -> if (c == '"' || c == '\\') append('\\').append(c) else if (c < ' ') append("\\u%04x".format(c.code)) else append(c) }; append('"') }
     }
 }
@@ -131,16 +136,19 @@ object NetWire : Wire {
 abstract class Service(protected val keys: List<String>, protected val wire: Wire) {
     /** Every aircond of this account. */
     abstract fun devices(): List<AcDevice>
-    /** Null where the service does not know. */
-    abstract fun seen(d: AcDevice): AcSeen?
-    /** [before] is what was sent last, null when that is not known. Returns when the service has taken it. */
-    abstract fun send(d: AcDevice, now: AcCore, before: AcCore?)
+    /** [d] with everything that is only read for the one that was chosen. */
+    open fun detail(d: AcDevice) = d
+    /** [s] with what the aircond really does now; null where the service does not know. */
+    abstract fun seen(d: AcDevice, s: AcState): AcState?
+    /** [before] is what was sent or seen last, null when that is not known. Returns when the service has taken it. */
+    abstract fun send(d: AcDevice, state: AcState, before: AcState?): Sent
+    /** Facts for the diagnostics page; never a key. */
+    open fun facts(): List<Pair<String, String>> = emptyList()
     /** Where the account was found, to ask there first the next time. */
     open val site get() = ""
     protected fun code(r: Reply): Reply = when (r.code) { in 200..299 -> r; 401, 403 -> throw LinkFault(Fault.KEY); 404 -> throw LinkFault(Fault.GONE); 429 -> throw LinkFault(Fault.LIMIT); in 500..599 -> throw LinkFault(Fault.OFFLINE, "${r.code}"); else -> throw LinkFault(Fault.REFUSED, "${r.code}") }
 }
 private fun hmac(secret: String, text: String): ByteArray = Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(secret.toByteArray(), "HmacSHA256")); doFinal(text.toByteArray()) }
-private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 private val FOUR = mapOf(AcFan.AUTO to 0, AcFan.LOW to 1, AcFan.MID to 2, AcFan.HIGH to 3)
 
 /** SwitchBot API 1.1: an aircond remote in the hub. The hub cannot say what the aircond does. */
@@ -153,49 +161,136 @@ class SwitchBot(keys: List<String>, wire: Wire = NetWire, private val clock: () 
     }
     override fun devices() = ask("GET", "devices", null)["infraredRemoteList"].list().filter { (it["remoteType"] as? String).orEmpty().endsWith("Air Conditioner") }
         .map { AcDevice(it["deviceId"].id(), it["deviceName"].id().ifEmpty { "Aircond" }, 16, 30, mapOf(AcMode.AUTO to "1", AcMode.COOL to "2", AcMode.DRY to "3", AcMode.FAN to "4"), FOUR.mapValues { f -> "${f.value + 1}" }) }
-    override fun seen(d: AcDevice): AcSeen? { if (devices().none { it.id == d.id }) throw LinkFault(Fault.GONE); return null }
-    override fun send(d: AcDevice, now: AcCore, before: AcCore?) {
+    override fun seen(d: AcDevice, s: AcState): AcState? { if (devices().none { it.id == d.id }) throw LinkFault(Fault.GONE); return null }
+    override fun send(d: AcDevice, state: AcState, before: AcState?): Sent { val now = state.core()
         val v = "${now.degrees.coerceIn(d.low, d.high)},${d.modes[now.mode] ?: "2"},${nearestFan(now.fan, d.fans.keys)?.let(d.fans::get) ?: "1"},${if (now.on) "on" else "off"}"
-        ask("POST", "devices/${enc(d.id)}/commands", "{\"command\":\"setAll\",\"parameter\":\"$v\",\"commandType\":\"command\"}")
+        ask("POST", "devices/${enc(d.id)}/commands", "{\"command\":\"setAll\",\"parameter\":\"$v\",\"commandType\":\"command\"}"); return Sent(false)
     }
 }
 
-/** Tuya's cloud, where Smart Life keeps its infrared hubs. Needs a developer project of the person, linked to his Smart Life account. */
-class Tuya(keys: List<String>, private var host: String = "", wire: Wire = NetWire, private val clock: () -> Long = System::currentTimeMillis) : Service(keys, wire) {
-    private var token = ""; private var until = 0L; private val hub get() = enc(keys[2])
-    override val site get() = host
-    private fun raw(at: String, method: String, path: String, body: String?, key: String): Any? {
-        val t = clock(); val sum = MessageDigest.getInstance("SHA-256").digest((body ?: "").toByteArray()).hex()
-        val sign = hmac(keys[1], keys[0] + key + t + "$method\n$sum\n\n$path").hex().uppercase()
-        val r = wire.ask(method, at + path, mapOf("client_id" to keys[0], "sign" to sign, "t" to "$t", "sign_method" to "HMAC-SHA256", "Content-Type" to "application/json") + if (key.isEmpty()) emptyMap() else mapOf("access_token" to key), body)
-        val j = Json.read(code(r).text); if (j["success"] == true) return j["result"]
-        val c = j["code"].num()?.toInt() ?: 0; val m = (j["msg"] as? String).orEmpty()
-        throw LinkFault(when (c) { 1001, 1004, 1005, 2009, 1010, 1011, 1012, 1114 -> Fault.KEY; 2001 -> Fault.HUB; 28841004 -> Fault.LIMIT; else -> Fault.REFUSED }, "$m ($c)")
+/** One datapoint of a Tuya device, as the device's own description gives it. */
+class Dp(j: Any?) {
+    val code = j["code"].id(); val name = j["name"].id(); val kind = j["kind"].id(); val write = j["write"] == true; val range = j["range"].list().map { it.id() }; val words = j["words"].list().map { it.id() }.ifEmpty { range }
+    private val scale = Math.pow(10.0, j["scale"].num() ?: 0.0); val unit = j["unit"].id(); private val step = (j["step"].num() ?: 1.0).coerceAtLeast(1.0)
+    val low = (j["min"].num() ?: 0.0) / scale; val high = (j["max"].num() ?: 0.0) / scale
+    fun of(v: Double): Long { val min = low * scale; return Math.round(min + Math.round((v * scale - min) / step) * step).coerceIn(Math.round(min), Math.round(high * scale)) }
+    fun from(v: Any?): Double? = v.num()?.let { it / scale }
+    /** The value whose meaning is one of [any]. */
+    fun word(any: Set<String>): String? = words.indexOfFirst { plain(it) in any }.takeIf { it >= 0 }?.let(range::get)
+    companion object { fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() } }
+}
+/**
+ * Which datapoint of this very device does what. The names are those of Tuya's standard for air conditioners and common makers' names; what the device does
+ * not describe is not offered, and what is not understood is listed in the diagnostics instead of guessed.
+ */
+class DpPlan(schema: List<Any?>) {
+    val all = schema.map(::Dp); private val used = LinkedHashMap<String, String>()
+    private fun find(role: String, kinds: Set<String>, vararg names: String): Dp? { for (n in names) all.find { it.write && it.kind in kinds && it.code !in used && Dp.plain(it.code) == n }?.let { used[it.code] = role; return it }; return null }
+    private inner class Flip(val dp: Dp, val on: Any, val off: Any)
+    private fun flip(role: String, vararg names: String): Flip? {
+        for (n in names) all.find { it.write && it.code !in used && Dp.plain(it.code) == n }?.let { d ->
+            val f = if (d.kind == "bool") Flip(d, true, false) else if (d.kind == "enum") { val off = d.word(setOf("off", "close", "closed", "stop")); val on = d.word(setOf("on", "open", "normal")); if (off != null && on != null) Flip(d, on, off) else null } else null
+            if (f != null) { used[d.code] = role; return f } }
+        return null
     }
-    private fun enter(at: String) { val r = raw(at, "GET", "/v1.0/token?grant_type=1", null, ""); token = r["access_token"].id(); until = clock() + ((r["expire_time"].num() ?: 3600.0) * 1000).toLong() - 60_000 }
+    private val power = find("Power", setOf("bool"), "switch", "power", "switch1", "onoff")
+    private val temp = all.find { it.write && it.kind == "number" && !it.unit.contains('F') && !it.unit.contains('℉') && Dp.plain(it.code) in setOf("tempset", "temp", "temperature", "settemp", "tempsetc", "targettemp") && it.high <= 50 }?.also { used[it.code] = "Temperature" }
+    private val mode = find("Mode", setOf("enum"), "mode", "workmode", "acmode")
+    val modes: Map<AcMode, String> = mode?.let { m -> listOf(AcMode.AUTO to setOf("auto", "smart"), AcMode.COOL to setOf("cold", "cool", "cooling", "refrigeration"), AcMode.DRY to setOf("wet", "dry", "dehumidify", "dehumidification", "dehumidifying"), AcMode.FAN to setOf("wind", "fan", "fanonly", "ventilation", "airsupply", "blow")).mapNotNull { (k, w) -> m.word(w)?.let { k to it } }.toMap() }.orEmpty()
+    private val speeds = listOf(AcFan.AUTO to setOf("auto"), AcFan.QUIET to setOf("mute", "quiet", "silent", "silence", "sleep"), AcFan.LOW to setOf("low"), AcFan.LOWMID to setOf("lowmid", "midlow", "lowmiddle", "middlelow", "mediumlow", "lowmedium"), AcFan.MID to setOf("mid", "middle", "medium"),
+        AcFan.MIDHIGH to setOf("midhigh", "highmid", "middlehigh", "mediumhigh", "highmedium"), AcFan.HIGH to setOf("high"), AcFan.TURBO to setOf("strong", "turbo", "super", "powerful", "max"))
+    private fun named(d: Dp) = speeds.mapNotNull { (k, w) -> d.word(w)?.let { k to it } }.toMap()
+    /** Gears that are only numbers rise from the lowest to the highest, as Tuya's standard says. */
+    private fun numbered(d: Dp): Map<AcFan, String> { val g = d.words.filter { it.toIntOrNull() != null && it != "0" }.sortedBy { it.toInt() }; if (g.size < 2) return emptyMap(); val s = listOf(AcFan.LOW, AcFan.LOWMID, AcFan.MID, AcFan.MIDHIGH, AcFan.HIGH)
+        return if (g.size >= 5) s.mapIndexed { i, f -> f to g[Math.round(i * (g.size - 1) / 4f)] }.toMap() else when (g.size) { 2 -> listOf(0, 4); 3 -> listOf(0, 2, 4); else -> listOf(0, 1, 3, 4) }.mapIndexed { i, k -> s[k] to g[i] }.toMap() }
+    private val fan: Dp?; private val fanWords: Map<AcFan, String>
+    init { val c = all.filter { it.write && it.kind == "enum" && Dp.plain(it.code) in setOf("fanspeedenum", "fanspeed", "windspeed", "windspeedenum", "wind", "fanlevel", "fanmode") }; val best = c.maxByOrNull { named(it).size * 10 + numbered(it).size }; val w = best?.let { named(it).ifEmpty { numbered(it) } }.orEmpty()
+        fan = best?.takeIf { w.isNotEmpty() }?.also { used[it.code] = "Fan speed" }; fanWords = w }
+    private val updown = flip("Swing up/down", "switchvertical", "swingud", "verticalswing", "swingvertical", "updownsweep", "windshakevertical", "swingupdown", "swing", "windshake", "shake")
+    private val sideways = flip("Swing left/right", "switchhorizontal", "swinglr", "horizontalswing", "swinghorizontal", "leftrightsweep", "windshakehorizontal", "swingleftright")
+    private val flips = listOfNotNull(
+        flip("Eco", "modeeco", "eco", "ecomode", "switcheco", "energysaving")?.let { AcPart.ECO to it }, flip("Turbo", "turbo", "strong", "powerful", "boost", "switchturbo", "modeturbo", "turbomode")?.let { AcPart.TURBO to it }, flip("Sleep", "sleep", "modesleep", "sleepmode", "switchsleep")?.let { AcPart.SLEEP to it },
+        flip("Gentle Wind", "gentlewind", "softwind", "nowindfeel", "windfree", "mildwind", "gentle", "nofeelwind")?.let { AcPart.GENTLE to it }, flip("Display", "light", "display", "screendisplay", "ledlight", "led", "switchlight", "displayswitch")?.let { AcPart.DISPLAY to it }, flip("I Feel", "ifeel", "followme", "feel", "bodyfeel")?.let { AcPart.FEEL to it },
+        flip("Quiet", "quiet", "mute", "silent", "silence", "quietmode")?.let { AcPart.QUIET to it }, flip("Self-Clean", "selfclean", "clean", "cleaning", "autoclean", "selfcleaning")?.let { AcPart.CLEAN to it }).toMap()
+    private val fresh = all.find { it.write && it.kind == "enum" && Dp.plain(it.code) in setOf("freshair", "fresh", "freshairfan", "freshairspeed", "newwind") }?.let { d -> val w = listOf(AcAir.OFF to setOf("off", "close"), AcAir.LOW to setOf("low"), AcAir.MID to setOf("mid", "middle", "medium"), AcAir.HIGH to setOf("high")).mapNotNull { (k, s) -> d.word(s)?.let { k to it } }.toMap(); if (AcAir.OFF in w && w.size > 1) { used[d.code] = "Fresh Air"; d to w } else null }
+    private val freshOnly = if (fresh == null) flip("Fresh Air", "freshair", "fresh", "switchfreshair", "newwind", "freshairswitch") else null
+    val airs: Set<AcAir> = fresh?.second?.keys ?: if (freshOnly != null) setOf(AcAir.OFF, AcAir.HIGH) else emptySet()
+    private val timer = all.find { it.write && Dp.plain(it.code) in setOf("countdownset", "countdown", "timer", "timeroff") && it.kind in setOf("enum", "number") }?.let { d ->
+        val w: Map<Int, Any> = if (d.kind == "enum") d.words.mapIndexedNotNull { i, x -> val p = x.lowercase(); val half = if (p in setOf("cancel", "off", "0", "0h")) 0 else Regex("^(\\d+)([._]5)?h?$").find(p)?.let { it.groupValues[1].toInt() * 2 + if (it.groupValues[2].isEmpty()) 0 else 1 }; half?.takeIf { it in AC_HOURS }?.let { it to d.range[i] } }.toMap()
+            else { val each = if (d.unit.lowercase().startsWith("m")) .5 * 60 else if (d.unit.lowercase().startsWith("h")) .5 else if (d.unit.lowercase().startsWith("s")) .5 * 3600 else 0.0; if (each == 0.0) emptyMap() else AC_HOURS.filter { it * each % 1 == 0.0 && it * each in d.low..d.high }.associateWith { d.of(it * each) } }
+        if (0 in w && w.size > 1) { used[d.code] = "Timer"; d to w } else null }
+    val hours: List<Int> = timer?.second?.keys?.sorted().orEmpty()
+    val swings get() = (updown != null) to (sideways != null)
+    val works get() = power != null && temp != null
+    val low = Math.ceil(temp?.low ?: 16.0).toInt(); val high = (temp?.high ?: 30.0).toInt()
+    val fans: Map<AcFan, String> = fanWords + listOfNotNull(if (AcPart.TURBO in flips && AcFan.TURBO !in fanWords) AcFan.TURBO to "" else null, if (AcPart.QUIET in flips && AcFan.QUIET !in fanWords) AcFan.QUIET to "" else null)
+    val parts: Set<AcPart> = flips.keys + listOfNotNull(AcPart.FAN.takeIf { fanWords.isNotEmpty() }, AcPart.SWING.takeIf { updown != null || sideways != null }, AcPart.TIMER.takeIf { timer != null }, AcPart.FRESH.takeIf { airs.isNotEmpty() }, AcPart.TURBO.takeIf { AcFan.TURBO in fans }, AcPart.QUIET.takeIf { AcFan.QUIET in fans })
+    /** What was understood, and what the device can do besides. */
+    val known: Map<String, String> get() = used
+    val unknown get() = all.filter { it.write && it.code !in used }.map { it.code }
+
+    fun whole(s: AcState): Map<String, Any> { val m = LinkedHashMap<String, Any>()
+        power?.let { m[it.code] = s.on }; if (mode != null) modes[s.mode]?.let { m[mode.code] = it }; if (temp != null && s.mode != AcMode.FAN) m[temp.code] = temp.of(s.degrees.toDouble())
+        if (fan != null) (fanWords[s.fan] ?: if (s.fan == AcFan.TURBO && AcPart.TURBO in flips || s.fan == AcFan.QUIET && AcPart.QUIET in flips) null else nearestFan(s.fan, fanWords.keys)?.let(fanWords::get))?.let { m[fan.code] = it }
+        updown?.let { m[it.dp.code] = if (s.upDown) it.on else it.off }; sideways?.let { m[it.dp.code] = if (s.leftRight) it.on else it.off }
+        flips.forEach { (p, f) -> m[f.dp.code] = if (when (p) { AcPart.ECO -> s.eco; AcPart.TURBO -> s.turbo; AcPart.SLEEP -> s.sleep; AcPart.GENTLE -> s.gentle; AcPart.DISPLAY -> s.display; AcPart.FEEL -> s.feel; AcPart.QUIET -> s.quiet; else -> s.clean }) f.on else f.off }
+        fresh?.let { (d, w) -> (w[s.fresh] ?: w.entries.lastOrNull { it.key != AcAir.OFF }?.value)?.let { v -> m[d.code] = v } }; freshOnly?.let { m[it.dp.code] = if (s.fresh != AcAir.OFF) it.on else it.off }
+        timer?.let { (d, w) -> w[s.timer]?.let { v -> m[d.code] = v } }
+        return m }
+    val quietly get() = setOfNotNull(power?.code, timer?.first?.code, flips[AcPart.CLEAN]?.dp?.code)
+    /** Only what the person changed. While the aircond is off, only what works while it is off. */
+    fun change(now: AcState, before: AcState): Map<String, Any> { val old = whole(before)
+        return whole(now).filter { (k, v) -> v != old[k] && (now.on || k in quietly) } }
+    /** [s] with what the device reports. */
+    fun take(s: AcState, state: Map<*, *>): AcState { fun at(d: Dp?) = d?.let { state[it.code] }
+        fun Flip?.now(other: Boolean) = when { this == null || at(dp) == null -> other; at(dp) == on -> true; at(dp) == off -> false; else -> at(dp) is String }
+        val speed = fanWords.entries.find { it.value == at(fan) }?.key; val clean = flips[AcPart.CLEAN].now(false); val temperature = temp?.from(at(temp))?.let { Math.round(it).toInt() }
+        return s.copy(on = at(power) as? Boolean ?: s.on, mode = modes.entries.find { it.value == at(mode) }?.key ?: s.mode, degrees = (temperature ?: s.degrees).coerceIn(s.low, s.high),
+            fan = if (flips[AcPart.TURBO].now(false)) AcFan.TURBO else if (flips[AcPart.QUIET].now(false)) AcFan.QUIET else speed ?: s.fan, upDown = updown.now(s.upDown), leftRight = sideways.now(s.leftRight), eco = flips[AcPart.ECO].now(s.eco), sleep = flips[AcPart.SLEEP].now(s.sleep), gentle = flips[AcPart.GENTLE].now(s.gentle),
+            display = flips[AcPart.DISPLAY].now(s.display), feel = flips[AcPart.FEEL].now(s.feel), clean = clean, fresh = fresh?.let { (d, w) -> w.entries.find { it.value == state[d.code] }?.key } ?: if (freshOnly != null) (if (freshOnly.now(false)) AcAir.HIGH else AcAir.OFF) else s.fresh,
+            timer = timer?.let { (d, w) -> w.entries.find { it.value == (state[d.code] as? Double)?.toLong() || it.value == state[d.code] }?.key } ?: s.timer) }
+    /** Whether the device reports exactly what was asked. */
+    fun holds(asked: Map<String, Any>, state: Map<*, *>) = asked.all { (k, v) -> val a = state[k]; if (v is Long) a.num()?.let { Math.round(it) } == v else a == v }
+}
+
+/** The aircond in Smart Life, through the person's own CinematicOS backend. The keys of Tuya are there and never here. */
+class SmartLife(keys: List<String>, private var centre: String = "", wire: Wire = NetWire, private val rest: (Long) -> Unit = Thread::sleep) : Service(keys, wire) {
+    private val base = backendAddress(keys[0]) ?: throw LinkFault(Fault.REFUSED, "address")
+    private var online = ""; private var took = ""; private val sure = HashMap<String, Boolean>()
+    override val site get() = centre
     private fun ask(method: String, path: String, body: String? = null): Any? {
-        if (host.isEmpty()) return find(method, path, body)
-        if (token.isEmpty() || clock() > until) enter(host)
-        return try { raw(host, method, path, body, token) } catch (e: LinkFault) { if (e.fault != Fault.KEY) throw e; enter(host); raw(host, method, path, body, token) }
+        val r = wire.ask(method, "$base/$path", mapOf("Authorization" to "Bearer ${keys[1]}", "Content-Type" to "application/json") + if (centre.isEmpty()) emptyMap() else mapOf("X-Centre" to centre), body); val j = Json.read(r.text)
+        if (r.code in 200..299 && j is Map<*, *>) { j["centre"].id().let { if (it.isNotEmpty()) centre = it }; return j }
+        val kind = j["error"].id(); val more = listOf(j["message"].id(), j["code"].id()).filter { it.isNotEmpty() }.joinToString(" ")
+        throw when (kind) { "key" -> LinkFault(Fault.KEY); "limit" -> LinkFault(Fault.LIMIT); "device_offline" -> LinkFault(Fault.HUB); "gone" -> LinkFault(Fault.GONE); "cloud" -> LinkFault(Fault.OFFLINE, "cloud"); "" -> LinkFault(if (r.code >= 500) Fault.OFFLINE else Fault.REFUSED, "backend ${r.code}"); else -> LinkFault(Fault.REFUSED, "$kind|$more") }
     }
-    /** Each Tuya account lives in one of its data centres; the first that knows the hub is kept. */
-    private fun find(method: String, path: String, body: String?): Any? {
-        var last: LinkFault? = null
-        for (h in HOSTS) try { enter(h); val r = raw(h, method, path, body, token); host = h; return r } catch (e: LinkFault) { if (last == null || last.fault == Fault.KEY) last = e }
-        throw last!!
+    /** All devices of the account; an aircond first, because the category or the name says so. */
+    override fun devices() = ask("GET", "devices")["devices"].list().map { AcDevice(it["id"].id(), it["name"].id(), 16, 30, emptyMap(), emptyMap(), "", listOf(it["product"], it["model"], it["category"]).map { x -> x.id() }.filter { x -> x.isNotEmpty() }.joinToString(" · ")) }.sortedByDescending(::cools)
+    override fun detail(d: AcDevice): AcDevice {
+        val r = ask("GET", "device/${enc(d.id)}"); val i = r["device"]; val raw = i["schema"].list(); val plan = DpPlan(raw)
+        if (!plan.works) throw LinkFault(Fault.REFUSED, "noac")
+        return AcDevice(d.id, i["name"].id().ifEmpty { d.name }, plan.low, plan.high, plan.modes, plan.fans, Json.write(raw), d.about)
     }
-    override fun devices() = ask("GET", "/v2.0/infrareds/$hub/remotes").list().filter { it["category_id"].num() == 5.0 }
-        .map { AcDevice(it["remote_id"].id(), it["remote_name"].id().ifEmpty { it["brand_name"].id() }.ifEmpty { "Aircond" }, 16, 30, mapOf(AcMode.COOL to "0", AcMode.AUTO to "2", AcMode.FAN to "3", AcMode.DRY to "4"), FOUR.mapValues { f -> "${f.value}" }) }
-    override fun seen(d: AcDevice): AcSeen? {
-        if (devices().none { it.id == d.id }) throw LinkFault(Fault.GONE)
-        val r = try { ask("GET", "/v2.0/infrareds/$hub/remotes/${enc(d.id)}/ac/status") } catch (e: LinkFault) { if (e.fault == Fault.REFUSED || e.fault == Fault.GONE) return null; throw e }
-        return AcSeen((r["power"].num() ?: return null) == 1.0, d.modes.entries.find { it.value.toDouble() == r["mode"].num() }?.key, r["temp"].num()?.toInt(), d.fans.entries.find { it.value.toDouble() == r["wind"].num() }?.key)
+    private fun state(d: AcDevice): Map<*, *> { val r = ask("GET", "state/${enc(d.id)}"); sure[d.id] = r["confirms"] != false; online = if (r["online"] == true) "online" else "offline"; if (r["online"] != true) throw LinkFault(Fault.HUB); return r["state"] as? Map<*, *> ?: emptyMap<String, Any>() }
+    override fun seen(d: AcDevice, s: AcState) = state(d).let { if (it.isEmpty()) null else d.plan!!.take(s, it) }
+    override fun send(d: AcDevice, state: AcState, before: AcState?): Sent {
+        val p = d.plan!!; val from = before ?: p.take(state, state(d)); val asked = p.change(state, from)
+        if (asked.isEmpty()) return Sent(true, state)
+        ask("POST", "command/${enc(d.id)}", "{\"commands\":${Json.write(asked)}}"); took = asked.keys.joinToString(", ")
+        // The aircond reports back by itself; that is waited for instead of assumed
+        var last: Map<*, *> = emptyMap<String, Any>()
+        for (ms in listOf(800L, 1000, 1400, 1800, 2400)) { rest(ms); last = state(d); if (sure[d.id] == false) return Sent(false); if (p.holds(asked, last)) return Sent(true, p.take(state, last)) }
+        return Sent(false, p.take(state, last))
     }
-    override fun send(d: AcDevice, now: AcCore, before: AcCore?) {
-        val b = if (!now.on) "{\"power\":0}" else "{\"power\":1,\"mode\":${d.modes[now.mode] ?: "0"},\"temp\":${now.degrees.coerceIn(d.low, d.high)},\"wind\":${nearestFan(now.fan, d.fans.keys)?.let(d.fans::get) ?: "0"}}"
-        ask("POST", "/v2.0/infrareds/$hub/air-conditioners/${enc(d.id)}/scenes/command", b)
-    }
-    companion object { val HOSTS = listOf("https://openapi-sg.iotbing.com", "https://openapi.tuyaus.com", "https://openapi.tuyaeu.com", "https://openapi-ueaz.tuyaus.com", "https://openapi-weaz.tuyaeu.com", "https://openapi.tuyain.com", "https://openapi.tuyacn.com") }
+    override fun facts() = listOf("Backend" to base.removePrefix("https://"), "Tuya data centre" to centre.ifEmpty { "-" }, "Device" to online.ifEmpty { "-" }, "Last datapoints sent" to took.ifEmpty { "-" })
+    companion object { fun cools(d: AcDevice) = Regex("(^| · )(kt|ktkzq|infrared_ac)$").containsMatchIn(d.about) || Regex("coway|air ?con|aircond|penghawa", RegexOption.IGNORE_CASE).containsMatchIn(d.name + " " + d.about) }
+}
+/** The backend is reached encrypted; only an address in the own home may be without. */
+fun backendAddress(typed: String): String? {
+    val t = typed.trim().trimEnd('/'); val near = Regex("^(http://)?(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|127\\.).*").matches(t)
+    val u = runCatching { URI(if ("://" in t) t else if (near) "http://$t" else "https://$t") }.getOrNull() ?: return null
+    if (u.host.isNullOrEmpty() || u.userInfo != null || u.scheme != "https" && !(u.scheme == "http" && near)) return null
+    return "${u.scheme}://${u.host}" + if (u.port > 0) ":${u.port}" else ""
 }
 
 /** Home Assistant in the own home: every "climate" it knows, whatever reaches it. */
@@ -209,12 +304,15 @@ class HomeAssistant(keys: List<String>, wire: Wire = NetWire) : Service(keys, wi
             listOf(AcMode.AUTO to listOf("auto", "heat_cool"), AcMode.COOL to listOf("cool"), AcMode.DRY to listOf("dry"), AcMode.FAN to listOf("fan_only")).mapNotNull { (m, w) -> w.find { it in modes }?.let { m to it } }.toMap(),
             FANS.mapNotNull { (f, w) -> names.find { n -> n.lowercase().replace(Regex("[ _-]"), "") in w }?.let { f to it } }.toMap())
     }
-    override fun seen(d: AcDevice): AcSeen? {
+    override fun seen(d: AcDevice, s: AcState): AcState? = look(d)?.let { n -> s.copy(on = n.on, mode = n.mode ?: s.mode, degrees = (n.degrees ?: s.degrees).coerceIn(s.low, s.high), fan = n.fan ?: s.fan) }
+    private class Look(val on: Boolean, val mode: AcMode?, val degrees: Int?, val fan: AcFan?)
+    private fun look(d: AcDevice): Look? {
         val e = ask("GET", "states/${d.id}"); val s = e["state"].id(); if (s == "unavailable") throw LinkFault(Fault.HUB); if (s == "unknown") return null
-        val a = e["attributes"]; return AcSeen(s != "off", d.modes.entries.find { it.value == s }?.key, a["temperature"].num()?.let { Math.round(it).toInt() }, d.fans.entries.find { it.value == a["fan_mode"] }?.key)
+        val a = e["attributes"]; return Look(s != "off", d.modes.entries.find { it.value == s }?.key, a["temperature"].num()?.let { Math.round(it).toInt() }, d.fans.entries.find { it.value == a["fan_mode"] }?.key)
     }
     private fun act(name: String, d: AcDevice, more: String) { ask("POST", "services/climate/$name", "{\"entity_id\":${Json.quote(d.id)}$more}") }
-    override fun send(d: AcDevice, now: AcCore, before: AcCore?) {
+    override fun send(d: AcDevice, state: AcState, before: AcState?): Sent { tell(d, state.core(), before?.core()); return Sent(false) }
+    private fun tell(d: AcDevice, now: AcCore, before: AcCore?) {
         if (!now.on) return act("set_hvac_mode", d, ",\"hvac_mode\":\"off\"")
         val fresh = before == null || !before.on
         if (fresh || before!!.mode != now.mode) d.modes[now.mode]?.let { act("set_hvac_mode", d, ",\"hvac_mode\":${Json.quote(it)}") }
@@ -233,4 +331,4 @@ fun homeAddress(typed: String): String? {
     if (u.scheme !in listOf("http", "https") || u.host.isNullOrEmpty() || u.userInfo != null) return null
     return "${u.scheme}://${u.host}" + (if (u.port > 0) ":${u.port}" else if (u.scheme == "http") ":8123" else "")
 }
-fun serviceOf(door: Door, keys: List<String>, site: String): Service = when (door) { Door.SWITCHBOT -> SwitchBot(keys); Door.TUYA -> Tuya(keys, site); Door.HOME -> HomeAssistant(keys); else -> throw LinkFault(Fault.REFUSED) }
+fun serviceOf(door: Door, keys: List<String>, site: String): Service = when (door) { Door.SWITCHBOT -> SwitchBot(keys); Door.TUYA -> SmartLife(keys, site); Door.HOME -> HomeAssistant(keys); else -> throw LinkFault(Fault.REFUSED) }

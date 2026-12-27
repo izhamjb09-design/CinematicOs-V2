@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -67,7 +68,7 @@ private fun Choice(name: String, note: String, on: Boolean, app: App?, colour: C
 
 private fun help(d: Door) = when (d) {
     Door.SWITCHBOT -> say("In the SwitchBot app: Profile, Preferences, Developer Options, Get Token. If Developer Options is missing, press App Version ten times. The Coway remote must already be in your SwitchBot hub.", "Dalam app SwitchBot: Profile, Preferences, Developer Options, Get Token. Kalau Developer Options tiada, tekan App Version sepuluh kali. Remote Coway mesti sudah ada dalam hub SwitchBot awak.")
-    Door.TUYA -> say("At iot.tuya.com: make a Cloud project, link your Smart Life account under Devices, and add the service IR Control Hub Open Service. The free trial has to be renewed there. The hub ID is the Virtual ID of the infrared hub in Smart Life, under Device Information.", "Di iot.tuya.com: buat projek Cloud, pautkan akaun Smart Life di bahagian Devices, dan tambah servis IR Control Hub Open Service. Percubaan percuma perlu diperbaharui di situ. ID hub ialah Virtual ID hub infrared dalam Smart Life, di Device Information.")
+    Door.TUYA -> say("1. At platform.tuya.com make a Cloud project with IoT Core and link your Smart Life account: Devices, Link App Account, then scan the code with Smart Life.\n2. Start your own backend from the guide in the project (backend/README.md). The Tuya keys go there, never here.\n3. Enter the address of that backend and the App key you made up. Your Smart Life password is never asked for.", "1. Di platform.tuya.com, buat projek Cloud dengan IoT Core dan pautkan akaun Smart Life: Devices, Link App Account, kemudian imbas kod dengan app Smart Life.\n2. Hidupkan backend awak sendiri ikut panduan dalam projek (backend/README.md). Kunci Tuya masuk di situ, bukan di sini.\n3. Masukkan alamat backend itu dan App key yang awak reka. Kata laluan Smart Life tidak pernah diminta.")
     else -> say("In Home Assistant: your profile, Security, Long-lived access tokens. An address such as 192.168.1.10 works at home; from outside it must start with https.", "Dalam Home Assistant: profil awak, Security, Long-lived access tokens. Alamat seperti 192.168.1.10 boleh diguna di rumah; dari luar ia mesti bermula dengan https.")
 }
 @Composable
@@ -77,9 +78,9 @@ private fun KeyDialog(d: Door, close: () -> Unit) {
         KeepFullScreen()
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(help(d), style = MaterialTheme.typography.bodyMedium)
-            d.keys.forEachIndexed { i, n -> val open = n == "Address" || n.endsWith("ID")
+            d.keys.forEachIndexed { i, n -> val open = n.endsWith("ddress")
                 OutlinedTextField(typed[i], { v -> typed = typed.toMutableList().also { it[i] = v.replace("\n", "").take(600) } }, Modifier.fillMaxWidth(), label = { Text(n) }, singleLine = true, visualTransformation = if (open) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = if (n == "Address") KeyboardType.Uri else KeyboardType.Password)) }
+                    keyboardOptions = KeyboardOptions(keyboardType = if (open) KeyboardType.Uri else KeyboardType.Password)) }
             Text(say("Kept encrypted on this tablet only. Never part of a backup file.", "Disimpan secara tersulit dalam tablet ini sahaja. Tidak masuk dalam fail sandaran."), color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
         }
     }, confirmButton = { TextButton({ ClimateLink.keep(d, typed); close() }, enabled = typed.all { it.isNotBlank() }) { Text(say("Save and connect", "Simpan dan sambung")) } }, dismissButton = { TextButton(close) { Text(say("Cancel", "Batal")) } })
@@ -95,13 +96,20 @@ fun LinkSettings() {
     }
     if (!d.direct) return
     if (ask) KeyDialog(d) { ask = false }
-    SetGroup(d.label, null, say("Infrared goes one way: a signal is shown as sent, never as received. Only power, mode, temperature and fan speed can be passed on, so the other functions are hidden while this app is chosen.", "Infrared sehala sahaja: isyarat ditulis sebagai dihantar, bukan diterima. Hanya kuasa, mod, suhu dan kelajuan kipas boleh dihantar, jadi fungsi lain disorok semasa app ini dipilih.")) {
+    val gone = k.device?.let { AcPart.entries - it.parts }.orEmpty().joinToString(", ") { partName(it) }
+    SetGroup(d.label, null, (if (d == Door.TUYA) say("A command counts as done only after the aircond reports it back. ", "Arahan dikira berjaya hanya selepas aircond melaporkannya semula. ") else say("Infrared goes one way: a signal is shown as sent, never as received. ", "Infrared sehala sahaja: isyarat ditulis sebagai dihantar, bukan diterima. ")) + if (gone.isEmpty()) "" else say("Hidden, because this connection does not offer it: $gone.", "Disorok, kerana sambungan ini tidak menyediakannya: $gone.")) {
         PanelRow(d.keys.joinToString(", "), if (ClimateLink.has(d)) say("Saved, encrypted on this tablet", "Disimpan, tersulit dalam tablet ini") else say("Not entered yet", "Belum dimasukkan"), end = { Text(if (ClimateLink.has(d)) say("Change", "Tukar") else say("Enter", "Masukkan"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }) { ask = true }
-        if (ClimateLink.found.size > 1) PanelChoice(say("Which aircond", "Aircond yang mana"), ClimateLink.found.map { it.name }, ClimateLink.found.indexOfFirst { it.id == k.device?.id }) { ClimateLink.take(ClimateLink.found[it]) }
-        else SetValue("Aircond", k.device?.name ?: say("Found by itself after the key", "Dijumpai sendiri selepas kunci"))
+        if (ClimateLink.found.size > 1) PanelChoice(say("Which aircond", "Aircond yang mana"), ClimateLink.found.map { if (it.about.isEmpty()) it.name else "${it.name} (${it.about})" }, ClimateLink.found.indexOfFirst { it.id == k.device?.id }) { ClimateLink.take(ClimateLink.found[it]) }
+        if (ClimateLink.found.size <= 1) SetValue("Aircond", k.device?.name ?: say("Found by itself after the key", "Dijumpai sendiri selepas kunci"))
         SetValue("Status", ClimateLink.status + if (ClimateLink.words.isEmpty()) "" else "\n" + ClimateLink.words)
         if (ClimateLink.has(d)) { PanelRow(say("Test the connection", "Uji sambungan"), say("Reads the account, sends nothing to the aircond", "Baca akaun, tiada isyarat ke aircond"), end = {}) { ClimateLink.sync() }
-            PanelRow(say("Remove the key", "Buang kunci"), "", end = {}) { ClimateLink.forget(d) } }
+            PanelRow(say("Unlink", "Putuskan pautan"), if (d == Door.TUYA) say("Removes the backend and the device from this tablet. To end Tuya's access too, remove the account at platform.tuya.com under Devices.", "Buang backend dan peranti dari tablet ini. Untuk tamatkan akses Tuya juga, buang akaun di platform.tuya.com, bahagian Devices.") else say("Removes the key from this tablet", "Buang kunci dari tablet ini"), end = {}) { ClimateLink.forget(d) } }
+        val c = LocalContext.current; val own = remember(d) { DOOR_APPS.getValue(d).firstNotNullOfOrNull { c.packageManager.getLaunchIntentForPackage(it) } }
+        if (own != null) PanelLink(say("Open ${d.label}", "Buka ${d.label}"), say("To control the aircond there while the connection is down", "Untuk kawal aircond di situ semasa sambungan terputus")) { runCatching { c.startActivity(own) } }
+    }
+    if (ClimateLink.has(d)) SetGroup(say("Diagnostics", "Diagnostik"), null, say("No key is shown or copied.", "Tiada kunci dipapar atau disalin.")) {
+        val facts = ClimateLink.report(); facts.forEach { (a, b) -> SetValue(a, b) }; val c = LocalContext.current
+        PanelRow(say("Copy", "Salin"), say("To send when asking for help", "Untuk dihantar bila minta bantuan"), end = {}) { c.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("CinematicOS", facts.joinToString("\n") { "${it.first}: ${it.second}" })) }
     }
     SetGroup(say("Automatic", "Automatik"), SetKind.OWN) {
         PanelSwitch(say("Connect by itself", "Sambung sendiri"), say("After a restart, when CinematicOS opens and when Wi-Fi comes back", "Selepas restart, bila CinematicOS dibuka dan bila Wi-Fi kembali"), k.auto) { ClimateLink.settings(k.copy(auto = it)) }
