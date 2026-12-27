@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity() {
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
+        ClimateLink.start(this)
         setContent {
             val prefs by vm.prefs.collectAsState()
             SideEffect { malay = prefs.english == 0 }
@@ -215,7 +216,7 @@ class MainActivity : ComponentActivity() {
             val density = LocalDensity.current
             val mods = remember(prefs.mods) { ModConfig.decode(prefs.mods) }
             val lockOn = remember(prefs.lock) { LockConfig.decode(prefs.lock).on }
-            LaunchedEffect(prefs === Prefs.FIRST, lockOn) { if (prefs !== Prefs.FIRST) { Climate.load(prefs.air); ClimateLink.start(this@MainActivity); LockGate.follow(this@MainActivity, lockOn) } }
+            LaunchedEffect(prefs === Prefs.FIRST, lockOn) { if (prefs !== Prefs.FIRST) { Climate.load(prefs.air); LockGate.follow(this@MainActivity, lockOn) } }
             MaterialTheme(colours, AppShapes, AppType) {
                 CompositionLocalProvider(LocalSys provides sys, LocalMods provides mods, LocalDensity provides androidx.compose.ui.unit.Density(density.density * sys.zoom / 100f, density.fontScale), LocalIconPack provides prefs.icons, LocalSongWall provides prefs.songWall, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
                     LocalThemeTop provides if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.top) {

@@ -67,7 +67,7 @@ object ClimateLink {
     fun start(c: Context) {
         if (started) return; started = true; app = c.applicationContext
         scope.launch {
-            val p = runCatching { app.store.data.first() }.getOrNull(); config = LinkConfig.decode(p?.get(LINK).orEmpty())
+            val p = runCatching { app.store.data.first() }.getOrNull(); config = LinkConfig.decode(p?.get(LINK).orEmpty()); Climate.load(p?.get(AIR).orEmpty())
             keys = withContext(Dispatchers.IO) { KeyBox.open(p?.get(LINK_KEYS).orEmpty()) }?.let { t -> unpackWords(t).chunked(2).mapNotNull { v -> runCatching { Door.valueOf(v[0]) to unpackWords(v[1]) }.getOrNull() }.toMap() }.orEmpty()
             now = rest() ?: LinkNow.LOST
             runCatching { app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
