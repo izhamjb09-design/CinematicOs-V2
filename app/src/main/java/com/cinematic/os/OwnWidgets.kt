@@ -232,7 +232,7 @@ private fun events(c: Context): List<Event> {
 
 /** The song of the player that is on, as Android passes it on. */
 class NowPlaying(val title: String, val artist: String, val playing: Boolean, val picture: ImageBitmap?, val app: String, val length: Long, private val player: Players.Told) {
-    fun toggle() { val k = player.player.transportControls; if (playing) k.pause() else k.play() }
+    fun toggle(c: Context) { if (playing) MusicWake.pause(player.player) else MusicWake.play(c, player.player, null) }
     fun next() = player.player.transportControls.skipToNext()
     fun previous() = player.player.transportControls.skipToPrevious()
     fun at(): Long { val s = player.state ?: return 0; val p = s.position + if (playing) ((SystemClock.elapsedRealtime() - s.lastPositionUpdateTime) * s.playbackSpeed).toLong() else 0L; return if (length > 0) p.coerceIn(0, length) else p }
@@ -249,11 +249,12 @@ fun CoverArt(p: NowPlaying?, modifier: Modifier, ink: Color) = Box(modifier.back
 
 @Composable
 private fun Tune(design: String, s: Int, live: Boolean, body: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val p = rememberNowPlaying(); val l = LocalLetter.current; val soft = l.ink.copy(alpha = .7f)
     val title = p?.title ?: say("Nothing playing", "Tiada lagu dimainkan"); val artist = p?.artist.orEmpty()
     @Composable fun words(n: Int) { Big(n, title); if (artist.isNotEmpty()) Big(n * .72f, artist, color = soft) }
     @Composable fun keys(n: Dp) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        listOf(Triple("prev", say("Previous", "Sebelumnya")) { p?.previous() }, Triple(if (p?.playing == true) "pause" else "play", if (p?.playing == true) say("Pause", "Jeda") else say("Play", "Main")) { p?.toggle() }, Triple("next", say("Next", "Seterusnya")) { p?.next() }).forEach { (i, name, go) ->
+        listOf(Triple("prev", say("Previous", "Sebelumnya")) { p?.previous() }, Triple(if (p?.playing == true) "pause" else "play", if (p?.playing == true) say("Pause", "Jeda") else say("Play", "Main")) { if (p != null) p.toggle(context) else MusicWake.play(context, null, null) }, Triple("next", say("Next", "Seterusnya")) { p?.next() }).forEach { (i, name, go) ->
             Box(Modifier.size(n + 18.dp).clip(CircleShape).then(if (live && p != null) Modifier.clickable { go() } else Modifier).semantics { contentDescription = name }, Alignment.Center) { LineIcon(i, if (p == null) soft else l.ink, n) } }
     }
     @Composable fun progress() { var at by remember { mutableLongStateOf(0L) }; val song = p; WhileVisible(song?.title to song?.playing) { while (true) { at = song?.at() ?: 0L; if (song?.playing != true) break; delay(1000) } }

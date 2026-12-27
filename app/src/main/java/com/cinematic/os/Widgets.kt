@@ -350,6 +350,7 @@ fun WidgetView(w: HomeWidget, city: String, selected: Boolean = false, change: (
 
 @Composable
 private fun MusicWidget(w: HomeWidget, look: Look, body: Modifier) {
+    val context = LocalContext.current
     val told = rememberPlayers()?.firstOrNull()
     val player = told?.player
     val data = told?.data
@@ -368,7 +369,7 @@ private fun MusicWidget(w: HomeWidget, look: Look, body: Modifier) {
         Row {
             val c = player?.transportControls
             IconButton({ c?.skipToPrevious() }, enabled = c != null) { LineIcon("prev") }
-            IconButton({ if (playing) c?.pause() else c?.play() }, enabled = c != null) { LineIcon(if (playing) "pause" else "play", size = 26.dp) }
+            IconButton({ if (playing) MusicWake.pause(player) else MusicWake.play(context, player, null) }, enabled = c != null || MusicWake.last(context) != null) { LineIcon(if (playing) "pause" else "play", size = 26.dp) }
             IconButton({ c?.skipToNext() }, enabled = c != null) { LineIcon("next") }
         }
     }

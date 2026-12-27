@@ -130,7 +130,7 @@ object Players {
     private fun watch(t: Told) {
         val call = object : MediaController.Callback() {
             override fun onMetadataChanged(data: MediaMetadata?) { song(t, data); soon() }
-            override fun onPlaybackStateChanged(state: PlaybackState?) { t.state = state; soon() }
+            override fun onPlaybackStateChanged(state: PlaybackState?) { t.state = state; if (t.playing) app?.let { MusicWake.note(it, t.player.packageName) }; soon() }
             override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) { t.queue = queue.orEmpty(); soon() }
             override fun onSessionDestroyed() = check()
         }
@@ -141,6 +141,7 @@ object Players {
         song(t, runCatching { t.player.metadata }.getOrNull())
         t.state = runCatching { t.player.playbackState }.getOrNull()
         t.queue = runCatching { t.player.queue }.getOrNull().orEmpty()
+        if (t.playing) app?.let { MusicWake.note(it, t.player.packageName) }
     }
     private fun song(t: Told, data: MediaMetadata?) {
         val title = data?.getString(MediaMetadata.METADATA_KEY_TITLE)

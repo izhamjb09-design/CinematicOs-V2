@@ -476,9 +476,9 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             val dim = if (player == null) Color.White.copy(alpha = .4f) else Color.White
             if (said != null && said.keys.isNotEmpty()) NoteKeys(said, size) else Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 listOf(Triple("prev", say("Previous", "Sebelum"), { player?.transportControls?.skipToPrevious(); Unit }),
-                    Triple(if (playing) "pause" else "play", if (playing) say("Pause", "Jeda") else say("Play", "Main"), { if (playing) player?.transportControls?.pause() else player?.transportControls?.play(); Unit }),
+                    Triple(if (playing) "pause" else "play", if (playing) say("Pause", "Jeda") else say("Play", "Main"), { if (playing) MusicWake.pause(player) else MusicWake.play(context, player, null) }),
                     Triple("next", say("Next", "Seterusnya"), { player?.transportControls?.skipToNext(); Unit })).forEach { (icon, name, click) ->
-                    Box(Modifier.size(size * 1.5f).clip(CircleShape).clickable(enabled = player != null) { click(); tick++ }.semantics { contentDescription = name }, Alignment.Center) { GlassIcon(icon, size, dim) }
+                    Box(Modifier.size(size * 1.5f).clip(CircleShape).clickable(enabled = player != null || icon == "play" && MusicWake.last(context) != null) { click(); tick++ }.semantics { contentDescription = name }, Alignment.Center) { GlassIcon(icon, size, dim) }
                 }
             }
         }

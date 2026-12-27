@@ -5,7 +5,6 @@ import android.graphics.Typeface
 import android.graphics.fonts.FontVariationAxis
 import android.net.Uri
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -17,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -96,6 +96,12 @@ fun Big(size: Number, text: String, modifier: Modifier = Modifier, color: Color 
 
 private class Ico(val d: String, val turns: Int = 1, val fill: Boolean = false, val more: String = "")
 private val MOD_ICONS = mapOf(
+    "sv" to Ico("M12 3.5v17M8.5 7L12 3.5L15.5 7M8.5 17l3.5 3.5l3.5-3.5"), "sh" to Ico("M3.5 12h17M7 8.5L3.5 12L7 15.5M17 8.5l3.5 3.5l-3.5 3.5"), "swu" to Ico("M5 6h13M5 6l10 7M19.5 9a11 11 0 0 1-1.5 5"), "swd" to Ico("M5 6l10 8M5 6l3 13M15 18a11 11 0 0 1-4 2"),
+    "d1" to Ico("M5 6h3M8 6l11-1.5M16 2.5L19 4.5L16.5 7.5"), "d2" to Ico("M5 6l13 4M14.5 6.3L18 10l-4.7 1.8"), "d3" to Ico("M5 6l10 9M14.5 10L15 15l-5-.3"), "d4" to Ico("M5 6l5.5 12.5M6.7 15.6l3.8 2.9l1.5-4.8"), "d5" to Ico("M6 5v14M2.5 15.5L6 19l3.5-3.5"),
+    "h1" to Ico("M12 5L5 17M4.5 12.5L5 17l4.3-1.7"), "h2" to Ico("M12 5L8.5 18M5.7 14.8L8.5 18l4-1.7"), "h3" to Ico("M12 5v14M8.5 15.5L12 19l3.500-3.500"), "h4" to Ico("M12 5l3.5 13M11.5 16.3l4 1.7l2.8-3.200"), "h5" to Ico("M12 5l7 12M14.7 15.3L19 17l.5-4.500"), "wide" to Ico("M12 5v14M12 5l6.500 12M12 5L5.500 17M12 5l3.300 13.500M12 5L8.700 18.500"),
+    "four" to Ico("M7 3.4a3.6 3.6 0 1 0 .01 0zM17 3.400a3.600 3.600 0 1 0 .01 0zM7 13.400a3.600 3.600 0 1 0 .01 0zM17 13.400a3.600 3.600 0 1 0 .01 0z", 1, true), "plug" to Ico("M9 3v5M15 3v5M6.500 8h11v3.500a5.500 5.500 0 0 1-11 0zM12 17v4"), "shield" to Ico("M12 3l7.500 3v5.500c0 4.500-3 7.700-7.500 9.500c-4.500-1.800-7.500-5-7.500-9.500V6zM8.800 12l2.300 2.300l4.200-4.600"),
+    "glass" to Ico("M8.500 5h7a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-5v-4a5 5 0 0 1 5-5zM7 9.500q2-2 5-2"), "star4" to Ico("M12 3.500l2 6.500l6.500 2l-6.500 2l-2 6.500l-2-6.500L3.500 12L10 10z"), "layers" to Ico("M12 4l8.500 4.500L12 13L3.500 8.500zM4.500 12.500L12 16.500l7.500-4M4.500 16.300L12 20.300l7.500-4"),
+    "eye" to Ico("M2.5 12S6 5.500 12 5.500S21.500 12 21.500 12S18 18.500 12 18.500S2.500 12 2.500 12zM12 9.200a2.800 2.800 0 1 0 .01 0"), "heart" to Ico("M12 20S4 15 4 9.300A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.300C20 15 12 20 12 20z"), "heartf" to Ico("M12 20S4 15 4 9.300A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.300C20 15 12 20 12 20z", 1, true), "words" to Ico("M4 7h16M4 12h11M4 17h14"),
     "snow" to Ico("M12 12V2.6M9.5 4.3L12 6.7l2.5-2.4", 6), "autoa" to Ico("M4.2 9.6A8.3 8.3 0 0 1 19.3 8M19.8 14.4A8.3 8.3 0 0 1 4.7 16M20.6 4.900l-1 3.700l-3.500-1.200M3.400 19.100l1-3.700l3.500 1.200M9 15.500l3-7.500l3 7.500M10 13.100h4"),
     "drop" to Ico("M12 3c3.700 4.500 6 7.500 6 10.700a6 6 0 0 1-12 0C6 10.500 8.300 7.500 12 3z"), "fan" to Ico("M12.6 11.2C9.7 9.8 8.3 5 11.5 2.7c2.8-2 6.9.2 6.7 3.900c-.2 2.900-2.700 4.400-5.600 4.600z", 4, true),
     "swing" to Ico("M12 2.8v18.4M2.8 12h18.4M9.2 5.6L12 2.8l2.8 2.8M9.2 18.400l2.800 2.800l2.800-2.800M5.600 9.200L2.800 12l2.800 2.800M18.400 9.200l2.800 2.800l-2.800 2.800"),
@@ -154,11 +160,10 @@ object Room {
     /** Whether the picture is behind the page, so that glass can show it blurred. */
     var on by mutableStateOf(false)
     fun part(density: Float) = (scroll() / (520 * density)).coerceIn(0f, 1f)
-    /** Size and place of the picture on a screen. Upright it takes the upper part. */
+    /** Size and place of the picture on a screen, which it fills. */
     fun place(iw: Int, ih: Int, w: Float, h: Float): FloatArray {
-        val tall = h > w; val box = if (tall) h * .7f else h
-        val s = maxOf(w / iw, box / ih)
-        return floatArrayOf((w - iw * s) * if (tall) .47f else .5f, (box - ih * s) * if (tall) .5f else .64f, iw * s, ih * s)
+        val s = maxOf(w / iw, h / ih)
+        return floatArrayOf((w - iw * s) * if (h > w) .38f else .5f, (h - ih * s) * .5f, iw * s, ih * s)
     }
 }
 /** The bedroom in blue or in amber. Read only once it is needed, away from the screen's own thread. */
@@ -182,32 +187,35 @@ fun RoomBackdrop() {
         val p = Room.part(density); val up = Room.scroll().coerceAtMost(size.height * 3) * .3f
         drawImage(picture, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = 1f - p * .86f, filterQuality = FilterQuality.Medium)
         listOf(cold to Climate.chill, hot to Climate.warm).forEach { (shade, k) -> if (shade != null && k > 0f && p < 1f) drawImage(shade, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = k * (1f - p * .86f), filterQuality = FilterQuality.Medium) }
-        val end = if (size.height > size.width) size.height * .7f - up else size.height - up
-        val fade = if (size.height > size.width) .42f else p * .62f
+        val end = size.height - up
+        val fade = p * .62f
         if (fade > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, ground), end - size.height * fade, end))
         if (end < size.height) drawRect(ground, Offset(0f, end), androidx.compose.ui.geometry.Size(size.width, size.height - end))
         // The words of the tabs stay readable
-        drawRect(Brush.verticalGradient(0f to ground.copy(alpha = if (light) .75f else .68f), .13f to ground.copy(alpha = .28f), .3f to Color.Transparent))
-        if (light) drawRect(Brush.verticalGradient(.62f to Color.Transparent, .92f to ground.copy(alpha = .75f)))
+        drawRect(Brush.verticalGradient(0f to ground.copy(alpha = if (light) .72f else .62f), .12f to ground.copy(alpha = if (light) .34f else .24f), .26f to Color.Transparent))
+        if (light) drawRect(Brush.verticalGradient(.7f to Color.Transparent, 1f to ground.copy(alpha = .5f)))
     }
 }
 /** Frosted glass: the part of the bedroom behind it, blurred beforehand, under a tint. Nothing has to be blurred while the page moves. */
 fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = composed {
+    val look = LocalLook.current; if (look.classic) return@composed plainCard(look, tint.light, radius)
     val soft = ImageBitmap.imageResource(R.drawable.room_soft); val softCold = ImageBitmap.imageResource(R.drawable.room_soft_cold); val softHot = ImageBitmap.imageResource(R.drawable.room_soft_hot)
     val screen = androidx.compose.ui.platform.LocalView.current.rootView
-    val shape = RoundedCornerShape(radius)
+    val shape = RoundedCornerShape(radius); val pane = rememberPane(tint); val brush = remember(pane) { pane.brush() }; val behind = LocalBehind.current
     var where by remember { mutableStateOf(Offset.Zero) }
     val ground = MaterialTheme.colorScheme.background
-    onGloballyPositioned { where = it.positionInRoot() }.clip(shape).drawBehind {
+    onGloballyPositioned { where = it.positionInRoot() }.softShadow(look.shadow, radius).clip(shape).drawBehind {
         val w = screen.width.toFloat(); val h = screen.height.toFloat()
-        if ((Room.on || fixed) && w > 0 && h > 0) {
+        if (Room.on && !pane.blurred) drawRect(brush)
+        else if (!Room.on && !fixed && behind != null) { if (pane.blurred) screenPicture(behind, where, w, h); drawRect(brush) }
+        else if ((Room.on || fixed) && w > 0 && h > 0) {
             val at = Room.place(soft.width, soft.height, w, h); val up = if (fixed) 0f else Room.scroll().coerceAtMost(h * 3) * .3f
             drawRect(ground)
             drawImage(soft, dstOffset = IntOffset((at[0] - where.x).toInt(), (at[1] - up - where.y).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = if (fixed) 1f else 1f - Room.part(density) * .86f, filterQuality = FilterQuality.Medium)
             if (!fixed) listOf(softCold to Climate.chill, softHot to Climate.warm).forEach { (shade, k) -> if (k > 0f) drawImage(shade, dstOffset = IntOffset((at[0] - where.x).toInt(), (at[1] - up - where.y).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = k * (1f - Room.part(density) * .86f), filterQuality = FilterQuality.Medium) }
-            drawRect(if (tint.light) Brush.linearGradient(listOf(Color(0xD9FFFFFF), Color(0xA6FFFFFF), Color(0xA6F4EFE8))) else Brush.linearGradient(listOf(Color(0x38FFFFFF), Color(0x8F3A3642), Color(0xA3262430))))
+            drawRect(brush)
         } else drawRect(if (tint.light) Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xCCF4EFE8))) else Brush.linearGradient(listOf(Color(0xC2595663), Color(0xCC34313D), Color(0xD126242F))))
-    }.border(1.2.dp, Brush.linearGradient(if (tint.light) listOf(Color(0xE6FFFFFF), Color(0x99FFFFFF)) else listOf(Color(0x73FFFFFF), Color(0x38FFFFFF))), shape)
+    }.drawWithContent { drawContent(); rim(pane, radius.toPx()) }
 }
 
 /** One line of text in the ordinary font of the launcher, in dp. */

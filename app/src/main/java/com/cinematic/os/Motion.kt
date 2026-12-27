@@ -85,7 +85,7 @@ fun QuietWhile(moving: () -> Boolean) {
 fun Modifier.smoothScroll(): Modifier = composed {
     val state = rememberScrollState()
     QuietWhile { state.isScrollInProgress }
-    verticalScroll(state, flingBehavior = rememberGlide())
+    fadeEdges({ state.value.toFloat() }, { (state.maxValue - state.value).toFloat() }).verticalScroll(state, flingBehavior = rememberGlide())
 }
 
 /**

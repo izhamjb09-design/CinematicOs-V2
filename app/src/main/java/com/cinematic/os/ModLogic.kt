@@ -15,9 +15,13 @@ private inline fun <reified T : Enum<T>> Map<String, String>.one(k: String, othe
 
 enum class AcMode { AUTO, COOL, DRY, FAN }
 enum class AcFan(val label: String) { AUTO("Auto"), QUIET("Quiet"), LOW("Low"), LOWMID("Low-Mid"), MID("Mid"), MIDHIGH("Mid-High"), HIGH("High"), TURBO("Turbo") }
-enum class AcAir { OFF, LOW, MID, HIGH }
-/** The twelve functions in the order of the panel. */
-enum class AcPart { FAN, SWING, ECO, TURBO, SLEEP, TIMER, GENTLE, DISPLAY, FEEL, QUIET, CLEAN, FRESH }
+enum class AcAir { OFF, AUTO, LOW, MID, HIGH }
+/** The functions in the order of the panel. */
+enum class AcPart { FAN, SWING, ECO, TURBO, SLEEP, TIMER, GENTLE, DISPLAY, FEEL, QUIET, CLEAN, FRESH, BUZZER, HEALTH, MOULD, LIMIT }
+/** Where the flaps point: 0 to 2 swing (all, upper half, lower half), 3 to 7 stand from top to bottom, 8 stands where it was. */
+const val VANE_HELD = 8
+/** Sideways: 0 swings, 1 to 5 stand from left to right, 6 wide, 7 stands where it was. */
+const val SIDE_HELD = 7
 /** Why a function cannot be used now. */
 enum class AcBar { OFF, ON, COOL, DRY }
 
@@ -30,8 +34,12 @@ data class AcState(
     val upDown: Boolean = true, val leftRight: Boolean = true, val eco: Boolean = false, val sleep: Boolean = false, val gentle: Boolean = false,
     val display: Boolean = true, val feel: Boolean = false, val clean: Boolean = false, val fresh: AcAir = AcAir.OFF, val timer: Int = 0, val lock: Boolean = false,
     val low: Int = 16, val high: Int = 31, val model: Int = 1, val hidden: Set<AcPart> = emptySet(), val ask: Boolean = false, val folded: Boolean = false,
-    /** The control takes the colour of the temperature; ice and warm air show in it. */ val tinted: Boolean = true, val weather: Boolean = true
+    /** The control takes the colour of the temperature; ice and warm air show in it. */ val tinted: Boolean = true, val weather: Boolean = true,
+    /** See [VANE_HELD] and [SIDE_HELD]; [upDown] and [leftRight] say only whether they swing. */ val vane: Int = 0, val side: Int = 0,
+    /** Sleep: 0 standard, 1 for older people, 2 for children. */ val nap: Int = 0, val beep: Boolean = true, val health: Boolean = false, val mould: Boolean = false, /** Power limit, 0 none to 3 */ val limit: Int = 0,
+    /** Measured by the aircond; not kept. */ val roomNow: Int = AcState.NONE, val damp: Int = AcState.NONE, /** The packed switches and abilities as the aircond last reported them */ val packed: Int = AcState.NONE, val marks: Int = AcState.NONE
 ) {
+    val bothSwing get() = vane == 0 && side == 0
     val turbo get() = fan == AcFan.TURBO
     val quiet get() = fan == AcFan.QUIET
 
@@ -51,10 +59,13 @@ data class AcState(
     fun mode(m: AcMode) = if (!on || lock) this else copy(mode = m, gentle = gentle && m == AcMode.COOL, fresh = if (m == AcMode.DRY) AcAir.OFF else fresh,
         fan = if (turbo && m != AcMode.COOL || quiet && m == AcMode.DRY) AcFan.AUTO else fan)
     fun fan(f: AcFan) = if (!may(AcPart.FAN) || f == AcFan.TURBO && !may(AcPart.TURBO) || f == AcFan.QUIET && !may(AcPart.QUIET)) this else copy(fan = f)
-    fun swing(ud: Boolean = upDown, lr: Boolean = leftRight) = if (may(AcPart.SWING)) copy(upDown = ud, leftRight = lr) else this
+    fun swing(ud: Boolean = upDown, lr: Boolean = leftRight) = aim(if (ud == upDown) vane else if (ud) 0 else 5, if (lr == leftRight) side else if (lr) 0 else 3)
+    fun aim(v: Int = vane, h: Int = side) = if (may(AcPart.SWING)) copy(vane = v, side = h, upDown = v < 3, leftRight = h == 0) else this
+    fun nap(kind: Int?) = if (!may(AcPart.SLEEP)) this else if (kind == null) copy(sleep = false) else flip(AcPart.SLEEP, true).copy(nap = kind.coerceIn(0, 2))
+    fun limit(v: Int) = if (may(AcPart.LIMIT)) copy(limit = v.coerceIn(0, 3)) else this
     fun air(a: AcAir) = if (may(AcPart.FRESH)) copy(fresh = a) else this
     fun flip(part: AcPart, v: Boolean) = if (!may(part)) this else when (part) {
-        AcPart.ECO -> copy(eco = v); AcPart.GENTLE -> copy(gentle = v); AcPart.DISPLAY -> copy(display = v); AcPart.FEEL -> copy(feel = v); AcPart.CLEAN -> copy(clean = v)
+        AcPart.ECO -> copy(eco = v); AcPart.GENTLE -> copy(gentle = v); AcPart.DISPLAY -> copy(display = v); AcPart.FEEL -> copy(feel = v); AcPart.CLEAN -> copy(clean = v); AcPart.BUZZER -> copy(beep = v); AcPart.HEALTH -> copy(health = v); AcPart.MOULD -> copy(mould = v)
         AcPart.TURBO -> copy(fan = if (v) AcFan.TURBO else AcFan.AUTO); AcPart.QUIET -> copy(fan = if (v) AcFan.QUIET else AcFan.AUTO)
         // The manual: pressing SLEEP ends Quiet
         AcPart.SLEEP -> copy(sleep = v, fan = if (v && quiet) AcFan.AUTO else fan)
@@ -64,13 +75,14 @@ data class AcState(
     fun limits(a: Int = low, b: Int = high): AcState { val l = a.coerceIn(10, 30); val h = b.coerceIn(l + 1, 35); return copy(low = l, high = h, degrees = degrees.coerceIn(l, h)) }
 
     fun encode() = join("on" to on, "mode" to mode, "deg" to degrees, "fan" to fan, "ud" to upDown, "lr" to leftRight, "eco" to eco, "sleep" to sleep, "gentle" to gentle, "disp" to display, "feel" to feel, "clean" to clean, "fresh" to fresh,
-        "timer" to timer, "lock" to lock, "low" to low, "high" to high, "model" to model, "hidden" to hidden.sorted().joinToString(","), "ask" to ask, "fold" to folded, "tint" to tinted, "air" to weather)
+        "timer" to timer, "lock" to lock, "low" to low, "high" to high, "model" to model, "hidden" to hidden.sorted().joinToString(","), "ask" to ask, "fold" to folded, "tint" to tinted, "air" to weather, "vane" to vane, "side" to side, "nap" to nap, "beep" to beep, "health" to health, "mould" to mould, "limit" to limit)
     companion object {
+        const val NONE = -999
         fun decode(text: String): AcState {
-            val v = fields(text); val d = AcState()
-            return AcState(v.on("on", d.on), v.one("mode", d.mode), v.num("deg", d.degrees, 10..35), v.one("fan", d.fan), v.on("ud", d.upDown), v.on("lr", d.leftRight), v.on("eco", d.eco), v.on("sleep", d.sleep), v.on("gentle", d.gentle),
+            val v = fields(text); val d = AcState(); val ud = v.on("ud", d.upDown); val lr = v.on("lr", d.leftRight)
+            return AcState(v.on("on", d.on), v.one("mode", d.mode), v.num("deg", d.degrees, 10..35), v.one("fan", d.fan), ud, lr, v.on("eco", d.eco), v.on("sleep", d.sleep), v.on("gentle", d.gentle),
                 v.on("disp", d.display), v.on("feel", d.feel), v.on("clean", d.clean), v.one("fresh", d.fresh), v["timer"]?.toIntOrNull()?.takeIf { it in AC_HOURS } ?: 0, v.on("lock", d.lock), model = v.num("model", d.model, 0..1),
-                hidden = v["hidden"].orEmpty().split(",").mapNotNull { n -> AcPart.entries.find { it.name == n } }.toSet(), ask = v.on("ask", d.ask), folded = v.on("fold", d.folded), tinted = v.on("tint", d.tinted), weather = v.on("air", d.weather)).limits(v.num("low", d.low, 10..30), v.num("high", d.high, 11..35))
+                hidden = v["hidden"].orEmpty().split(",").mapNotNull { n -> AcPart.entries.find { it.name == n } }.toSet(), ask = v.on("ask", d.ask), folded = v.on("fold", d.folded), tinted = v.on("tint", d.tinted), weather = v.on("air", d.weather), vane = v.num("vane", if (ud) 0 else 5, 0..VANE_HELD), side = v.num("side", if (lr) 0 else 3, 0..SIDE_HELD), nap = v.num("nap", 0, 0..2), beep = v.on("beep", true), health = v.on("health", false), mould = v.on("mould", false), limit = v.num("limit", 0, 0..3)).limits(v.num("low", d.low, 10..30), v.num("high", d.high, 11..35))
         }
     }
 }
@@ -108,34 +120,45 @@ data class ModConfig(
     }
 }
 
-enum class LockClock { DIGITAL, STACKED, ANALOG, WORDS, SMALL }
+enum class LockClock { DIGITAL, STACKED, ANALOG, WORDS, SMALL, GIANT, SPLIT, DUO, FOUR, FLIP, RING, BAR, ARC, DOTS, WEEK, PILL }
+/** What the digits are made of. */
+enum class LockInk { SOLID, GLASS, BLEND, LINE }
 enum class LockBack { ROOM, NIGHT, MIST, THEME, OWN }
 enum class LockPart { WEATHER, BATTERY, MUSIC, BLUETOOTH, CLIMATE }
 enum class LockCut { TORCH, CAMERA, MUSIC, CLIMATE, NONE }
 
 /** How the lock screen looks; this part is what a saved theme keeps. */
 data class LockLook(val clock: LockClock = LockClock.DIGITAL, val font: String = "Inter", val weight: Int = 300, val size: Int = 100, val ink: Int = -1, /** 0 follows the theme */ val accent: Int = 0,
-    /** Nine places, by row and column. */ val place: Int = 1, val back: LockBack = LockBack.ROOM) {
-    fun encode() = join("clock" to clock, "font" to font, "weight" to weight, "size" to size, "ink" to ink, "accent" to accent, "place" to place, "back" to back)
+    /** Nine places, by row and column. */ val place: Int = 1, val back: LockBack = LockBack.ROOM,
+    /** One of [PAPERS]; empty in looks saved before there were more. */ val wall: String = "", val made: LockInk = LockInk.SOLID, /** Moves the clock down, in dp */ val drop: Int = 0, /** The front of the picture stands before the clock */ val depth: Boolean = true) {
+    val paper get() = wall.ifEmpty { if (back == LockBack.OWN) "own" else back.name.lowercase() }
+    fun encode() = join("clock" to clock, "font" to font, "weight" to weight, "size" to size, "ink" to ink, "accent" to accent, "place" to place, "back" to back, "wall" to wall, "made" to made, "drop" to drop, "depth" to depth)
     companion object {
         fun decode(text: String): LockLook { val v = fields(text); val d = LockLook()
-            return LockLook(v.one("clock", d.clock), v["font"] ?: d.font, v.num("weight", d.weight, 100..900), v.num("size", d.size, 50..140), v["ink"]?.toIntOrNull() ?: d.ink, v["accent"]?.toIntOrNull() ?: d.accent, v.num("place", d.place, 0..8), v.one("back", d.back)) }
+            return LockLook(v.one("clock", d.clock), v["font"] ?: d.font, v.num("weight", d.weight, 100..900), v.num("size", d.size, 50..160), v["ink"]?.toIntOrNull() ?: d.ink, v["accent"]?.toIntOrNull() ?: d.accent, v.num("place", d.place, 0..8), v.one("back", d.back), v["wall"]?.takeIf { paper(it) != null }.orEmpty(), v.one("made", d.made), v.num("drop", 0, -120..300), v.on("depth", true)) }
     }
 }
 data class LockConfig(val on: Boolean = false, val look: LockLook = LockLook(), val moves: Boolean = true, /** 0 none, 1 whole, 2 without the words */ val notes: Int = 1,
-    val parts: Set<LockPart> = setOf(LockPart.WEATHER, LockPart.BATTERY, LockPart.MUSIC, LockPart.CLIMATE), val left: LockCut = LockCut.TORCH, val right: LockCut = LockCut.CAMERA, val picture: String = "", val saved: List<LockLook> = emptyList()) {
-    fun encode() = listOf(join("on" to on, "moves" to moves, "notes" to notes, "parts" to parts.sorted().joinToString(",").ifEmpty { "-" }, "left" to left, "right" to right), look.encode(), picture).plus(saved.map { it.encode() }).joinToString("\n")
+    val parts: Set<LockPart> = setOf(LockPart.WEATHER, LockPart.BATTERY, LockPart.MUSIC, LockPart.CLIMATE), val left: LockCut = LockCut.TORCH, val right: LockCut = LockCut.CAMERA, val picture: String = "", val saved: List<LockLook> = emptyList(), /** 0 as the launcher, else 1 + [GlassKind] */ val glass: Int = 0) {
+    fun encode() = listOf(join("on" to on, "moves" to moves, "notes" to notes, "parts" to parts.sorted().joinToString(",").ifEmpty { "-" }, "left" to left, "right" to right, "glass" to glass), look.encode(), picture).plus(saved.map { it.encode() }).joinToString("\n")
     companion object {
         fun decode(text: String): LockConfig {
             if (text.isEmpty()) return LockConfig()
             val rows = text.split("\n"); val v = fields(rows[0]); val d = LockConfig()
             return LockConfig(v.on("on", d.on), LockLook.decode(rows.getOrElse(1) { "" }), v.on("moves", d.moves), v.num("notes", d.notes, 0..2), v["parts"]?.split(",")?.mapNotNull { n -> LockPart.entries.find { it.name == n } }?.toSet() ?: d.parts,
-                v.one("left", d.left), v.one("right", d.right), rows.getOrElse(2) { "" }, rows.drop(3).filter { it.isNotEmpty() }.take(12).map { LockLook.decode(it) })
+                v.one("left", d.left), v.one("right", d.right), rows.getOrElse(2) { "" }, rows.drop(3).filter { it.isNotEmpty() }.take(12).map { LockLook.decode(it) }, v.num("glass", 0, 0..3))
         }
     }
 }
-val LOCK_THEMES = listOf(LockLook(), LockLook(LockClock.WORDS, "Cormorant Garamond", 400, 100, 0xFFFFF3D6.toInt(), 0xFFFFD08A.toInt(), 3, LockBack.NIGHT),
-    LockLook(LockClock.STACKED, "Bebas Neue", 400, 115, -1, 0xFFFFD08A.toInt(), 6, LockBack.MIST), LockLook(LockClock.ANALOG, "Montserrat", 300, 100, -1, 0, 4, LockBack.THEME))
+class LockTheme(private val en: String, private val ms: String, val look: LockLook) { val name get() = say(en, ms) }
+private fun look(clock: LockClock, font: String, weight: Int, size: Int, ink: Long, accent: Long, place: Int, wall: String, made: LockInk = LockInk.SOLID, drop: Int = 0) = LockLook(clock, font, weight, size, ink.toInt(), accent.toInt(), place, LockBack.ROOM, wall, made, drop)
+val LOCK_THEMES = listOf(LockTheme("Bedroom", "Bilik", LockLook()), LockTheme("Snow peak", "Puncak salji", look(LockClock.GIANT, "Inter", 700, 100, 0xFFFFFFFF, 0, 1, "peak", drop = 96)), LockTheme("Planet", "Planet", look(LockClock.DIGITAL, "Inter", 500, 150, 0xFFFFFFFF, 0xFFFFB38A, 1, "planet", LockInk.GLASS, 150)),
+    LockTheme("Drops", "Titisan", look(LockClock.STACKED, "Poppins", 700, 118, 0xFFFFFFFF, 0xFFFFE6F4, 1, "orbs", LockInk.GLASS, 10)), LockTheme("Pines", "Pokok berkabus", look(LockClock.WEEK, "Oswald", 700, 130, 0xFFFFFFFF, 0xFFFFD08A, 1, "forest", drop = 90)), LockTheme("Dunes", "Bukit pasir", look(LockClock.DIGITAL, "Montserrat", 300, 150, 0xFFFFF6E4, 0xFFFFD08A, 1, "dunes", drop = 130)),
+    LockTheme("Silk", "Sutera", look(LockClock.DUO, "Inter", 600, 140, 0xFFFFFFFF, 0xFFFFC9F0, 0, "silk", drop = 120)), LockTheme("Lagoon", "Lagun", look(LockClock.SPLIT, "Quicksand", 700, 90, 0xFFFFFFFF, 0, 4, "ocean", LockInk.GLASS, -20)), LockTheme("Northern lights", "Aurora", look(LockClock.DIGITAL, "Inter", 300, 150, 0xFFEAFFF6, 0xFF5AFFC8, 1, "aurora", LockInk.GLASS, 30)),
+    LockTheme("Palms", "Pokok palma", look(LockClock.GIANT, "Montserrat", 700, 92, 0xFFFFF1D6, 0xFFFFD08A, 1, "palms", drop = 70)), LockTheme("Blue hour", "Bandar senja", look(LockClock.GIANT, "Oswald", 500, 120, 0xFFFFFFFF, 0xFFFFC58A, 1, "city", LockInk.BLEND, 10)), LockTheme("Bloom", "Kelopak", look(LockClock.ARC, "Inter", 700, 150, 0xFFFFFFFF, 0xFFB8DCFF, 1, "bloom", LockInk.GLASS, 60)),
+    LockTheme("Retro", "Retro", look(LockClock.DOTS, "Orbitron", 700, 86, 0xFFFFFFFF, 0xFF56C8FF, 1, "retro", drop = -24)), LockTheme("Full moon", "Bulan penuh", look(LockClock.PILL, "Inter", 500, 110, 0xFFFFFFFF, 0xFFFFE6A8, 7, "moon", drop = -40)), LockTheme("Rose", "Mawar", look(LockClock.WORDS, "Playfair Display", 400, 92, 0xFF5A1F3A, 0xFFA03060, 0, "rose", drop = 30)),
+    LockTheme("Graphite", "Grafit", look(LockClock.RING, "Inter", 300, 100, 0xFFFFFFFF, 0, 4, "graphite", drop = -30)), LockTheme("Night", "Malam", LockLook(LockClock.WORDS, "Cormorant Garamond", 400, 100, 0xFFFFF3D6.toInt(), 0xFFFFD08A.toInt(), 3, LockBack.NIGHT)), LockTheme("Mist", "Kabus", LockLook(LockClock.FOUR, "Bebas Neue", 400, 100, -1, 0xFFFFD08A.toInt(), 3, LockBack.MIST)),
+    LockTheme("Colours", "Warna", LockLook(LockClock.ANALOG, "Montserrat", 300, 100, -1, 0, 4, LockBack.THEME)))
 
 // ---- Time in words, to the nearest five minutes ----
 

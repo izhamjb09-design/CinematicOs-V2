@@ -217,13 +217,29 @@ class DpPlan(schema: List<Any?>) {
     private val fan: DataPoint?; private val fanWords: Map<AcFan, String>
     init { val c = all.filter { it.write && it.kind == "enum" && DataPoint.plain(it.code) in setOf("fanspeedenum", "fanspeed", "windspeed", "windspeedenum", "wind", "fanlevel", "fanmode") }; val best = c.maxByOrNull { named(it).size * 10 + numbered(it).size }; val w = best?.let { named(it).ifEmpty { numbered(it) } }.orEmpty()
         fan = best?.takeIf { w.isNotEmpty() }?.also { used[it.code] = "Fan speed" }; fanWords = w }
+    /** Flaps with numbered places: a sweep (0 none, 1 all, 2 and 3 a part) and a fixed place beside it. */
+    private fun numbered(role: String, code: String) = all.find { it.write && it.kind == "enum" && it.code !in used && DataPoint.plain(it.code) == code && "0" in it.range && "1" in it.range }?.also { used[it.code] = role }
+    private val sweepV = numbered("Swing up/down", "updownsweep"); private val placeV = if (sweepV != null) numbered("Direction up/down", "updownfreeze") else null
+    private val sweepH = numbered("Swing left/right", "leftrightsweep"); private val placeH = if (sweepH != null) numbered("Direction left/right", "leftrightfreeze") else null
+    /** The directions this device knows, as [AcState.vane] and [AcState.side]. */
+    val vanes: List<Int> get() = if (sweepV == null) emptyList() else (0..2).filter { "${it + 1}" in sweepV.range } + (3..7).filter { placeV?.range?.contains("${it - 2}") == true }
+    val sides: List<Int> get() = if (sweepH == null) emptyList() else listOf(0) + (1..6).filter { placeH?.range?.contains(if (it == 6) "8" else "$it") == true }
     private val updown = flip("Swing up/down", "switchvertical", "swingud", "verticalswing", "swingvertical", "updownsweep", "windshakevertical", "swingupdown", "swing", "windshake", "shake")
     private val sideways = flip("Swing left/right", "switchhorizontal", "swinglr", "horizontalswing", "swinghorizontal", "leftrightsweep", "windshakehorizontal", "swingleftright")
+    private val naps = all.find { it.write && it.kind == "enum" && DataPoint.plain(it.code) == "sleep" && it.word(setOf("off")) != null && it.word(setOf("old", "child")) != null }?.let { d -> val w = listOf(0 to setOf("normal", "standard", "on"), 1 to setOf("old", "elderly"), 2 to setOf("child", "children", "kid")).mapNotNull { (k, s) -> d.word(s)?.let { k to it } }.toMap(); used[d.code] = "Sleep"; d to w }
+    val napKinds: Set<Int> get() = naps?.second?.keys.orEmpty()
+    private val limit = all.find { it.write && it.kind == "enum" && DataPoint.plain(it.code) == "energy" && it.word(setOf("off")) != null && it.word(setOf("l1")) != null }?.also { used[it.code] = "Power limit" }
+    /** Two bytes as four hex digits, in which TCL packs Eco, light, buzzer and more. */
+    private val pack = all.find { it.write && DataPoint.plain(it.code) == "boolcode" }?.also { used[it.code] = "Eco, Display, Buzzer, Health, Gentle Wind, Dry inside, Self-Clean" }
+    private val bits = if (pack == null) emptyMap() else linkedMapOf(AcPart.ECO to 0x1, AcPart.MOULD to 0x2, AcPart.CLEAN to 0x4, AcPart.DISPLAY to 0x8, AcPart.BUZZER to 0x10, AcPart.HEALTH to 0x20, AcPart.GENTLE to 0x8000)
+    /** Whether [p] can be used now: the packed switches need a first report from the aircond, and it says itself which of them it has. */
+    fun has(p: AcPart, s: AcState): Boolean { if (p !in bits || p in flips) return true; if (s.packed == AcState.NONE) return false; if (s.marks == AcState.NONE) return true; val b = when (p) { AcPart.MOULD -> 7; AcPart.CLEAN -> 9; AcPart.GENTLE -> 22; else -> return true }; return s.marks shr b and 1 == 1 }
+    private val reads = all.associateBy { DataPoint.plain(it.code) }
     private val flips = listOfNotNull(
         flip("Eco", "modeeco", "eco", "ecomode", "switcheco", "energysaving")?.let { AcPart.ECO to it }, flip("Turbo", "turbo", "strong", "powerful", "boost", "switchturbo", "modeturbo", "turbomode")?.let { AcPart.TURBO to it }, flip("Sleep", "sleep", "modesleep", "sleepmode", "switchsleep")?.let { AcPart.SLEEP to it },
         flip("Gentle Wind", "gentlewind", "softwind", "nowindfeel", "windfree", "mildwind", "gentle", "nofeelwind")?.let { AcPart.GENTLE to it }, flip("Display", "light", "display", "screendisplay", "ledlight", "led", "switchlight", "displayswitch")?.let { AcPart.DISPLAY to it }, flip("I Feel", "ifeel", "followme", "feel", "bodyfeel")?.let { AcPart.FEEL to it },
         flip("Quiet", "quiet", "mute", "silent", "silence", "quietmode")?.let { AcPart.QUIET to it }, flip("Self-Clean", "selfclean", "clean", "cleaning", "autoclean", "selfcleaning")?.let { AcPart.CLEAN to it }).toMap()
-    private val fresh = all.find { it.write && it.kind == "enum" && DataPoint.plain(it.code) in setOf("freshair", "fresh", "freshairfan", "freshairspeed", "newwind") }?.let { d -> val w = listOf(AcAir.OFF to setOf("off", "close"), AcAir.LOW to setOf("low"), AcAir.MID to setOf("mid", "middle", "medium"), AcAir.HIGH to setOf("high")).mapNotNull { (k, s) -> d.word(s)?.let { k to it } }.toMap(); if (AcAir.OFF in w && w.size > 1) { used[d.code] = "Fresh Air"; d to w } else null }
+    private val fresh = all.find { it.write && it.kind == "enum" && DataPoint.plain(it.code) in setOf("freshair", "fresh", "freshairfan", "freshairspeed", "newwind") }?.let { d -> val w = listOf(AcAir.OFF to setOf("off", "close"), AcAir.AUTO to setOf("auto"), AcAir.LOW to setOf("low"), AcAir.MID to setOf("mid", "middle", "medium"), AcAir.HIGH to setOf("high", "strong")).mapNotNull { (k, s) -> d.word(s)?.let { k to it } }.toMap(); if (AcAir.OFF in w && w.size > 1) { used[d.code] = "Fresh Air"; d to w } else null }
     private val freshOnly = if (fresh == null) flip("Fresh Air", "freshair", "fresh", "switchfreshair", "newwind", "freshairswitch") else null
     val airs: Set<AcAir> = fresh?.second?.keys ?: if (freshOnly != null) setOf(AcAir.OFF, AcAir.HIGH) else emptySet()
     private val timer = all.find { it.write && DataPoint.plain(it.code) in setOf("countdownset", "countdown", "timer", "timeroff") && it.kind in setOf("enum", "number") }?.let { d ->
@@ -231,34 +247,48 @@ class DpPlan(schema: List<Any?>) {
             else { val each = if (d.unit.lowercase().startsWith("m")) .5 * 60 else if (d.unit.lowercase().startsWith("h")) .5 else if (d.unit.lowercase().startsWith("s")) .5 * 3600 else 0.0; if (each == 0.0) emptyMap() else AC_HOURS.filter { it * each % 1 == 0.0 && it * each in d.low..d.high }.associateWith { d.of(it * each) } }
         if (0 in w && w.size > 1) { used[d.code] = "Timer"; d to w } else null }
     val hours: List<Int> = timer?.second?.keys?.sorted().orEmpty()
-    val swings get() = (updown != null) to (sideways != null)
+    val swings get() = (updown != null || sweepV != null) to (sideways != null || sweepH != null)
     val works get() = power != null && temp != null
     val low = Math.ceil(temp?.low ?: 16.0).toInt().coerceAtLeast(10).let { if (it == 10) 16 else it }; val high = (temp?.high ?: 30.0).toInt().let { if (it > 35) 31 else it }
     val fans: Map<AcFan, String> = fanWords + listOfNotNull(if (AcPart.TURBO in flips && AcFan.TURBO !in fanWords) AcFan.TURBO to "" else null, if (AcPart.QUIET in flips && AcFan.QUIET !in fanWords) AcFan.QUIET to "" else null)
-    val parts: Set<AcPart> = flips.keys + listOfNotNull(AcPart.FAN.takeIf { fanWords.isNotEmpty() }, AcPart.SWING.takeIf { updown != null || sideways != null }, AcPart.TIMER.takeIf { timer != null }, AcPart.FRESH.takeIf { airs.isNotEmpty() }, AcPart.TURBO.takeIf { AcFan.TURBO in fans }, AcPart.QUIET.takeIf { AcFan.QUIET in fans })
+    val parts: Set<AcPart> = flips.keys + bits.keys + listOfNotNull(AcPart.FAN.takeIf { fanWords.isNotEmpty() }, AcPart.SWING.takeIf { updown != null || sideways != null || sweepV != null || sweepH != null }, AcPart.SLEEP.takeIf { naps != null }, AcPart.LIMIT.takeIf { limit != null }, AcPart.TIMER.takeIf { timer != null }, AcPart.FRESH.takeIf { airs.isNotEmpty() }, AcPart.TURBO.takeIf { AcFan.TURBO in fans }, AcPart.QUIET.takeIf { AcFan.QUIET in fans })
     /** What was understood, and what the device can do besides. */
     val known: Map<String, String> get() = used
     val unknown get() = all.filter { it.write && it.code !in used }.map { it.code }
 
+    private fun flag(s: AcState, p: AcPart) = when (p) { AcPart.ECO -> s.eco; AcPart.MOULD -> s.mould; AcPart.CLEAN -> s.clean; AcPart.DISPLAY -> s.display; AcPart.BUZZER -> s.beep; AcPart.HEALTH -> s.health; else -> s.gentle }
     fun whole(s: AcState): Map<String, Any> { val m = LinkedHashMap<String, Any>()
         power?.let { m[it.code] = s.on }; if (mode != null) modes[s.mode]?.let { m[mode.code] = it }; if (temp != null && s.mode != AcMode.FAN) m[temp.code] = temp.of(s.degrees.toDouble())
         if (fan != null) (fanWords[s.fan] ?: if (s.fan == AcFan.TURBO && AcPart.TURBO in flips || s.fan == AcFan.QUIET && AcPart.QUIET in flips) null else nearestFan(s.fan, fanWords.keys)?.let(fanWords::get))?.let { m[fan.code] = it }
         updown?.let { m[it.dp.code] = if (s.upDown) it.on else it.off }; sideways?.let { m[it.dp.code] = if (s.leftRight) it.on else it.off }
         flips.forEach { (p, f) -> m[f.dp.code] = if (when (p) { AcPart.ECO -> s.eco; AcPart.TURBO -> s.turbo; AcPart.SLEEP -> s.sleep; AcPart.GENTLE -> s.gentle; AcPart.DISPLAY -> s.display; AcPart.FEEL -> s.feel; AcPart.QUIET -> s.quiet; else -> s.clean }) f.on else f.off }
+        if (sweepV != null) { if (s.vane < 3) m[sweepV.code] = "${s.vane + 1}" else { m[sweepV.code] = "0"; if (placeV != null && s.vane != VANE_HELD) m[placeV.code] = "${s.vane - 2}" } }
+        if (sweepH != null) { if (s.side == 0) m[sweepH.code] = "1" else { m[sweepH.code] = "0"; if (placeH != null && s.side != SIDE_HELD) m[placeH.code] = if (s.side == 6) "8" else "${s.side}" } }
+        naps?.let { (d, w) -> m[d.code] = if (s.sleep) w[s.nap] ?: w.values.first() else d.word(setOf("off"))!! }
+        limit?.let { d -> d.word(setOf(if (s.limit == 0) "off" else "l${s.limit}"))?.let { v -> m[d.code] = v } }
+        // The other bits stay exactly as the aircond reported them; without a report nothing is sent
+        if (pack != null && s.packed != AcState.NONE) m[pack.code] = "%04X".format(bits.entries.fold(s.packed) { v, (p, b) -> if (p in flips) v else if (flag(s, p)) v or b else v and b.inv() } and 0xFFFF)
         fresh?.let { (d, w) -> (w[s.fresh] ?: w.entries.lastOrNull { it.key != AcAir.OFF }?.value)?.let { v -> m[d.code] = v } }; freshOnly?.let { m[it.dp.code] = if (s.fresh != AcAir.OFF) it.on else it.off }
         timer?.let { (d, w) -> w[s.timer]?.let { v -> m[d.code] = v } }
         return m }
     val quietly get() = setOfNotNull(power?.code, timer?.first?.code, flips[AcPart.CLEAN]?.dp?.code)
     /** Only what the person changed. While the aircond is off, only what works while it is off. */
     fun change(now: AcState, before: AcState): Map<String, Any> { val old = whole(before)
-        return whole(now).filter { (k, v) -> v != old[k] && (now.on || k in quietly) } }
+        return whole(now).filter { (k, v) -> v != old[k] && (now.on || k in quietly || k == pack?.code && now.clean != before.clean) } }
     /** [s] with what the device reports. */
     fun take(s: AcState, state: Map<*, *>): AcState { fun at(d: DataPoint?) = d?.let { state[it.code] }
         fun Flip?.now(other: Boolean) = when { this == null || at(dp) == null -> other; at(dp) == on -> true; at(dp) == off -> false; else -> at(dp) is String }
         val speed = fanWords.entries.find { it.value == at(fan) }?.key; val clean = flips[AcPart.CLEAN].now(false); val temperature = temp?.from(at(temp))?.let { Math.round(it).toInt() }
-        return s.copy(on = at(power) as? Boolean ?: s.on, mode = modes.entries.find { it.value == at(mode) }?.key ?: s.mode, degrees = (temperature ?: s.degrees).coerceIn(s.low, s.high),
-            fan = if (flips[AcPart.TURBO].now(false)) AcFan.TURBO else if (flips[AcPart.QUIET].now(false)) AcFan.QUIET else speed ?: s.fan, upDown = updown.now(s.upDown), leftRight = sideways.now(s.leftRight), eco = flips[AcPart.ECO].now(s.eco), sleep = flips[AcPart.SLEEP].now(s.sleep), gentle = flips[AcPart.GENTLE].now(s.gentle),
-            display = flips[AcPart.DISPLAY].now(s.display), feel = flips[AcPart.FEEL].now(s.feel), clean = clean, fresh = fresh?.let { (d, w) -> w.entries.find { it.value == state[d.code] }?.key } ?: if (freshOnly != null) (if (freshOnly.now(false)) AcAir.HIGH else AcAir.OFF) else s.fresh,
+        fun word(d: DataPoint?) = (at(d) as? String)?.toIntOrNull()
+        val vane = if (sweepV == null) s.vane else word(sweepV).let { w -> if (w == null) s.vane else if (w in 1..3) w - 1 else word(placeV)?.takeIf { it in 1..5 }?.plus(2) ?: VANE_HELD }
+        val side = if (sweepH == null) s.side else word(sweepH).let { w -> if (w == null) s.side else if (w > 0) 0 else word(placeH)?.let { p -> if (p in 1..5) p else if (p in 6..8) 6 else null } ?: SIDE_HELD }
+        val code = (at(pack) as? String)?.takeIf { it.length in 1..4 }?.toIntOrNull(16) ?: s.packed; fun bit(p: AcPart, other: Boolean) = if (p !in bits || p in flips || code == AcState.NONE) other else code and bits.getValue(p) != 0
+        val nap = naps?.let { (d, w) -> at(d)?.let { v -> w.entries.find { it.value == v }?.key ?: -1 } }; val marks = (state[reads["markbit"]?.code]).let { (it as? String)?.toLongOrNull()?.toInt() ?: it.num()?.toLong()?.toInt() } ?: s.marks
+        fun sense(name: String) = reads[name]?.let { d -> d.from(state[d.code]) }?.let { Math.round(it).toInt() } ?: AcState.NONE
+        return s.copy(vane = vane, side = side, nap = nap?.takeIf { it >= 0 } ?: s.nap, limit = limit?.let { d -> (at(d) as? String)?.let { v -> if (v.length == 2) v.drop(1).toIntOrNull() ?: 0 else 0 } } ?: s.limit, packed = code, marks = marks, roomNow = sense("tempcurrent"), damp = sense("humiditycurrent"),
+            beep = bit(AcPart.BUZZER, s.beep), health = bit(AcPart.HEALTH, s.health), mould = bit(AcPart.MOULD, s.mould), on = at(power) as? Boolean ?: s.on, mode = modes.entries.find { it.value == at(mode) }?.key ?: s.mode, degrees = (temperature ?: s.degrees).coerceIn(s.low, s.high),
+            fan = if (flips[AcPart.TURBO].now(false)) AcFan.TURBO else if (flips[AcPart.QUIET].now(false)) AcFan.QUIET else speed ?: s.fan, upDown = if (sweepV != null) vane < 3 else updown.now(s.upDown), leftRight = if (sweepH != null) side == 0 else sideways.now(s.leftRight), eco = bit(AcPart.ECO, flips[AcPart.ECO].now(s.eco)), sleep = if (naps != null) nap?.let { it >= 0 } ?: s.sleep else flips[AcPart.SLEEP].now(s.sleep), gentle = bit(AcPart.GENTLE, flips[AcPart.GENTLE].now(s.gentle)),
+            display = bit(AcPart.DISPLAY, flips[AcPart.DISPLAY].now(s.display)), feel = flips[AcPart.FEEL].now(s.feel), clean = bit(AcPart.CLEAN, clean), fresh = fresh?.let { (d, w) -> w.entries.find { it.value == state[d.code] }?.key } ?: if (freshOnly != null) (if (freshOnly.now(false)) AcAir.HIGH else AcAir.OFF) else s.fresh,
             timer = timer?.let { (d, w) -> w.entries.find { it.value == (state[d.code] as? Double)?.toLong() || it.value == state[d.code] }?.key } ?: s.timer) }
     /** Whether the device reports exactly what was asked. */
     fun holds(asked: Map<String, Any>, state: Map<*, *>) = asked.all { (k, v) -> val a = state[k]; if (v is Long) a.num()?.let { Math.round(it) } == v else a == v }

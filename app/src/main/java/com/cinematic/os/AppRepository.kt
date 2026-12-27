@@ -87,6 +87,7 @@ val AIR = stringPreferencesKey("aircond")
 val LINK = stringPreferencesKey("aircond_link")
 val LINK_KEYS = stringPreferencesKey("aircond_keys")
 val MODS = stringPreferencesKey("modules")
+val GLASS = stringPreferencesKey("liquid_glass")
 val LOCK = stringPreferencesKey("lock_screen")
 
 private const val ART = 144

@@ -12,6 +12,7 @@ val LocalThemeTop = compositionLocalOf { Color(0xFF17294A) }
 @Composable
 fun PanelTheme(content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
+    if (LocalLook.current.classic) { Pressed(content); return }
     val top = LocalThemeTop.current
     fun mix(amount: Float) = lerp(base.background, top, amount)
     // Glass look: see-through cards and controls. Android 10 and 11 cannot blur what is behind a view.
@@ -21,5 +22,5 @@ fun PanelTheme(content: @Composable () -> Unit) {
         surfaceContainerLow = mix(.3f).copy(alpha = .9f), surfaceContainer = mix(.33f).copy(alpha = .94f),
         surfaceContainerHigh = mix(.38f).copy(alpha = .92f), surfaceContainerHighest = veil.copy(alpha = .1f),
         secondaryContainer = base.primary.copy(alpha = .24f), onSecondaryContainer = base.onBackground,
-        surfaceTint = Color.Transparent), AppShapes, AppType, content = content)
+        surfaceTint = Color.Transparent), AppShapes, AppType) { Pressed(content) }
 }

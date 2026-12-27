@@ -24,7 +24,7 @@ data class Prefs(
     val theme: Int = 0, val side: Int = 0, val wall: String = "", val watch: Set<String> = emptySet(), val saverMin: Int = 2, val saverStyle: Int = 0, val player: String = "", val gamePosters: Set<String> = emptySet(), val chargeClock: Int = 1, val icons: Int = 8, val english: Int = 0, val city: String = "", val touch: String = "", val vp: String = "", val notes: String = "", val clips: String = "", val pins: String = "", val perf: String = "", val cc: String = "",
     val hero: Set<String> = emptySet(), val videoAdd: Set<String> = emptySet(), val videoRemove: Set<String> = emptySet(), val movie: String = "", val iconShape: Int = 1, val iconSize: Int = 1, val widgets: String = "", val eq: String = "", val homeAnim: Int = 2, val dockOn: Int = 1, val iconRound: Int = 30, val cardForm: Int = 0, val cardName: Int = 0, val songWall: Int = 2, val songWide: Int = 1, val details: Int = 1, val appSort: Int = 0,
     val stream: StreamConfig = StreamConfig(), val streamSource: Int = 0, val youtube: String = "", val lyrics: Int = 1, val kids: Int = 1,
-    val kidsApp: String = "", val kidsDirect: Int = 0, val kidsList: Int = -1, val sys: String = "", val air: String = "", val mods: String = "", val lock: String = ""
+    val kidsApp: String = "", val kidsDirect: Int = 0, val kidsList: Int = -1, val sys: String = "", val air: String = "", val mods: String = "", val lock: String = "", val glass: String = ""
 ) {
     /** What stands here until the saved choices have been read. */
     companion object { val FIRST = Prefs() }
@@ -41,7 +41,7 @@ class LauncherViewModel(app: Application, private val kept: SavedStateHandle) : 
             // Older versions saved one of three shapes
             it[ICON_ROUND] ?: when (it[ICON_SHAPE]) { 0 -> 0; 2 -> 100; else -> 30 }, it[CARD_FORM] ?: 0, it[CARD_NAME] ?: 0, it[SONG_WALL] ?: 2, it[SONG_WIDE] ?: 1, it[DETAILS] ?: 1, it[APP_SORT] ?: 0,
             StreamConfig(it[STREAM_SAVER] == 1, it[STREAM_ROTATE] != 0, it[STREAM_SECONDS]?.takeIf { s -> s in 8..30 } ?: 12, it[STREAM_PICTURE] ?: 0), it[STREAM_SOURCE] ?: 0, it[YOUTUBE_APP].orEmpty(), it[LYRICS] ?: 1, it[KIDS_TAB] ?: 1,
-            it[KIDS_APP].orEmpty(), it[KIDS_DIRECT] ?: 0, it[KIDS_LIST] ?: -1, it[SYS].orEmpty(), it[AIR].orEmpty(), it[MODS].orEmpty(), it[LOCK].orEmpty())
+            it[KIDS_APP].orEmpty(), it[KIDS_DIRECT] ?: 0, it[KIDS_LIST] ?: -1, it[SYS].orEmpty(), it[AIR].orEmpty(), it[MODS].orEmpty(), it[LOCK].orEmpty(), it[GLASS].orEmpty())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Prefs.FIRST)
 
     /** Android keeps it with the screen, so the same tab is there again when the tablet had to close the launcher behind another app. */

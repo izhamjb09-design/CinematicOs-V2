@@ -125,6 +125,7 @@ private fun ShadeMedia(u: androidx.compose.ui.unit.Dp) {
     tick
     val now = rememberPlaying()
     if (!now.any || now.title == null) return
+    val context = LocalContext.current
     val keys = now.player?.transportControls
     Row(Modifier.fillMaxWidth().glassPane(u * .5f).padding(14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Box(Modifier.size(62.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = .14f)), Alignment.Center) {
@@ -135,7 +136,7 @@ private fun ShadeMedia(u: androidx.compose.ui.unit.Dp) {
             if (!now.artist.isNullOrEmpty()) Text(now.artist, color = SOFT, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             if (now.length > 0) Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .22f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(now.part).background(Color.White)) }
         }
-        if (keys != null) listOf(Triple("prev", say("Previous", "Sebelum"), { keys.skipToPrevious() }), Triple(if (now.running) "pause" else "play", if (now.running) say("Pause", "Jeda") else say("Play", "Main"), { if (now.running) keys.pause() else keys.play() }),
+        if (keys != null) listOf(Triple("prev", say("Previous", "Sebelum"), { keys.skipToPrevious() }), Triple(if (now.running) "pause" else "play", if (now.running) say("Pause", "Jeda") else say("Play", "Main"), { if (now.running) MusicWake.pause(now.player) else MusicWake.play(context, now.player, null) }),
             Triple("next", say("Next", "Seterusnya"), { keys.skipToNext() })).forEach { (icon, name, click) ->
             Box(Modifier.size(42.dp).clip(CircleShape).clickable { click(); tick++ }.semantics { contentDescription = name }, Alignment.Center) { GlassIcon(icon, 21.dp) }
         } else now.said?.let { Box(Modifier.width(150.dp)) { NoteKeys(it, 21.dp) } }

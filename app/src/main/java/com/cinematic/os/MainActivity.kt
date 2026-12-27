@@ -205,21 +205,26 @@ class MainActivity : ComponentActivity() {
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
-        ClimateLink.start(this)
+        ClimateLink.start(this); AcClock.start(this)
+        window.decorView.compositionContext = window.decorView.speedRecomposer(this)
         setContent {
             val prefs by vm.prefs.collectAsState()
             SideEffect { malay = prefs.english == 0 }
             val theme = themes.getOrElse(prefs.theme) { themes[0] }
             val sys = remember(prefs.sys) { SysConfig.decode(prefs.sys) }
             SideEffect { Radius.part = sys.radius / 100f; MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
-            val colours = adapt(theme.scheme().calm(theme.top), Vp(prefs.vp)).let { if (sys.accent == 0) it else it.copy(primary = Color(ACCENTS[sys.accent - 1]), onPrimary = Color(0xFF0C1018)) }
+            val look = remember(prefs.glass) { GlassLook.decode(prefs.glass) }
+            val hour by produceState(java.time.LocalTime.now().hour, look.shade) { while (look.shade == Shade.TIME) { value = java.time.LocalTime.now().hour; delay(60_000) } }
+            val bright = look.light(theme.light, hour, !androidx.compose.foundation.isSystemInDarkTheme())
+            SideEffect { SpeedScale.scaleFactor = 100f / look.speed }
+            val colours = adapt(theme.shaded(bright), Vp(prefs.vp)).let { if (look.classic) it.classic(SCHEMES[look.scheme], bright) else it }.let { val own = if (look.accent != 0) Color(look.accent) else if (sys.accent > 0) Color(ACCENTS[sys.accent - 1]) else return@let it; val main = if (bright && own.luminance() > .35f) androidx.compose.ui.graphics.lerp(own, Color.Black, .45f) else own; it.copy(primary = main, onPrimary = if (main.luminance() > .3f) Color(0xFF0C1018) else Color.White) }
             val density = LocalDensity.current
             val mods = remember(prefs.mods) { ModConfig.decode(prefs.mods) }
             val lockOn = remember(prefs.lock) { LockConfig.decode(prefs.lock).on }
             LaunchedEffect(prefs === Prefs.FIRST, lockOn) { if (prefs !== Prefs.FIRST) { Climate.load(prefs.air); LockGate.follow(this@MainActivity, lockOn) } }
             MaterialTheme(colours, AppShapes, AppType) {
-                CompositionLocalProvider(LocalSys provides sys, LocalMods provides mods, LocalDensity provides androidx.compose.ui.unit.Density(density.density * sys.zoom / 100f, density.fontScale), LocalIconPack provides prefs.icons, LocalSongWall provides prefs.songWall, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
-                    LocalThemeTop provides if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.top) {
+                CompositionLocalProvider(LocalLook provides look, LocalSys provides sys, LocalMods provides mods, LocalDensity provides androidx.compose.ui.unit.Density(density.density * sys.zoom / 100f, density.fontScale * look.words / 100f), LocalIconPack provides prefs.icons, LocalSongWall provides prefs.songWall, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
+                    LocalThemeTop provides if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.ground(bright)) {
                 Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { Launcher() }
                 }
             }
@@ -357,6 +362,7 @@ class MainActivity : ComponentActivity() {
             else Toast.makeText(this@MainActivity, "No match for \"$words\"", Toast.LENGTH_SHORT).show()
             spoken = ""
         }
+        val look = LocalLook.current
         val fx = remember { TouchFx() }
         val fxConfig = remember(prefs.touch) { FxConfig.decode(prefs.touch) }
         // Off while the keyboard is up, so typing in a field stays private and calm
@@ -393,7 +399,7 @@ class MainActivity : ComponentActivity() {
         // Banner pictures are only loaded for the one icon pack that shows them
         LaunchedEffect(prefs.icons) { vm.setBanners(prefs.icons == 8) }
         CompositionLocalProvider(LocalPerf provides perf, LocalMoves provides remember(sys.motion, perf.level, perf.reducedMotion) { Moves(moving(sys, perf)) }, LocalOpenPanel provides openPanel, LocalTube provides tube,
-            LocalHomeAnim provides if (perf.level == AnimLevel.LOW || perf.reducedMotion) 0 else prefs.homeAnim) {
+            LocalHomeAnim provides if (perf.level == AnimLevel.LOW || perf.reducedMotion) 0 else prefs.homeAnim) { Pressed {
         // Inside, so the glow can see the performance level
         CompositionLocalProvider(LocalGlow provides rememberGlow(vp)) {
         WeatherLoader(vp, prefs.city)
@@ -407,13 +413,14 @@ class MainActivity : ComponentActivity() {
         Wallpaper(prefs.wall)
         // The theme shade sits under the live layers so they stay visible
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            if (vp.on("color.on")) Color(vp.color("color.b", 0xFF3B2A6B)) else themes.getOrElse(prefs.theme) { themes[0] }.top,
+            if (look.classic) MaterialTheme.colorScheme.background else if (vp.on("color.on")) Color(vp.color("color.b", 0xFF3B2A6B)) else LocalThemeTop.current,
             MaterialTheme.colorScheme.background).map { it.copy(alpha = if (prefs.wall.isEmpty()) 1f else .55f) })))
-        if (prefs.wall.isEmpty()) HomeLights(MaterialTheme.colorScheme.primary)
+        if (prefs.wall.isEmpty() && !look.classic) HomeLights(MaterialTheme.colorScheme.primary)
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { MusicTabWallpaper() }
-        AnimatedVisibility(tab == "Home" && mods.room, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { RoomBackdrop() }
+        AnimatedVisibility(tab == "Home" && mods.room, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (look.home == "room") { RoomBackdrop(); RoomLife() } else HomePaper(look.home) }
+        AnimatedVisibility(tab == "Apps" || tab == "Gaming", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { WallPage(look.wall) {} }
         val streaming = remember(shown, prefs.videoAdd, prefs.videoRemove) { shown.filter(prefs::isVideo) }
         val streams = rememberStreams(this@MainActivity, tab == "Movies", prefs.movie, streaming)
         AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { FilmBackdrop(streams, prefs.stream, shown, tab == "Movies" && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty()) }
@@ -442,8 +449,8 @@ class MainActivity : ComponentActivity() {
         }
         val sliding = Modifier.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
         val facts = rememberAppFacts(shown, prefs.details == 1)
-        CompositionLocalProvider(LocalAppFacts provides facts) { Column(Modifier.fillMaxSize().then(swipeTabs)
-            .windowInsetsPadding(WindowInsets.displayCutout).imePadding().padding(horizontal = 32.dp * (sys.space / 100f))) {
+        CompositionLocalProvider(LocalAppFacts provides facts) { Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+            Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
             TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)
             val opened = remember(tab) { android.os.SystemClock.uptimeMillis() }
@@ -456,7 +463,7 @@ class MainActivity : ComponentActivity() {
             // Home goes to the top of the page as well
             LaunchedEffect(vm.homes.intValue) { if (vm.homes.intValue > 0 && tab == "Home") grid.scrollToItem(0) }
             // Room for the dock below the lists
-            val foot = if (prefs.dockOn == 1) 120.dp else 28.dp
+            val foot = 28.dp
             if (tab == "Kids") KidsFront(KidsEntry(kidsApp, { kidsApp?.let(::open) }) { picker = "kidsapp" }, kids, foot, menu.isEmpty() && picker.isEmpty() && !perf.covered, { openSettings("kids") }, Modifier.fillMaxWidth().weight(1f).then(sliding))
             else LazyVerticalGrid(GridCells.Adaptive(when (prefs.icons) { 7 -> 140.dp; in 8..11 -> IconLook(form = prefs.cardForm).column; else -> 120.dp } * IconLook(size = prefs.iconSize).scale.coerceAtLeast(.85f)), sliding.fillMaxWidth().weight(1f).onSizeChanged { high = it.height }, state = grid, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(12.dp * (sys.space / 100f)),
                 contentPadding = PaddingValues(bottom = if (widget >= 0) 460.dp else foot, end = if (widget >= 0 && resources.configuration.screenWidthDp > resources.configuration.screenHeightDp) 400.dp else 0.dp)) {
@@ -470,7 +477,7 @@ class MainActivity : ComponentActivity() {
                 }
                 when (tab) {
                     "Home" -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) { ClimatePanel(mods.climate) }
+                        item(span = { GridItemSpan(maxLineSpan) }) { ClimatePanel(mods.climate, with(LocalDensity.current) { high.toDp() }) }
                         item(span = { GridItemSpan(maxLineSpan) }) { GuardHint(false) }
                         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "all" } } }
                         val recent = prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }
@@ -531,7 +538,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        } }
+        } } }
         if (picker.isNotEmpty() && picker != "search") PanelTheme {
             when (picker) {
                 "video" -> AppPicker(say("Streaming apps", "Aplikasi strim"), shown, prefs::isVideo, { a -> val on = !prefs.isVideo(a); vm.setVideo(a.pkg, on); if (on) vm.update(MOVIE) { a.pkg } }) { picker = "" }
@@ -550,7 +557,6 @@ class MainActivity : ComponentActivity() {
         }
         // The search bar takes the place of the dock while it is open
         if (picker == "search") PanelTheme { SearchDock(shown, { picker = ""; open(it) }) { picker = "" } }
-        else if (prefs.dockOn == 1 && widget < 0) Dock(shown.filter { it.pkg in prefs.pinned }.ifEmpty { prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }.take(DOCK_LIMIT) }, shown.count { it.pkg in prefs.pinned } < DOCK_LIMIT, { picker = "dock" }, ::open)
         LaunchedEffect(tab) { if (tab != "Music") SongNow.full = false }
         AnimatedVisibility(SongNow.full && tab == "Music", enter = fadeIn(tween(420)), exit = fadeOut(tween(260))) { LyricsScreen { SongNow.full = false } }
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
@@ -627,8 +633,6 @@ class MainActivity : ComponentActivity() {
                         IconShapeSettings(shown.sortedByDescending { it.real in movies || it.real in music }.take(4), LocalIconLook.current, isCardPack(prefs.icons),
                             { vm.set(ICON_ROUND, it) }, { vm.set(CARD_FORM, it) }) { vm.set(CARD_NAME, it) }
                         PanelChoice(say("Icon size", "Saiz ikon"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), prefs.iconSize) { vm.set(ICON_SIZE, it) }
-                        PanelSwitch(say("Show the dock", "Papar dok"), say("App row at the bottom of the screen", "Barisan app di bawah skrin"), prefs.dockOn == 1) { vm.set(DOCK_ON, if (it) 1 else 0) }
-                        if (prefs.dockOn == 1) PanelRow(tr("Dock"), "${shown.count { it.pkg in prefs.pinned }.coerceAtMost(DOCK_LIMIT)}/$DOCK_LIMIT app", "show", Color(0xFF1FA39A)) { leave { picker = "dock" } }
                         PanelSwitch(say("Bedroom behind Home", "Bilik di belakang Utama"), say("Off shows your own wallpaper there", "Mati akan papar kertas dinding awak di situ"), mods.room) { on -> vm.update(MODS) { mods.copy(room = on).encode() } }
                         PanelRow(say("Hidden apps", "App tersembunyi"), "${prefs.hidden.size}", "hide", Color(0xFF7A7F8A)) { leave { picker = "hidden" } }
                     }
@@ -706,7 +710,7 @@ class MainActivity : ComponentActivity() {
         Screensaver(if (SongNow.full && SongNow.playing) 0 else prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
         }
         }
-        }
+        } }
     }
 
     @Composable
