@@ -30,3 +30,16 @@ They stay as they were. One of them takes a new design only when something is ch
 
 ## Version 69
 The aircond control takes the colour of its temperature, with ice below about a third of the range and warm air above two thirds (`ClimateAir.kt`; both can be switched off). The bedroom is a picture of our own, drawn by the small programs in `docs/room`. The app row in Movies is smaller.
+
+## Aircond connection (v70)
+
+| File | What it does |
+|---|---|
+| `backend/` | The person's own Cloudflare Worker. The only place with Tuya's Access ID and Secret. Guide: `backend/README.md` |
+| `LinkLogic.kt` | Requests to SwitchBot, Home Assistant and the backend; `DpPlan` maps the datapoints a device describes to the control. No Android code |
+| `ClimateLink.kt` | Chosen app, encrypted keys, connecting by itself, sending one command at a time, waiting for the aircond's own report, diagnostics |
+| `AircondApps.kt` | App picker, key dialog, settings and diagnostics page |
+| `StatusMarks.kt` | Clock, Wi-Fi and battery marks |
+| `ClimateAir.kt`, `Climate.kt`, `Modules.kt`, `LockScreen.kt` | Snow and vapour on every control, bedroom in cold and warm light |
+
+Not tried with a real Tuya account, SwitchBot account or Coway aircond. Tested against stand-ins (`backend/test`, `.github/test/ha.py`).
