@@ -173,7 +173,7 @@ private val enterGrow = fadeIn(tween(220)) + androidx.compose.animation.scaleIn(
 @Composable
 private fun Bar(t: Tint, cold: Float, hot: Float, time: State<Float>, seed: Int, modifier: Modifier, round: Dp = 31.dp, content: @Composable () -> Unit) = Box(modifier) {
     Box(Modifier.matchParentSize().frost(t, round)) { if (cold > 0f || hot > 0f) ControlAir(cold, hot, t.light, time, seed, 5, 3, 46.dp, false) }
-    content(); if (cold > 0f) SnowCap(cold, seed, 11.dp, 7.dp)
+    content(); if (cold > 0f) Box(Modifier.matchParentSize()) { SnowCap(cold, seed, 11.dp, 7.dp) }
 }
 @Composable
 private fun Lead(icon: String, name: String, open: Boolean, t: Tint, press: () -> Unit) { val turn by animateFloatAsState(if (open) 180f else 0f, spring(.7f, 400f), label = "turn")
@@ -229,8 +229,8 @@ private fun Extra(p: AcPart?, s: AcState, t: Tint, c: android.content.Context) {
     val lists = p == AcPart.FRESH || p == AcPart.LIMIT || p == AcPart.TIMER || p == AcPart.SLEEP && naps.isNotEmpty()
     val glow = if (!on) t.ink else if (p == AcPart.ECO) leafy else t.accent
     Row(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(if (on) t.ink.copy(alpha = .1f) else Color.Transparent).clickable { if (p == null) Climate.change(c, s.copy(lock = !s.lock)) else if (s.lock) locked(c) else if (bar != null) Climate.tell(c, why(p, bar)) else if (lists) open = true else Climate.change(c, s.flip(p, !s.flag(p))) }
-        .alpha(if (p != null && (bar != null || s.lock)) .42f else 1f).padding(start = 8.dp, end = 4.dp).semantics(mergeDescendants = true) { stateDescription = told }, Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-        ModIcon(if (p == null) (if (s.lock) "locked" else "unlock") else partIcon(p), 24.dp, glow); Column(Modifier.weight(1f)) { Say(if (p == null) "Child Lock" else partName(p), 12.5, t.ink); Say(told, 12, t.soft) } }
+        .alpha(if (p != null && (bar != null || s.lock)) .42f else 1f).padding(start = 5.dp, end = 1.dp).semantics(mergeDescendants = true) { stateDescription = told }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        ModIcon(if (p == null) (if (s.lock) "locked" else "unlock") else partIcon(p), 24.dp, glow); Column(Modifier.weight(1f)) { Say(if (p == null) "Child Lock" else partName(p), 11.8, t.ink); Say(told, 12, t.soft) } }
     PanelTheme { androidx.activity.compose.BackHandler(open) { open = false }
         DropdownMenu(open, { open = false }, Modifier.widthIn(min = 200.dp), properties = androidx.compose.ui.window.PopupProperties(focusable = false), shape = RoundedCornerShape(22.dp)) {
             @Composable fun head(text: String) = Text(text, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).widthIn(max = 230.dp), color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
