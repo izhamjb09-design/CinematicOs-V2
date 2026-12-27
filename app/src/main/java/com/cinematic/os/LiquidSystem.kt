@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -99,7 +100,10 @@ fun PanelSheet(side: Side, layout: CcLayout, screen: ImageBitmap?, back: () -> U
     val glass = remember(layout.quality, layout.opacity, u, perf.level, perf.glass) { Glass(if (perf.level == AnimLevel.LOW || !perf.glass) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
     var pulled by remember { mutableFloatStateOf(0f) }
     CompositionLocalProvider(LocalGlass provides glass, LocalPanelFoot provides foot) {
-        Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.background(Color.Black.copy(alpha = .24f)).clickable(remember { MutableInteractionSource() }, null) { back() }
+        Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.drawBehind { val whole = picture.value
+                // The page behind goes out of focus as a whole, so that words without a pane of their own stay readable
+                if (layout.grid && whole != null) drawImage(whole, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+                drawRect(Color.Black.copy(alpha = if (!layout.grid) .24f else if (whole != null) .3f else .62f)) }.clickable(remember { MutableInteractionSource() }, null) { back() }
             .pointerInput(Unit) { detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled < -60f) close() }) { _, dy -> pulled += dy } }
             .windowInsetsPadding(WindowInsets.displayCutout).padding(16.dp), if (side == Side.LEFT) Alignment.TopStart else Alignment.TopEnd) { this@BoxWithConstraints.content(glass) }
     }
