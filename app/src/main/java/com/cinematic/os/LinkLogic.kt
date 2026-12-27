@@ -171,14 +171,22 @@ class SwitchBot(keys: List<String>, wire: Wire = NetWire, private val clock: () 
 /** One datapoint of a Tuya device, as the device's own description gives it. */
 class DataPoint(j: Any?) {
     val code = j["code"].id(); val name = j["name"].id(); val kind = j["kind"].id(); val write = j["write"] == true; val range = j["range"].list().map { it.id() }; val words = j["words"].list().map { it.id() }.ifEmpty { range }
-    private val scale = Math.pow(10.0, j["scale"].num() ?: 0.0); val unit = j["unit"].id(); private val step = (j["step"].num() ?: 1.0).coerceAtLeast(1.0)
+    // Some makers write 160 to 310 and forget to say that these are tenths
+    private val scale = Math.pow(10.0, j["scale"].num() ?: 0.0).let { if (it == 1.0 && Codes.warm(code) && (j["min"].num() ?: 0.0) >= 100) 10.0 else it }; val unit = j["unit"].id(); private val step = (j["step"].num() ?: 1.0).coerceAtLeast(1.0)
     val low = (j["min"].num() ?: 0.0) / scale; val high = (j["max"].num() ?: 0.0) / scale
     fun of(v: Double): Long { val min = low * scale; return Math.round(min + Math.round((v * scale - min) / step) * step).coerceIn(Math.round(min), Math.round(high * scale)) }
     fun from(v: Any?): Double? = v.num()?.let { it / scale }
     /** The value whose meaning is one of [any]. */
     fun word(any: Set<String>): String? = words.indexOfFirst { plain(it) in any }.takeIf { it >= 0 }?.let(range::get)
+    /** For the diagnostics: exactly what the device says about itself. */
+    val line get() = code + (if (name.isEmpty() || name == code) "" else " ($name)") + ": " + when (kind) { "enum" -> range.joinToString("/"); "number" -> "${low.toString().removeSuffix(".0")} to ${high.toString().removeSuffix(".0")} $unit".trim(); else -> kind } + if (write) "" else ", read only"
     companion object { fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() } }
 }
+private object Codes { private val NOT = Regex("current|curr|upper|lower|max|min|offset|calib|correction|indoor|room|outdoor|hysteresis|unit|floor|comp")
+    /** A code that can only be the wanted temperature. */
+    fun warm(code: String) = code.lowercase().let { "temp" in it && !NOT.containsMatchIn(it) && !it.endsWith("_f") && !it.endsWith("tempf") }
+    private val OTHER = Regex("swing|horizontal|vertical|light|fan|wind|fresh|eco|sleep|turbo|lock|mute|quiet|beep|buzz|led|display|clean|ion|uv|heat|dry")
+    fun power(code: String) = code.lowercase().let { Regex("^(switch|power)|(switch|power)$").containsMatchIn(it) && !OTHER.containsMatchIn(it) } }
 /**
  * Which datapoint of this very device does what. The names are those of Tuya's standard for air conditioners and common makers' names; what the device does
  * not describe is not offered, and what is not understood is listed in the diagnostics instead of guessed.
@@ -193,8 +201,11 @@ class DpPlan(schema: List<Any?>) {
             if (f != null) { used[d.code] = role; return f } }
         return null
     }
-    private val power = find("Power", setOf("bool"), "switch", "power", "switch1", "onoff")
-    private val temp = all.find { it.write && it.kind == "number" && !it.unit.contains('F') && !it.unit.contains('℉') && DataPoint.plain(it.code) in setOf("tempset", "temp", "temperature", "settemp", "tempsetc", "targettemp") && it.high <= 50 }?.also { used[it.code] = "Temperature" }
+    private val power = find("Power", setOf("bool"), "switch", "power", "switch1", "onoff", "powerswitch", "switchpower", "acswitch", "switchac", "mainswitch", "poweronoff", "start", "run")
+        ?: all.filter { it.write && it.kind == "bool" && Codes.power(it.code) }.singleOrNull()?.also { used[it.code] = "Power" }
+    // The upper end is often nonsense, such as 88 degrees; the slider then ends where airconds do
+    private fun celsius(d: DataPoint) = d.write && d.kind == "number" && !d.unit.contains('F') && !d.unit.contains('℉') && d.low < 35 && d.high > 18
+    private val temp = (all.find { it.write && it.kind == "number" && !it.unit.contains('F') && !it.unit.contains('℉') && DataPoint.plain(it.code) in setOf("tempset", "temp", "temperature", "settemp", "tempsetc", "targettemp") && celsius(it) } ?: all.filter { celsius(it) && Codes.warm(it.code) }.singleOrNull())?.also { used[it.code] = "Temperature" }
     private val mode = find("Mode", setOf("enum"), "mode", "workmode", "acmode")
     val modes: Map<AcMode, String> = mode?.let { m -> listOf(AcMode.AUTO to setOf("auto", "smart"), AcMode.COOL to setOf("cold", "cool", "cooling", "refrigeration"), AcMode.DRY to setOf("wet", "dry", "dehumidify", "dehumidification", "dehumidifying"), AcMode.FAN to setOf("wind", "fan", "fanonly", "ventilation", "airsupply", "blow")).mapNotNull { (k, w) -> m.word(w)?.let { k to it } }.toMap() }.orEmpty()
     private val speeds = listOf(AcFan.AUTO to setOf("auto"), AcFan.QUIET to setOf("mute", "quiet", "silent", "silence", "sleep"), AcFan.LOW to setOf("low"), AcFan.LOWMID to setOf("lowmid", "midlow", "lowmiddle", "middlelow", "mediumlow", "lowmedium"), AcFan.MID to setOf("mid", "middle", "medium"),
@@ -222,7 +233,7 @@ class DpPlan(schema: List<Any?>) {
     val hours: List<Int> = timer?.second?.keys?.sorted().orEmpty()
     val swings get() = (updown != null) to (sideways != null)
     val works get() = power != null && temp != null
-    val low = Math.ceil(temp?.low ?: 16.0).toInt(); val high = (temp?.high ?: 30.0).toInt()
+    val low = Math.ceil(temp?.low ?: 16.0).toInt().coerceAtLeast(10).let { if (it == 10) 16 else it }; val high = (temp?.high ?: 30.0).toInt().let { if (it > 35) 31 else it }
     val fans: Map<AcFan, String> = fanWords + listOfNotNull(if (AcPart.TURBO in flips && AcFan.TURBO !in fanWords) AcFan.TURBO to "" else null, if (AcPart.QUIET in flips && AcFan.QUIET !in fanWords) AcFan.QUIET to "" else null)
     val parts: Set<AcPart> = flips.keys + listOfNotNull(AcPart.FAN.takeIf { fanWords.isNotEmpty() }, AcPart.SWING.takeIf { updown != null || sideways != null }, AcPart.TIMER.takeIf { timer != null }, AcPart.FRESH.takeIf { airs.isNotEmpty() }, AcPart.TURBO.takeIf { AcFan.TURBO in fans }, AcPart.QUIET.takeIf { AcFan.QUIET in fans })
     /** What was understood, and what the device can do besides. */
@@ -256,7 +267,7 @@ class DpPlan(schema: List<Any?>) {
 /** The aircond in Smart Life, through the person's own CinematicOS backend. The keys of Tuya are there and never here. */
 class SmartLife(keys: List<String>, private var centre: String = "", wire: Wire = NetWire, private val rest: (Long) -> Unit = Thread::sleep) : Service(keys, wire) {
     private val base = backendAddress(keys[0]) ?: throw LinkFault(Fault.REFUSED, "address")
-    private var online = ""; private var took = ""; private val sure = HashMap<String, Boolean>()
+    private var online = ""; private var took = ""; private var lines = ""; private val sure = HashMap<String, Boolean>()
     override val site get() = centre
     private fun ask(method: String, path: String, body: String? = null): Any? {
         val r = wire.ask(method, "$base/$path", mapOf("Authorization" to "Bearer ${keys[1]}", "Content-Type" to "application/json") + if (centre.isEmpty()) emptyMap() else mapOf("X-Centre" to centre), body); val j = Json.read(r.text)
@@ -268,7 +279,8 @@ class SmartLife(keys: List<String>, private var centre: String = "", wire: Wire 
     override fun devices() = ask("GET", "devices")["devices"].list().map { AcDevice(it["id"].id(), it["name"].id(), 16, 30, emptyMap(), emptyMap(), "", listOf(it["product"], it["model"], it["category"]).map { x -> x.id() }.filter { x -> x.isNotEmpty() }.joinToString(" · ")) }.sortedByDescending(::cools)
     override fun detail(d: AcDevice): AcDevice {
         val r = ask("GET", "device/${enc(d.id)}"); val i = r["device"]; val raw = i["schema"].list(); val plan = DpPlan(raw)
-        if (!plan.works) throw LinkFault(Fault.REFUSED, "noac")
+        lines = "${i["name"].id()} · ${i["category"].id()}\n" + plan.all.joinToString("\n") { it.line }.ifEmpty { "-" }
+        if (!plan.works) throw LinkFault(Fault.REFUSED, if (raw.isEmpty()) "nodp" else "noac")
         return AcDevice(d.id, i["name"].id().ifEmpty { d.name }, plan.low, plan.high, plan.modes, plan.fans, Json.write(raw), d.about)
     }
     private fun state(d: AcDevice): Map<*, *> { val r = ask("GET", "state/${enc(d.id)}"); sure[d.id] = r["confirms"] != false; online = if (r["online"] == true) "online" else "offline"; if (r["online"] != true) throw LinkFault(Fault.HUB); return r["state"] as? Map<*, *> ?: emptyMap<String, Any>() }
@@ -282,7 +294,7 @@ class SmartLife(keys: List<String>, private var centre: String = "", wire: Wire 
         for (ms in listOf(800L, 1000, 1400, 1800, 2400)) { rest(ms); last = state(d); if (sure[d.id] == false) return Sent(false); if (p.holds(asked, last)) return Sent(true, p.take(state, last)) }
         return Sent(false, p.take(state, last))
     }
-    override fun facts() = listOf("Backend" to base.removePrefix("https://"), "Tuya data centre" to centre.ifEmpty { "-" }, "Device" to online.ifEmpty { "-" }, "Last datapoints sent" to took.ifEmpty { "-" })
+    override fun facts() = listOf("Backend" to base.removePrefix("https://"), "Tuya data centre" to centre.ifEmpty { "-" }, "Device" to online.ifEmpty { "-" }, "Last datapoints sent" to took.ifEmpty { "-" }) + if (lines.isEmpty()) emptyList() else listOf("Datapoints of the device" to lines)
     companion object { fun cools(d: AcDevice) = Regex("(^| · )(kt|ktkzq|infrared_ac)$").containsMatchIn(d.about) || Regex("coway|air ?con|aircond|penghawa", RegexOption.IGNORE_CASE).containsMatchIn(d.name + " " + d.about) }
 }
 /** The backend is reached encrypted; only an address in the own home may be without. */
