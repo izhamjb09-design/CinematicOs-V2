@@ -3,6 +3,8 @@ package com.cinematic.os
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
@@ -73,15 +76,16 @@ private fun help(d: Door) = when (d) {
 }
 @Composable
 private fun KeyDialog(d: Door, close: () -> Unit) {
-    var typed by remember { mutableStateOf(d.keys.map { "" }) }
+    var typed by remember { mutableStateOf(d.keys.map { "" }) }; var writing by remember { mutableStateOf(false) }
     AlertDialog(close, title = { Text(d.label) }, text = {
         KeepFullScreen()
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(help(d), style = MaterialTheme.typography.bodyMedium)
+        // While the keyboard is up the steps make room, so that the buttons stay in sight
+        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+            if (!writing) Text(help(d), style = MaterialTheme.typography.bodyMedium)
             d.keys.forEachIndexed { i, n -> val open = n.endsWith("ddress")
-                OutlinedTextField(typed[i], { v -> typed = typed.toMutableList().also { it[i] = v.replace("\n", "").take(600) } }, Modifier.fillMaxWidth(), label = { Text(n) }, singleLine = true, visualTransformation = if (open) VisualTransformation.None else PasswordVisualTransformation(),
+                OutlinedTextField(typed[i], { v -> typed = typed.toMutableList().also { it[i] = v.replace("\n", "").take(600) } }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) writing = true }, label = { Text(n) }, singleLine = true, visualTransformation = if (open) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = if (open) KeyboardType.Uri else KeyboardType.Password)) }
-            Text(say("Kept encrypted on this tablet only. Never part of a backup file.", "Disimpan secara tersulit dalam tablet ini sahaja. Tidak masuk dalam fail sandaran."), color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
+            if (!writing) Text(say("Kept encrypted on this tablet only. Never part of a backup file.", "Disimpan secara tersulit dalam tablet ini sahaja. Tidak masuk dalam fail sandaran."), color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f), style = MaterialTheme.typography.bodySmall)
         }
     }, confirmButton = { TextButton({ ClimateLink.keep(d, typed); close() }, enabled = typed.all { it.isNotBlank() }) { Text(say("Save and connect", "Simpan dan sambung")) } }, dismissButton = { TextButton(close) { Text(say("Cancel", "Batal")) } })
 }
@@ -96,6 +100,8 @@ fun LinkSettings() {
     }
     if (!d.direct) return
     if (ask) KeyDialog(d) { ask = false }
+    if (d == Door.TUYA && !ClimateLink.has(d)) { val c = LocalContext.current; fun web(u: String) { runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) }.onFailure { Climate.tell(c, say("No browser answers", "Tiada browser menjawab")) } }
+        SetGroup(say("Before the first time", "Sebelum kali pertama"), null, help(d)) { PanelLink(say("Step-by-step guide", "Panduan langkah demi langkah"), say("Linking Smart Life and starting the backend", "Pautkan Smart Life dan hidupkan backend")) { web("https://github.com/izhamjb09-design/CinematicOs-V2/tree/main/backend") }; PanelLink("platform.tuya.com", say("Your Tuya project", "Projek Tuya awak")) { web("https://platform.tuya.com") } } }
     val gone = k.device?.let { AcPart.entries - it.parts }.orEmpty().joinToString(", ") { partName(it) }
     SetGroup(d.label, null, (if (d == Door.TUYA) say("A command counts as done only after the aircond reports it back. ", "Arahan dikira berjaya hanya selepas aircond melaporkannya semula. ") else say("Infrared goes one way: a signal is shown as sent, never as received. ", "Infrared sehala sahaja: isyarat ditulis sebagai dihantar, bukan diterima. ")) + if (gone.isEmpty()) "" else say("Hidden, because this connection does not offer it: $gone.", "Disorok, kerana sambungan ini tidak menyediakannya: $gone.")) {
         PanelRow(d.keys.joinToString(", "), if (ClimateLink.has(d)) say("Saved, encrypted on this tablet", "Disimpan, tersulit dalam tablet ini") else say("Not entered yet", "Belum dimasukkan"), end = { Text(if (ClimateLink.has(d)) say("Change", "Tukar") else say("Enter", "Masukkan"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }) { ask = true }
