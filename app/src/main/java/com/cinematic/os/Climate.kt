@@ -106,5 +106,5 @@ fun ClimateChip(t: Tint, modifier: Modifier = Modifier) = Row(modifier.semantics
     Say(Climate.status, 14, t.ink) }
 
 @Composable
-fun Degrees(v: Int, size: Int, ink: Color) { val s = with(androidx.compose.ui.platform.LocalDensity.current) { size.dp.toSp() }; Text("$v", color = ink, maxLines = 1, softWrap = false, style = androidx.compose.ui.text.TextStyle(fontSize = s, lineHeight = s, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", letterSpacing = s * -.04f, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))) }
+fun Degrees(v: Int, size: Int, ink: Color) { val s = with(androidx.compose.ui.platform.LocalDensity.current) { size.dp.toSp() }; Text("$v", color = ink, maxLines = 1, softWrap = false, style = androidx.compose.ui.text.TextStyle(fontFamily = CinematicThemeEngine.dots, fontSize = s, lineHeight = s, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", letterSpacing = s * -.04f, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))) }
 

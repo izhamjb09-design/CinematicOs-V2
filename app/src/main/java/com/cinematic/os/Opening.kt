@@ -70,6 +70,8 @@ object Opening {
     var t by mutableFloatStateOf(0f)
     var config by mutableStateOf(OpenConfig()); private set
     private var offAt = 0L; private var onAt = 0L; private var guarded = false; private var ear: BroadcastReceiver? = null; private var player: MediaPlayer? = null
+    /** The screen has been dark long enough for a greeting. Asked by the lock screen of the launcher, which then leaves its clock where it is. */
+    fun greets() = config.lock && offAt > 0L && (if (onAt > offAt) onAt else SystemClock.elapsedRealtime()) - offAt >= config.minutes * 60_000L
     /** When the launcher's own lock screen was swiped away. */
     var swipedAt = 0L
     private fun kept(c: Context) = c.applicationContext.getSharedPreferences("opening", Context.MODE_PRIVATE)
@@ -114,12 +116,14 @@ private fun rememberHues(): Hues { val s = MaterialTheme.colorScheme; val top = 
 /** Runs the clock of the film, and gives up at once when movement is not wanted. */
 @Composable
 fun OpeningClock(calm: Boolean) { val act = Opening.act; val c = LocalContext.current
-    LaunchedEffect(act) { if (act == Act.LONG || act == Act.BACK) { if (calm) { Opening.end(); return@LaunchedEffect }; var from = 0L; val end = if (act == Act.LONG) Curve.LONG else Curve.SHORT
-        while (true) { val k = withFrameNanos { n -> if (from == 0L) from = n; (n - from) / 1e9f }; if (k >= end) break; Opening.t = k }; Opening.end() } }
+    LaunchedEffect(act) { if (act == Act.LONG || act == Act.BACK) { if (calm) { Opening.end(); return@LaunchedEffect }; var last = 0L; var k = 0f; val end = if (act == Act.LONG) Curve.LONG else Curve.SHORT
+        // A picture that takes long, such as the first one of Home, makes the film wait for it instead of jumping past what follows
+        while (true) { withFrameNanos { n -> if (last > 0L) k += ((n - last) / 1e9f).coerceAtMost(.05f); last = n }; if (k >= end) break; Opening.t = k }; Opening.end() } }
     BackHandler(act != Act.NONE) { Opening.leave(c) } }
 
 /** Home itself: it comes out of the depth at the end of the long film. */
-fun Modifier.openingHome(): Modifier = graphicsLayer { when (Opening.act) { Act.NONE, Act.BACK -> {}; Act.READY, Act.FACE -> alpha = 0f
+fun Modifier.openingHome(): Modifier = graphicsLayer { when (Opening.act) { // Drawn already while the start page covers it, so that everything is loaded when it has to appear
+    Act.NONE, Act.BACK, Act.READY, Act.FACE -> {}
     Act.LONG -> { val h = Curve.part(Opening.t - .35f, 6.15f, 7.15f); val e = Curve.inOut(h); if (h <= 0f) alpha = 0f else { val s = Curve.mix(.1f, 1f, e); scaleX = s; scaleY = s; translationY = Curve.mix(size.height * .1f, 0f, e); alpha = Curve.part(h, 0f, .18f); if (e < 1f) { clip = true; shape = RoundedCornerShape((40 * (1f - e) / maxOf(s, .3f)).dp) } } } } }
 
 /** Everything that lies behind Home. */
@@ -222,12 +226,12 @@ fun OpeningOver(lock: LockConfig, city: String) { val act = Opening.act; if (act
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Canvas(Modifier.fillMaxSize()) { themePaper(hues.ground, hues.accent, hues.light); startButton(hues, 1f - .13f * press, turn, pulse) }
                 Box(Modifier.size(150.dp).clip(CircleShape).clickable(quiet, null) { Opening.play(context, Act.LONG) }.semantics { contentDescription = say("Start CinematicOS", "Mulakan CinematicOS"); role = Role.Button }) } }
         Act.LONG -> Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { Opening.end() } }.semantics { contentDescription = say("Opening. Touch to skip", "Pembukaan. Sentuh untuk langkau") }) { Capsule() }
-        Act.FACE -> LockFace(lock, city, { cut -> if (cut == LockCut.CAMERA) runCatching { context.startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) } else if (cut == LockCut.CLIMATE) Climate.power(context) }) { Opening.play(context, Act.BACK) }
+        Act.FACE -> LockFace(lock, city, { cut -> if (cut == LockCut.CAMERA) runCatching { context.startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) } else if (cut == LockCut.CLIMATE) Climate.power(context) }, greets = true) { Opening.play(context, Act.BACK) }
         else -> Welcome(lock, hues) } }
 
 /** The clock of the lock screen stays, the greeting stands below it, and Home becomes clear behind them. */
 @Composable
-private fun Welcome(lock: LockConfig, c: Hues) { val look = LocalLook.current; val home = if (isRoom(look.home)) roomSoft(look.bed) else rememberSoft(look.home, Color.Transparent); val font = CinematicThemeEngine.dots ?: rememberFont("Inter", 640); val measure = rememberTextMeasurer(); val density = LocalDensity.current; val text = say("Welcome back", "Selamat kembali")
+private fun Welcome(lock: LockConfig, c: Hues) { val look = LocalLook.current; val home = if (isRoom(look.home)) roomSoft(look.bed) else rememberSoft(look.home, Color.Transparent); val font = CinematicThemeEngine.dots ?: rememberFont("Inter", 640); val measure = rememberTextMeasurer(); val density = LocalDensity.current; val text = "Welcome back"
     // A pale clock cannot be read on a light page, so there it takes the ink of the page and keeps everything else
     val face = if (c.light) lock.copy(look = lock.look.copy(ink = c.ink.toArgb(), made = if (lock.look.made == LockInk.GLASS) LockInk.SOLID else lock.look.made)) else lock
     BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { Opening.end() } }.semantics { contentDescription = text }) { val u = minOf(constraints.maxWidth / 1920f, constraints.maxHeight / 1200f); val wide = maxWidth > maxHeight
@@ -249,11 +253,11 @@ fun OpeningPage(h: SetHost) { val c = LocalContext.current; val k = Opening.conf
     val long = pick { save(Opening.config.copy(own = it)) }; val short = pick { save(Opening.config.copy(ownBack = it)) }; val types = arrayOf("audio/*", "application/ogg")
     SetGroup(say("When it plays", "Bila ia main"), SetKind.OWN, say("Part of CinematicOS. The start picture and the lock of HarmonyOS come first and stay as they are.", "Sebahagian daripada CinematicOS. Gambar permulaan dan kunci HarmonyOS keluar dahulu dan kekal seperti biasa.")) {
         PanelSwitch(say("After the tablet starts", "Selepas tablet dihidupkan"), say("A round button, then the opening", "Butang bulat, kemudian pembukaan"), k.boot) { save(k.copy(boot = it)) }
-        PanelSwitch(say("After a long lock", "Selepas kunci lama"), say("Welcome back, with the clock of the lock screen", "Selamat kembali, dengan jam skrin kunci"), k.lock) { save(k.copy(lock = it)) }
+        PanelSwitch(say("After a long lock", "Selepas kunci lama"), say("Welcome back, with the clock of the lock screen", "Welcome back, dengan jam skrin kunci"), k.lock) { save(k.copy(lock = it)) }
         if (k.lock) { val all = listOf(1, 5, 10, 30); PanelChoice(say("Screen off for at least", "Skrin mati sekurang-kurangnya"), all.map { say("$it min", "$it minit") }, all.indexOf(k.minutes)) { save(k.copy(minutes = all[it])) } } }
     SetGroup(say("Sound", "Bunyi"), SetKind.OWN, say("Quiet in silent mode, Do Not Disturb and while music plays.", "Senyap semasa mod senyap, Jangan Ganggu dan ketika muzik dimainkan.")) {
         PanelSwitch(say("Sound of the opening", "Bunyi pembukaan"), "", k.sound) { save(k.copy(sound = it)) }
-        if (k.sound) { PanelRow(say("Your own sound: opening", "Bunyi sendiri: pembukaan"), if (k.own.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { long.launch(types) } }; PanelRow(say("Your own sound: welcome back", "Bunyi sendiri: selamat kembali"), if (k.ownBack.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { short.launch(types) } }
+        if (k.sound) { PanelRow(say("Your own sound: opening", "Bunyi sendiri: pembukaan"), if (k.own.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { long.launch(types) } }; PanelRow(say("Your own sound: welcome back", "Bunyi sendiri: welcome back"), if (k.ownBack.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { short.launch(types) } }
             if (k.own.isNotEmpty() || k.ownBack.isNotEmpty()) PanelRow(say("Back to the built-in sounds", "Kembali ke bunyi terbina dalam"), "", "restore") { save(k.copy(own = "", ownBack = "")) } } }
-    SetGroup(say("Look at it now", "Lihat sekarang"), SetKind.OWN) { PanelRow(say("Play the opening", "Main pembukaan"), say("Begins with the round button", "Bermula dengan butang bulat")) { h.go(""); Opening.wait(Act.READY) }; PanelRow(say("Play welcome back", "Main selamat kembali"), say("Begins with the swipe", "Bermula dengan leret")) { h.go(""); Opening.wait(Act.FACE) } }
+    SetGroup(say("Look at it now", "Lihat sekarang"), SetKind.OWN) { PanelRow(say("Play the opening", "Main pembukaan"), say("Begins with the round button", "Bermula dengan butang bulat")) { h.go(""); Opening.wait(Act.READY) }; PanelRow(say("Play welcome back", "Main welcome back"), say("Begins with the swipe", "Bermula dengan leret")) { h.go(""); Opening.wait(Act.FACE) } }
     SetGroup { PanelRow(say("Clock of the lock screen", "Jam skrin kunci"), say("The greeting uses the same clock", "Ucapan guna jam yang sama")) { h.go("lockscreen") }; PanelRow(say("OS theme", "Tema OS"), LocalLook.current.skin.title) { h.go("ostheme") } } }

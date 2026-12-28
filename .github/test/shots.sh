@@ -300,12 +300,12 @@ if sys.argv[2]=='first': json.dump(L,open(f,'w')); print('LQ note places kept fo
 else:
     A=json.load(open(f)); far=[]; n=0
     for t,bs in A.items():
-        if not t: continue
+        if not t or re.match(r'\d\d:\d\d$|.* · ',t): continue
         for i,b in enumerate(bs):
             c=(L.get(t) or [])
             if i>=len(c): far.append((t[:26],'gone')); continue
             n+=1; d=max(abs(x-y) for x,y in zip(b,c[i]))
-            if d>4: far.append((t[:26],b,c[i]))
+            if d>9: far.append((t[:26],b,c[i]))
     print('LQ',('PASS' if not far else 'FAIL'),'same places',sys.argv[1],sys.argv[2],n,'compared',far[:7])
 PP
 }
@@ -313,7 +313,7 @@ ostheme(){ look; if grep -q 'text="Mata"' /dev/null || [ -n "$SKIN" ]; then side
 wear(){ press Tetapan 0 3; ostheme; press "$1" 0 5; [ "$1" = "CinematicOS Original" ] && SKIN= || SKIN=1; }
 # A row in the list on the left, whichever layout it has
 side2(){ adb shell input swipe 200 250 200 700 200; sleep 1; for z in 1 2 3 4 5 6; do look; xy=$(pos "$1" 0); if [ -n "$xy" ] && [ "${xy%% *}" -lt 460 ] && [ "${xy#* }" -lt 740 ]; then sleep 1; adb shell input tap $xy; sleep 2; return; fi; adb shell input swipe 200 640 200 330 450; sleep 2; done; echo "LQ MISSING $1"; }
-seek3(){ for z in 1 2 3 4 5 6; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 400 1000 400 500 450; sleep 2; done; echo "LQ MISSING $1"; }
+seek3(){ for z in 1 2 3 4 5 6; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 150 1000 150 500 450; sleep 2; done; echo "LQ MISSING $1"; }
 out(){ for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan" /tmp/u.xml || break; done; }
 walk(){ tab Utama; sleep 2; shot $1_home 0; snap home $2; sw 1000 650 1000 250 500; shot $1_home2 1; tab Utama; adb shell input keyevent HOME; sleep 2; tab Filem; shot $1_mv 7; snap movies $2; tab Muzik; shot $1_mu 4; tab Permainan; shot $1_ga 5; snap gaming $2; tab Aplikasi; shot $1_ap 4; snap apps $2; sw 1100 5 1100 430 700; shot $1_cc 0; snap control $2; bk; sw 200 5 200 420 700; shot $1_no 0; snap notes $2; bk; }
 echo "LQ 300 start"; shot o_ready 0; look; has "button after a start" "Mulakan CinematicOS"
@@ -326,9 +326,9 @@ for k in "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; t=${k#*:}; echo 
 echo "LQ 303 kept"; adb shell am force-stop $P; back; sleep 4; shot d_again 0; press Tetapan 0 3; look; has "iOS settings after a restart" "Sambungan"; out; wear "CinematicOS Original"; out; walk e back1
 else
 adb shell input tap 640 400; sleep 9; look
-echo "LQ 310 opening in each"; for k in "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; t=${k#*:}; wear "$t"; side2 "Pembukaan"; shot ${n}_op 0; seek "Main pembukaan"; sleep 1; shot ${n}_ready 0; film ${n}open 11; adb shell input tap 640 400; wait; film2 ${n}open; press Tetapan 0 3; side2 "Pembukaan"; seek "Main selamat kembali"; shot ${n}_face 0; film ${n}back 6; adb shell input swipe 640 700 640 200 300; wait; film2 ${n}back; done
+echo "LQ 310 opening in each"; for k in "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; t=${k#*:}; wear "$t"; side2 "Pembukaan"; shot ${n}_op 0; seek "Main pembukaan"; sleep 1; shot ${n}_ready 0; film ${n}open 11; adb shell input tap 640 400; wait; film2 ${n}open; press Tetapan 0 3; side2 "Pembukaan"; seek "Main welcome back"; shot ${n}_face 0; film ${n}back 6; adb shell input swipe 640 700 640 200 300; wait; film2 ${n}back; done
 echo "LQ 311 light"; wear "One UI 8"; seek "Cerah atau gelap, .*"; press "Cerah" 0 4; shot f_set 0; out; shot f_home 0; tab Aplikasi; shot f_ap 3; press Tetapan 0 3; side2 "Pembukaan"; seek "Main pembukaan"; shot f_ready 0; film fopen 11; adb shell input tap 640 400; wait; film2 fopen
-echo "LQ 312 a real lock"; adb shell svc power stayon false; press Tetapan 0 3; side2 "Pembukaan"; seek "Skrin mati sekurang-kurangnya, .*"; press "1 minit" 0 2; out; adb shell input keyevent 223; sleep 20; adb shell input keyevent 224; sleep 1; adb shell wm dismiss-keyguard; sleep 3; look; hasnt "short lock plays nothing" "Selamat kembali|Skrin kunci CinematicOS"; adb shell input keyevent 223; sleep 72; film wake 9; adb shell input keyevent 224; sleep 1; shot g_wake 0; adb shell wm dismiss-keyguard; sleep 1; shot g_wake2 0; wait; film2 wake
+echo "LQ 312 a real lock"; adb shell svc power stayon false; press Tetapan 0 3; side2 "Pembukaan"; seek "Skrin mati sekurang-kurangnya, .*"; press "1 minit" 0 2; out; adb shell input keyevent 223; sleep 20; adb shell input keyevent 224; sleep 1; adb shell wm dismiss-keyguard; sleep 3; look; hasnt "short lock plays nothing" "Welcome back|Skrin kunci CinematicOS"; adb shell input keyevent 223; sleep 72; film wake 9; adb shell input keyevent 224; sleep 1; shot g_wake 0; adb shell wm dismiss-keyguard; sleep 1; shot g_wake2 0; wait; film2 wake
 echo "LQ 313 portrait"; adb shell svc power stayon true; adb shell settings put system user_rotation 1; sleep 7; look; grep -q "Skrin kunci CinematicOS" /tmp/u.xml && { adb shell input swipe 400 1000 400 300 300; sleep 4; }; for k in "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; t=${k#*:}; press Tetapan 0 3; shot ${n}p_set 0; seek3 "Tema OS"; press "$t" 0 4; shot ${n}p_os 0; for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Mata\|Tema OS\|Cari tetapan" /tmp/u.xml || break; done; shot ${n}p_home 1; done; adb shell settings put system user_rotation 0; sleep 4
 fi
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'

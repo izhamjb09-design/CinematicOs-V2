@@ -222,6 +222,6 @@ fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = c
 /** One line of text in the ordinary font of the launcher, in dp. */
 @Composable
 fun Say(text: String, size: Number, color: Color, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Medium, lines: Int = 1, align: TextAlign? = null) {
-    val s = with(LocalDensity.current) { size.toFloat().dp.toSp() }
-    Text(text, modifier, color, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align, style = TextStyle(fontSize = s, lineHeight = s * 1.24f, fontWeight = weight, fontFamily = if (size.toFloat() >= 30f) CinematicThemeEngine.dots ?: LocalTextStyle.current.fontFamily else LocalTextStyle.current.fontFamily))
+    val s = with(LocalDensity.current) { size.toFloat().dp.toSp() }; val thin = CinematicThemeEngine.narrow
+    Text(text, modifier, color, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align, style = TextStyle(fontSize = s * thin, letterSpacing = if (thin < 1f) (-.02).em else androidx.compose.ui.unit.TextUnit.Unspecified, lineHeight = s * 1.24f, fontWeight = weight, fontFamily = if (size.toFloat() >= 30f) CinematicThemeEngine.dots ?: LocalTextStyle.current.fontFamily else LocalTextStyle.current.fontFamily))
 }

@@ -40,6 +40,8 @@ fun skinPane(skin: Skin, light: Boolean): Pane? { fun c(rgb: Int, o: Float) = ((
     return when (skin) {
         Skin.ONEUI -> if (light) Pane(c(0xFFFFFF, .88f), c(0xF7FAFF, .84f), c(0xF1F6FF, .88f), true, .3f, 0f) else Pane(c(0x25324F, .80f), c(0x1C2640, .84f), c(0x172037, .88f), true, .09f, 0f)
         Skin.NOTHING -> if (light) Pane(c(0xFFFFFF, .97f), c(0xFFFFFF, .97f), c(0xFFFFFF, .97f), false, .3f, 0f, 0x000000) else Pane(c(0x0E0E0E, .95f), c(0x0E0E0E, .95f), c(0x0E0E0E, .95f), false, .42f, 0f)
+        // Deep enough under white words also over a bright wall
+        Skin.IOS -> if (light) null else Pane(c(0x46507A, .40f), c(0x2C3358, .36f), c(0x1B203E, .46f), true, .46f, .88f)
         else -> null } }
 
 /** The doors of a settings page of its own: which page they lead to and what they are called there. */

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
@@ -76,8 +77,11 @@ object CinematicThemeEngine {
 
     // ---- Letters ----
 
+    /** Inter runs wider than the tablet's own letters. A little smaller and closer it takes the same room, so nothing on a page moves. */
+    val narrow get() = if (words != null && !plain) .955f else 1f
+
     fun type(t: Typography): Typography { if (plain) return t; val w = words; val h = heads ?: words
-        fun TextStyle.body() = copy(fontFamily = w ?: fontFamily)
+        fun TextStyle.body() = if (w == null) this else copy(fontFamily = w, fontSize = fontSize * narrow, letterSpacing = (-.02).em)
         fun TextStyle.head(weight: FontWeight, close: Float) = copy(fontFamily = h ?: fontFamily, fontWeight = weight, letterSpacing = close.sp)
         val bold = if (now == Skin.ONEUI) FontWeight.Bold else FontWeight.SemiBold; val near = when (now) { Skin.NOTHING -> 0f; Skin.IOS -> -.5f; else -> -.2f }
         return t.copy(displayLarge = t.displayLarge.head(bold, near), displayMedium = t.displayMedium.head(bold, near), displaySmall = t.displaySmall.head(bold, near), headlineLarge = t.headlineLarge.head(bold, near), headlineMedium = t.headlineMedium.head(bold, near), headlineSmall = t.headlineSmall.head(bold, near), titleLarge = t.titleLarge.head(bold, near * .5f),
