@@ -85,7 +85,7 @@ object CinematicThemeEngine {
         fun TextStyle.head(weight: FontWeight, close: Float) = copy(fontFamily = h ?: fontFamily, fontWeight = weight, letterSpacing = close.sp)
         val bold = if (now == Skin.ONEUI) FontWeight.Bold else FontWeight.SemiBold; val near = when (now) { Skin.NOTHING -> 0f; Skin.IOS -> -.5f; else -> -.2f }
         return t.copy(displayLarge = t.displayLarge.head(bold, near), displayMedium = t.displayMedium.head(bold, near), displaySmall = t.displaySmall.head(bold, near), headlineLarge = t.headlineLarge.head(bold, near), headlineMedium = t.headlineMedium.head(bold, near), headlineSmall = t.headlineSmall.head(bold, near), titleLarge = t.titleLarge.head(bold, near * .5f),
-            titleMedium = t.titleMedium.body(), titleSmall = t.titleSmall.body(), bodyLarge = t.bodyLarge.body(), bodyMedium = t.bodyMedium.body(), bodySmall = t.bodySmall.body(), labelLarge = t.labelLarge.body(), labelMedium = t.labelMedium.body(), labelSmall = t.labelSmall.body()) }
+            titleMedium = t.titleMedium.body(), titleSmall = t.titleSmall.body(), bodyLarge = t.bodyLarge.body(), bodyMedium = t.bodyMedium.body(), bodySmall = t.bodySmall.body(), labelLarge = t.labelLarge.body().let { if (w == null) it else it.copy(fontSize = t.labelLarge.fontSize * .977f) }, labelMedium = t.labelMedium.body(), labelSmall = t.labelSmall.body()) }
 
     // ---- App icons ----
 
