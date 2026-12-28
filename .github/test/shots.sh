@@ -50,7 +50,7 @@ adb shell settings put system user_rotation 1; shot s_port 10; adb shell setting
 adb shell svc wifi disable; adb shell svc data disable; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5; try Filem; shot s_off 12; adb shell svc wifi enable; adb shell svc data enable
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName; adb logcat -d -s CineTrailer:I | cut -c1-260 | head -60
 logs; adb shell pidof $P && echo ALIVE || echo DEAD; exit 0; fi
-case "$FOCUS" in liquid*|v6*|v7*|v8*) LQ=1;; *) LQ=;; esac
+case "$FOCUS" in liquid*|v6*|v7*|v8*|v9*) LQ=1;; *) LQ=;; esac
 # "liquid": Control Center and notification panel against the tablet's real state. "liquidset": settings, restart, portrait, older pages
 if [ -n "$LQ" ]; then
 G=com.gbox.android; O=.github/test/stub/build/outputs/apk
@@ -278,6 +278,56 @@ dr(){ adb shell input swipe 700 620 700 200 1500; sleep 1; adb shell input swipe
 tab Aplikasi; sleep 3; shot k_a1 0; fl; for r in 1 2; do gfx "apps fling" fl; gfx "apps drag" dr; done; adb shell input swipe 700 620 700 300 250; shot k_a2 1
 tab Utama; sleep 2; fl; gfx "home fling" fl; tab Filem; sleep 8; fl; gfx "movies fling" fl; press Tetapan 0 3; press Notifikasi 0 2; fl; gfx "settings fling" fl; gfx "settings drag" dr; adb shell input swipe 700 620 700 400 250; shot k_s 1
 adb shell cmd package compile -m speed-profile -f $P | tail -1; adb shell dumpsys package $P | grep -A3 "Dexopt state" | tail -2 | sed 's/^/LQ note /'; adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v90 ] || [ "$FOCUS" = v90b ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 1280x800 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+bk(){ adb shell input keyevent BACK; sleep 2; look; }
+sw(){ adb shell input swipe $1 $2 $3 $4 ${5:-300}; sleep ${6:-2}; look; }
+# Every thing that can be pressed, with its place. Later pictures of the same page are held against the first
+snap(){ look; python3 - "$1" "$2" <<'PP'
+import re,sys,html,json,os
+L={}
+for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
+    g=lambda k:html.unescape((re.search(r' %s="([^"]*)"'%k,n) or [0,''])[1])
+    if g('clickable')!='true': continue
+    b=list(map(int,re.findall(r'-?\d+',g('bounds')))); 
+    if len(b)<4 or b[2]<=b[0] or b[3]<=b[1]: continue
+    t=(g('content-desc') or g('text')); L.setdefault(t,[]).append(b)
+f='/tmp/L_%s.json'%sys.argv[1]
+if sys.argv[2]=='first': json.dump(L,open(f,'w')); print('LQ note places kept for',sys.argv[1],sum(map(len,L.values())))
+else:
+    A=json.load(open(f)); far=[]; n=0
+    for t,bs in A.items():
+        if not t: continue
+        for i,b in enumerate(bs):
+            c=(L.get(t) or [])
+            if i>=len(c): far.append((t[:26],'gone')); continue
+            n+=1; d=max(abs(x-y) for x,y in zip(b,c[i]))
+            if d>4: far.append((t[:26],b,c[i]))
+    print('LQ',('PASS' if not far else 'FAIL'),'same places',sys.argv[1],sys.argv[2],n,'compared',far[:7])
+PP
+}
+wear(){ press Tetapan 0 3; look; if grep -q 'text="Tema OS"' /tmp/u.xml; then side2 "Tema OS"; else press Personalisasi 0 2; press "Tema OS" 0 2; fi; press "$1" 0 4; }
+# A row in the list on the left, whichever layout it has
+side2(){ adb shell input swipe 200 250 200 700 200; sleep 1; for z in 1 2 3 4 5 6; do look; xy=$(pos "$1" 0); if [ -n "$xy" ] && [ "${xy%% *}" -lt 460 ] && [ "${xy#* }" -lt 740 ]; then sleep 1; adb shell input tap $xy; sleep 2; return; fi; adb shell input swipe 200 640 200 330 450; sleep 2; done; echo "LQ MISSING $1"; }
+out(){ for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan" /tmp/u.xml || break; done; }
+walk(){ tab Utama; sleep 2; shot $1_home 0; snap home $2; sw 1000 650 1000 250 500; shot $1_home2 1; tab Utama; adb shell input keyevent HOME; sleep 2; tab Filem; shot $1_mv 7; snap movies $2; tab Muzik; shot $1_mu 4; tab Permainan; shot $1_ga 5; snap gaming $2; tab Aplikasi; shot $1_ap 4; snap apps $2; sw 1100 5 1100 430 700; shot $1_cc 0; snap control $2; bk; sw 200 5 200 420 700; shot $1_no 0; snap notes $2; bk; }
+echo "LQ 300 start"; shot o_ready 0; look; has "button after a start" "Mulakan CinematicOS"
+if [ "$FOCUS" = v90 ]; then
+film open 13; adb shell input tap 640 400; sleep 3; shot o_long 0; wait; film2 open; look; has "Home after the film" "Utama"; shot o_home 0
+adb shell am force-stop $P; back; sleep 3; look; hasnt "only once for a start" "Mulakan CinematicOS"
+for i in 1 2; do adb shell "cmd notification post -S bigtext -t 'Hanif $i' n$i 'Jom tengok filem malam ni pukul sembilan di rumah.'"; done
+echo "LQ 301 original"; walk a first; press Tetapan 0 3; shot a_set 0; press Personalisasi 0 2; shot a_pers 0; press "Tema OS" 0 3; shot a_os 0; out
+for k in "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; t=${k#*:}; echo "LQ 302 $t"; wear "$t"; shot ${n}_os 0; out; walk $n "$n"; press Tetapan 0 3; shot ${n}_set 0; for q in "Paparan" "Skrin kunci" "Prestasi"; do side2 "$q"; shot "${n}_s$(echo $q | tr -dc A-Za-z)" 1; done; out; hasnt "$t settings close" "Cari tetapan"; done
+echo "LQ 303 kept"; adb shell am force-stop $P; back; sleep 4; shot d_again 0; press Tetapan 0 3; look; has "iOS settings after a restart" "Sambungan"; side2 "Tema OS"; press "CinematicOS Original" 0 4; out; walk e back1
+else
+adb shell input tap 640 400; sleep 9; look
+echo "LQ 310 opening in each"; for k in "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; t=${k#*:}; wear "$t"; side2 "Pembukaan"; shot ${n}_op 0; seek "Main pembukaan"; sleep 1; shot ${n}_ready 0; film ${n}open 11; adb shell input tap 640 400; wait; film2 ${n}open; press Tetapan 0 3; side2 "Pembukaan"; seek "Main selamat kembali"; shot ${n}_face 0; film ${n}back 6; adb shell input swipe 640 700 640 200 300; wait; film2 ${n}back; done
+echo "LQ 311 light"; press Tetapan 0 3; side2 "Tema OS"; press "One UI 8" 0 3; seek "Cerah atau gelap, .*"; press "Cerah" 0 4; shot f_set 0; out; shot f_home 0; tab Aplikasi; shot f_ap 3; press Tetapan 0 3; side2 "Pembukaan"; seek "Main pembukaan"; shot f_ready 0; film fopen 11; adb shell input tap 640 400; wait; film2 fopen
+echo "LQ 312 a real lock"; adb shell svc power stayon false; press Tetapan 0 3; side2 "Pembukaan"; seek "Skrin mati sekurang-kurangnya, .*"; press "1 minit" 0 2; out; adb shell input keyevent 223; sleep 20; adb shell input keyevent 224; sleep 1; adb shell wm dismiss-keyguard; sleep 3; look; hasnt "short lock plays nothing" "Selamat kembali|Skrin kunci CinematicOS"; adb shell input keyevent 223; sleep 72; film wake 9; adb shell input keyevent 224; sleep 1; shot g_wake 0; adb shell wm dismiss-keyguard; sleep 1; shot g_wake2 0; wait; film2 wake
+echo "LQ 313 portrait"; adb shell svc power stayon true; adb shell settings put system user_rotation 1; sleep 7; look; grep -q "Skrin kunci CinematicOS" /tmp/u.xml && { adb shell input swipe 400 1000 400 300 300; sleep 4; }; for k in "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; t=${k#*:}; press Tetapan 0 3; shot ${n}p_set 0; side2 "Tema OS"; press "$t" 0 4; shot ${n}p_os 0; for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Mata\|Tema OS\|Cari tetapan" /tmp/u.xml || break; done; shot ${n}p_home 1; done; adb shell settings put system user_rotation 0; sleep 4
+fi
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v88b ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 1280x800 --bit-rate 3000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
