@@ -1,0 +1,22 @@
+# Enlarges the bedroom pictures in .github/upscale with the open Real-ESRGAN model (BSD licence) and puts the results on the branch "upscaled"
+name: upscale
+on:
+  push:
+    branches: [v66]
+    paths: ['.github/upscale/**', '.github/workflows/upscale.yml']
+permissions: { contents: write }
+jobs:
+  enlarge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q spandrel opencv-python-headless numpy
+          curl -fsSL -o m.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
+          sha256sum m.pth
+          python .github/upscale/run.py
+      - run: |
+          git config user.name upscale; git config user.email upscale@users.noreply.github.com
+          git checkout --orphan upscaled; git rm -rqf --cached . ; git add -f out/*.jpg; git commit -qm "Enlarged bedroom pictures"; git push -f origin upscaled
