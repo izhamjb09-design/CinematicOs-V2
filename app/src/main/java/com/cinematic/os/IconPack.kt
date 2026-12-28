@@ -96,22 +96,24 @@ fun IconShapeSettings(samples: List<App>, look: IconLook, cards: Boolean, round:
 fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /** A card also when it is small */ card: Boolean = false) {
     val pack = LocalIconPack.current
     val icon = app.icon
-    val look = LocalIconLook.current
+    val skin = CinematicThemeEngine.now; val look = LocalIconLook.current.let { if (skin == Skin.ORIGINAL) it else it.copy(round = CinematicThemeEngine.corner(it.round)) }
+    val mark = if (skin == Skin.NOTHING) rememberMark(app) else null
     // Tiny icons in lists stay plain: a card with a name would be unreadable there
     if (isCardPack(pack) && (card || size >= 50.dp)) {
         // Android TV card: one calm surface, the logo always at the same visual weight
         val own = remember(app.color) { calmCard(app.color) }
         val paper = when (pack) { 9 -> Color(0xFF1D2027); 10 -> Color(0xFFF3F4F6); 11 -> Color.White.copy(alpha = .15f); 13 -> lerp(MaterialTheme.colorScheme.primary, Color(0xFF101A38), .45f); else -> own }
-        val ink = if (pack != 11 && paper.luminance() > .45f) Color(0xFF22252B) else Color.White
+        val dressed = if (skin == Skin.ORIGINAL) null else remember(own, skin) { CinematicThemeEngine.card(own) }
+        val ink = dressed?.second ?: if (pack != 11 && paper.luminance() > .45f) Color(0xFF22252B) else Color.White
         val width = size * look.ratio
         val shape = look.corner(size)
-        if (pack == 12) { ClearIcon(app, width, size, size / 2 * (look.round.coerceIn(0, 100) / 100f), modifier.semantics(mergeDescendants = true) { label?.let { contentDescription = it } }); return }
+        if (pack == 12 && skin == Skin.ORIGINAL) { ClearIcon(app, width, size, size / 2 * (look.round.coerceIn(0, 100) / 100f), modifier.semantics(mergeDescendants = true) { label?.let { contentDescription = it } }); return }
         val fill = remember(paper) { if (pack == 11) SolidColor(paper) else if (pack >= 12) Brush.linearGradient(listOf(lerp(paper, Color.White, .35f).copy(alpha = .8f), paper.copy(alpha = .64f), lerp(paper, Color.White, .2f).copy(alpha = .72f))) else Brush.verticalGradient(listOf(lerp(paper, Color.White, .1f), paper, lerp(paper, Color.Black, .1f))) }
-        Box(modifier.size(width, size).clip(shape).background(fill).then(if (pack >= 12) Modifier.drawWithContent { drawContent(); glassEdge(look.round / 100f) } else Modifier.border(1.dp, Color.White.copy(alpha = .12f), shape))
+        Box(modifier.size(width, size).clip(shape).background(dressed?.first ?: fill).then(if (skin == Skin.NOTHING) Modifier.border(1.dp, Color.White.copy(alpha = .3f), shape) else if (pack >= 12 && skin == Skin.ORIGINAL || skin == Skin.IOS) Modifier.drawWithContent { drawContent(); glassEdge(look.round / 100f) } else Modifier.border(1.dp, Color.White.copy(alpha = .12f), shape))
             .semantics(mergeDescendants = true) { label?.let { contentDescription = it } }, Alignment.Center) {
             val banner = app.banner
-            val art = app.logo ?: icon
-            val tile = app.logo == null || app.tile
+            val art = mark ?: app.logo ?: icon
+            val tile = mark == null && (app.logo == null || app.tile)
             // Equal area instead of equal height: a wide logo and a square one look the same size
             @Composable fun logo(weight: Float, widest: Dp) {
                 val aspect = art.width / art.height.coerceAtLeast(1).toFloat()
@@ -122,7 +124,7 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
                 val h = side / root * fit
                 Image(art, null, Modifier.size(w, h).then(if (tile) Modifier.clip(RoundedCornerShape(h * .24f)) else Modifier), filterQuality = FilterQuality.Medium)
             }
-            if (banner != null && pack == 8 && look.form == 0) Image(banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (banner != null && pack == 8 && look.form == 0 && skin != Skin.NOTHING) Image(banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else if (look.name == 1 && look.form < 2) {
                 // A 4:3 card has little room, so its sign and edges give some to the name
                 val slim = look.form == 1; val side = if (slim) size * (.075f + look.round * .0007f) else size * (.12f + look.round * .0012f); val nook = if (slim) .42f else .5f; val gap = if (slim) .06f else .1f
@@ -140,6 +142,7 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
         }
         return
     }
+    if (skin == Skin.NOTHING) { Box(modifier.size(if (pack == 7) size * 1.5f else size, size).clip(look.corner(size)).background(Color(0xFF101010)).border(1.dp, Color.White.copy(alpha = .3f), look.corner(size)).semantics(mergeDescendants = true) { label?.let { contentDescription = it } }, Alignment.Center) { if (mark != null) Image(mark, null, Modifier.size(size * .56f)) }; return }
     val accent = MaterialTheme.colorScheme.primary
     val gold = Color(0xFFF4C95D)
     val shape = look.corner(size)

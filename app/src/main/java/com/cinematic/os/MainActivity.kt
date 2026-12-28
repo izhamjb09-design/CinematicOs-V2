@@ -228,34 +228,35 @@ class MainActivity : ComponentActivity() {
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
-        ClimateLink.start(this); AcClock.start(this); Helpers.start(this)
+        ClimateLink.start(this); AcClock.start(this); Helpers.start(this); Opening.start(this)
         setContent(window.decorView.speedRecomposer(this)) {
             val prefs by vm.prefs.collectAsState()
             SideEffect { malay = prefs.english == 0 }
             // A new theme or wallpaper waits a moment, until a picture of the old one lies on top; that one then opens from the finger
             val want = prefs.glass to prefs.theme; var worn by remember { mutableStateOf<Pair<String, Int>?>(null) }; var spread by remember { mutableStateOf<Spread?>(null) }
-            fun looks(p: Pair<String, Int>) = GlassLook.decode(p.first).let { l -> listOf(l.shade, l.wall, l.home, l.kind, l.style, l.scheme, p.second) }
+            fun looks(p: Pair<String, Int>) = GlassLook.decode(p.first).let { l -> listOf(l.shade, l.wall, l.home, l.kind, l.style, l.scheme, l.skin, l.skins, p.second) }
             val calmLook = SysConfig.decode(prefs.sys).motion.let { it == Moving.OFF || it == Moving.REDUCED }
             val plain = worn == null || worn == want || calmLook || looks(want) == looks(worn!!); val dress = if (plain) want else worn!!
             if (plain) SideEffect { if (prefs !== Prefs.FIRST) worn = want } else LaunchedEffect(want) { shot(this@MainActivity, .6f) { b -> if (b != null && vm.visible) spread = Spread(b, if (pressedAt == Offset.Zero) Offset(window.decorView.width / 2f, window.decorView.height / 2f) else pressedAt); worn = want }; delay(400); worn = want }
             val theme = themes.getOrElse(dress.second) { themes[0] }
             val sys = remember(prefs.sys) { SysConfig.decode(prefs.sys) }
-            SideEffect { Radius.part = sys.radius / 100f; MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
+            SideEffect { Radius.part = sys.radius / 100f * CinematicThemeEngine.round; MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
             // A bedroom that was chosen follows the hour; any other wallpaper stays
             val bedNow by produceState("", Helpers.now.room) { while (Helpers.now.room) { val n = java.time.LocalTime.now(); val m = n.hour * 60 + n.minute; value = roomAt(m); delay(roomLeft(m) * 60_000L - n.second * 1000L + 500) }; value = "" }
-            val look = remember(dress.first, bedNow) { GlassLook.decode(dress.first).let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it } }
+            val look = remember(dress.first, bedNow) { GlassLook.decode(dress.first).worn().let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it } }
+            val skin = look.skin; remember(skin) { CinematicThemeEngine.wear(this@MainActivity, skin); skin }
             val hour by produceState(java.time.LocalTime.now().hour, look.shade) { while (look.shade == Shade.TIME) { value = java.time.LocalTime.now().hour; delay(60_000) } }
             val bright = look.light(theme.light, hour, !androidx.compose.foundation.isSystemInDarkTheme())
             SideEffect { SpeedScale.scaleFactor = 100f / look.speed }
-            val colours = adapt(theme.shaded(bright), Vp(prefs.vp)).let { if (look.classic) it.classic(SCHEMES[look.scheme], bright) else it }.let { val own = if (look.accent != 0) Color(look.accent) else if (sys.accent > 0) Color(ACCENTS[sys.accent - 1]) else return@let it; val main = if (bright && own.luminance() > .35f) androidx.compose.ui.graphics.lerp(own, Color.Black, .45f) else own; it.copy(primary = main, onPrimary = if (main.luminance() > .3f) Color(0xFF0C1018) else Color.White) }
+            val colours = if (skin != Skin.ORIGINAL) CinematicThemeEngine.scheme(skin, bright) else adapt(theme.shaded(bright), Vp(prefs.vp)).let { if (look.classic) it.classic(SCHEMES[look.scheme], bright) else it }.let { val own = if (look.accent != 0) Color(look.accent) else if (sys.accent > 0) Color(ACCENTS[sys.accent - 1]) else return@let it; val main = if (bright && own.luminance() > .35f) androidx.compose.ui.graphics.lerp(own, Color.Black, .45f) else own; it.copy(primary = main, onPrimary = if (main.luminance() > .3f) Color(0xFF0C1018) else Color.White) }
             val density = LocalDensity.current
             val mods = remember(prefs.mods) { ModConfig.decode(prefs.mods) }
             val lockOn = remember(prefs.lock) { LockConfig.decode(prefs.lock).on }
             LaunchedEffect(prefs === Prefs.FIRST, lockOn) { if (prefs !== Prefs.FIRST) { Climate.load(prefs.air); LockGate.follow(this@MainActivity, lockOn) } }
             MaterialTheme(colours, AppShapes, AppType) {
                 CompositionLocalProvider(LocalLook provides look, LocalSys provides sys, LocalMods provides mods, LocalDensity provides androidx.compose.ui.unit.Density(density.density * sys.zoom / 100f, density.fontScale * look.words / 100f), LocalIconPack provides prefs.icons, LocalSongWall provides prefs.songWall, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
-                    LocalThemeTop provides if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.ground(bright)) {
-                Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { Launcher(); SpreadLayer(spread) { spread = null } }
+                    LocalThemeTop provides if (skin != Skin.ORIGINAL) CinematicThemeEngine.ground(skin, bright) else if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.ground(bright)) {
+                Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { OpeningClock(calmLook); OpeningScene(); Box(Modifier.openingHome()) { Launcher() }; OpeningOver(remember(prefs.lock) { LockConfig.decode(prefs.lock) }, prefs.city); SpreadLayer(spread) { spread = null } }
                 }
             }
         }
@@ -263,7 +264,7 @@ class MainActivity : ComponentActivity() {
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
     override fun onResume() { super.onResume(); if (goneAt > 0L) Diving.back++; lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); if (goneAt > 0L && leaving) Depth.back++; PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
-        android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard() }
+        android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard(); Opening.back(this) }
     @Deprecated("Every way of opening something from this screen ends here") override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { leave(); @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
     override fun onPause() { if (!leaving && !getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure) shot(this, .5f) { LockGate.behind = it; LockGate.behindAt = android.os.SystemClock.elapsedRealtime() } else LockGate.behind = null; vm.visible = false; goneAt = android.os.SystemClock.uptimeMillis(); EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
     /** When the launcher last stopped being in front; 0 while it is. */
@@ -287,7 +288,7 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
             vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 4000
-            backFromApp = 0L
+            backFromApp = 0L; if (Opening.act != Act.NONE && Opening.act != Act.READY) Opening.leave(this)
             vm.homes.intValue++ }
     }
     override fun onStart() { super.onStart(); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
@@ -458,9 +459,9 @@ class MainActivity : ComponentActivity() {
         Wallpaper(prefs.wall)
         // The theme shade sits under the live layers so they stay visible
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            if (look.classic) MaterialTheme.colorScheme.background else if (vp.on("color.on")) Color(vp.color("color.b", 0xFF3B2A6B)) else LocalThemeTop.current,
+            if (look.classic) MaterialTheme.colorScheme.background else if (look.skin != Skin.ORIGINAL) LocalThemeTop.current else if (vp.on("color.on")) Color(vp.color("color.b", 0xFF3B2A6B)) else LocalThemeTop.current,
             MaterialTheme.colorScheme.background).map { it.copy(alpha = if (prefs.wall.isEmpty()) 1f else .55f) })))
-        if (prefs.wall.isEmpty() && !look.classic) HomeLights(MaterialTheme.colorScheme.primary)
+        if (prefs.wall.isEmpty() && !look.classic && look.skin != Skin.NOTHING) HomeLights(MaterialTheme.colorScheme.primary)
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (sys.player == 8 && !look.classic) PosterBackdrop() else MusicTabWallpaper() }
@@ -684,6 +685,7 @@ class MainActivity : ComponentActivity() {
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
+                    "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
                     "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
                     "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "helpers" -> HelpersPage(host); "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)

@@ -1,0 +1,141 @@
+package com.cinematic.os
+
+import android.content.Context
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * The four identities of CinematicOS: Original, One UI 8, Nothing OS and iOS 27. This is the only place that says what each of them looks like.
+ * Parts of the launcher ask here for colours, letters and surfaces and keep their own place, size and order; only the settings have a layout for each.
+ */
+object CinematicThemeEngine {
+    /** The identity that is on now. Drawing code that has no composition around it reads it here. */
+    var now by mutableStateOf(Skin.ORIGINAL); private set
+    private var words: FontFamily? = null; private var heads: FontFamily? = null
+    /** Letters are read once for each identity. */
+    fun wear(c: Context, skin: Skin) { if (skin == now && (skin == Skin.ORIGINAL || words != null || skin == Skin.ONEUI)) return
+        words = if (skin == Skin.IOS || skin == Skin.NOTHING) OwnFonts.of(c, "Inter", 460) else null; heads = when (skin) { Skin.NOTHING -> OwnFonts.of(c, "Doto", 900); Skin.IOS -> OwnFonts.of(c, "Inter", 680); else -> null }; now = skin }
+    val plain get() = now == Skin.ORIGINAL
+    /** The dotted letters of Nothing OS, for large words and numbers only: small ones would be hard to read. */
+    val dots: FontFamily? get() = if (now == Skin.NOTHING) heads else null
+
+    // ---- Colours ----
+
+    @Composable
+    fun scheme(skin: Skin, bright: Boolean): ColorScheme { val main = accent(skin, bright)
+        val base = if (bright) lightColorScheme(primary = main, background = when (skin) { Skin.ONEUI -> Color(0xFFF2F5FA); Skin.NOTHING -> Color(0xFFF0F0F0); else -> Color(0xFFF2F2F7) }, onBackground = Color(0xFF15181F), onSurface = Color(0xFF15181F))
+            else darkColorScheme(primary = main, background = when (skin) { Skin.ONEUI -> Color(0xFF070C17); Skin.NOTHING -> Color.Black; else -> Color(0xFF0A0C15) })
+        return base.calm(ground(skin, bright)).copy(onPrimary = Color.White) }
+    fun accent(skin: Skin, bright: Boolean) = when (skin) { Skin.ONEUI -> if (bright) Color(0xFF1C69E8) else Color(0xFF5C9AFF); Skin.NOTHING -> Color(0xFFD81921); else -> if (bright) Color(0xFF007AFF) else Color(0xFF2F93FF) }
+    fun ground(skin: Skin, bright: Boolean) = when (skin) { Skin.ONEUI -> if (bright) Color(0xFFDCE8FC) else Color(0xFF16305F); Skin.NOTHING -> if (bright) Color(0xFFF0F0F0) else Color.Black; else -> if (bright) Color(0xFFE4E7F8) else Color(0xFF232A5C) }
+    /** Accent, middle and deep tone for modules and glass. Null leaves them to the colours of the theme. */
+    fun tint(light: Boolean): Tint? = if (now != Skin.NOTHING) null else Tint(light, if (light) Color(0xFF111111) else Color.White, if (light) Color(0xFFC9141C) else Color(0xFFFF4A50), Color(0xFFD81921), Color(0xFF9E1218))
+
+    // ---- Panels ----
+
+    /** Ground of a control that is on, and the mark on it. */
+    val face get() = when (now) { Skin.ONEUI -> Color(0xFF3E7DF6); Skin.NOTHING -> Color(0xFFD81921); else -> Color.White }
+    val faceInk get() = when (now) { Skin.ORIGINAL -> Color(0xFF1D5FC4); Skin.IOS -> Color(0xFF0A6BE0); else -> Color.White }
+    val link get() = when (now) { Skin.NOTHING -> Color(0xFFD81921); Skin.IOS -> Color(0xFF0A84FF); Skin.ONEUI -> Color(0xFF3E7DF6); else -> Color(0xFF2F7BEA) }
+    /** What a standing bar is filled with, and the mark that lies on the filling. */
+    val fill get() = if (now == Skin.ONEUI) Color(0xFF6BA2FF) else Color.White.copy(alpha = .95f)
+    val fillInk get() = if (now == Skin.ONEUI) Color(0xFF0E1E3D) else if (now == Skin.NOTHING) Color.Black else Color(0xFF5A606E)
+    /** The mark of the chosen tab. Null keeps the launcher's own. */
+    val mark get() = when (now) { Skin.ONEUI -> Color(0xFF3E7DF6); Skin.NOTHING -> Color(0xFFD81921); else -> null }
+    val switchOn get() = if (now == Skin.IOS) Color(0xFF34C759) else null
+    /** Pictures and icons of other apps lose their colours in Nothing OS. */
+    val grey: ColorFilter? get() = if (now == Skin.NOTHING) GREY else null
+    /** The bedroom behind Home stays the same picture in a light that goes with the identity. */
+    val room: ColorFilter? get() = when (now) { Skin.NOTHING -> DUSK; Skin.ONEUI -> BLUE; else -> null }
+    private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    private val DUSK = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(.19f, .37f, .07f, 0f, 0f, .19f, .37f, .07f, 0f, 0f, .19f, .37f, .07f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
+    private val BLUE = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(.80f, .06f, .02f, 0f, 0f, .02f, .90f, .04f, 0f, 2f, .04f, .08f, 1f, 0f, 14f, 0f, 0f, 0f, 1f, 0f)))
+    /** Round corners as a part of the usual ones. */
+    val round get() = when (now) { Skin.ONEUI -> 1.12f; Skin.IOS -> 1.1f; else -> 1f }
+
+    // ---- Letters ----
+
+    fun type(t: Typography): Typography { if (plain) return t; val w = words; val h = heads ?: words
+        fun TextStyle.body() = copy(fontFamily = w ?: fontFamily); fun TextStyle.head(weight: FontWeight, close: Float) = copy(fontFamily = h ?: fontFamily, fontWeight = weight, letterSpacing = close.sp)
+        val bold = if (now == Skin.ONEUI) FontWeight.Bold else FontWeight.SemiBold; val near = when (now) { Skin.NOTHING -> 0f; Skin.IOS -> -.5f; else -> -.2f }
+        return t.copy(displayLarge = t.displayLarge.head(bold, near), displayMedium = t.displayMedium.head(bold, near), displaySmall = t.displaySmall.head(bold, near), headlineLarge = t.headlineLarge.head(bold, near), headlineMedium = t.headlineMedium.head(bold, near), headlineSmall = t.headlineSmall.head(bold, near), titleLarge = t.titleLarge.head(bold, near * .5f),
+            titleMedium = t.titleMedium.body(), titleSmall = t.titleSmall.body(), bodyLarge = t.bodyLarge.body(), bodyMedium = t.bodyMedium.body(), bodySmall = t.bodySmall.body(), labelLarge = t.labelLarge.body(), labelMedium = t.labelMedium.body(), labelSmall = t.labelSmall.body()) }
+
+    // ---- App icons ----
+
+    /** Card of an app in this identity: its ground, the colour of its words and its corners. The card keeps the size it had. */
+    fun card(own: Color): Pair<Brush, Color> = when (now) {
+        Skin.NOTHING -> SolidColor(Color(0xFF101010)) to Color.White
+        Skin.ONEUI -> lerp(own, Color(0xFF3E7DF6), .16f).let { Brush.linearGradient(listOf(lerp(it, Color.White, .26f), it, lerp(it, Color.Black, .06f))) to if (it.luminance() > .5f) Color(0xFF1B2333) else Color.White }
+        else -> own.let { Brush.linearGradient(listOf(lerp(it, Color.White, .38f).copy(alpha = .86f), it.copy(alpha = .72f), lerp(it, Color.White, .2f).copy(alpha = .8f))) to if (it.luminance() > .6f) Color(0xFF22252B) else Color.White } }
+    fun corner(round: Int) = when (now) { Skin.ONEUI -> maxOf(round, 52); Skin.IOS -> maxOf(round, 46); Skin.NOTHING -> maxOf(round, 40); else -> round }
+}
+
+/** The wallpapers that belong to the identities. */
+fun DrawScope.skinPaper(id: String, light: Boolean) { val w = size.width; val h = size.height
+    fun spot(c: Color, x: Float, y: Float, r: Float) = drawRect(Brush.radialGradient(listOf(c, Color.Transparent), Offset(w * x, h * y), maxOf(w, h) * r))
+    when (id) {
+        "oneui" -> { drawRect(if (light) Color(0xFFE6EEFC) else Color(0xFF0A1836)); spot(if (light) Color(0xFFB4D0FF) else Color(0xFF2E6BDD), .88f, .02f, .62f); spot(if (light) Color(0xFFCFE4FF) else Color(0xFF1C479C), .02f, .98f, .6f); spot(if (light) Color(0xFFF7FAFF) else Color(0xFF17397E), .42f, .38f, .34f)
+            val p = Path().apply { moveTo(-w * .05f, h * .78f); cubicTo(w * .3f, h * .45f, w * .55f, h * 1.02f, w * 1.05f, h * .5f); lineTo(w * 1.05f, h * 1.1f); lineTo(-w * .05f, h * 1.1f); close() }; drawPath(p, Brush.linearGradient(listOf(Color(if (light) 0x66FFFFFF else 0x333F83F5), Color.Transparent), Offset(0f, h * .45f), Offset(w, h))) }
+        "dots" -> { drawRect(if (light) Color(0xFFF0F0F0) else Color.Black); val s = 22.dp.toPx(); val r = 1.1.dp.toPx(); val c = if (light) Color(0x24000000) else Color(0x24FFFFFF); val all = ArrayList<Offset>(); var y = s / 2; while (y < h) { var x = s / 2; while (x < w) { all += Offset(x, y); x += s }; y += s }; drawPoints(all, PointMode.Points, c, r * 2, StrokeCap.Round); drawCircle(Color(0xFFD81921), r * 2.6f, Offset((w * .93f / s).toInt() * s + s / 2, (h * .1f / s).toInt() * s + s / 2)) }
+        else -> { drawRect(if (light) Color(0xFFE8EBFA) else Color(0xFF10132E)); spot(if (light) Color(0xFFBFD0FF) else Color(0xFF3D63E8), .12f, .1f, .55f); spot(if (light) Color(0xFFE3C6FA) else Color(0xFF8A4FD8), .92f, .3f, .5f); spot(if (light) Color(0xFFC9ECFA) else Color(0xFF1C8FB8), .5f, 1.05f, .5f); spot(if (light) Color(0xFFFBD9EC) else Color(0xFFB0529C), .98f, .98f, .34f) }
+    } }
+/** The person's theme as a wallpaper: its ground with two soft lights of its accent. The same on the start page, the opening and the lock screen. */
+fun DrawScope.themePaper(ground: Color, accent: Color, light: Boolean) { val w = size.width; val h = size.height; fun spot(c: Color, x: Float, y: Float, r: Float) = drawRect(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), Offset(w * x, h * y), maxOf(w, h) * r))
+    if (CinematicThemeEngine.now == Skin.NOTHING) return skinPaper("dots", light)
+    drawRect(if (light) lerp(ground, Color.White, .35f) else lerp(ground, Color.Black, .38f)); spot(lerp(ground, accent, if (light) .34f else .62f).copy(alpha = if (light) .75f else .8f), .82f, .04f, .7f); spot(lerp(ground, accent, if (light) .22f else .34f).copy(alpha = .95f), .08f, 1.04f, .68f); spot(if (light) Color(0xB3FFFFFF) else lerp(ground, accent, .14f).copy(alpha = .7f), .4f, .3f, .4f) }
+
+// ---- Choosing one ----
+
+/** A small picture of an identity: bar, card, switches and dock in its colours. */
+@Composable
+private fun SkinPicture(s: Skin, modifier: Modifier) { val c = LocalContext.current; val head = remember(s) { when (s) { Skin.NOTHING -> OwnFonts.of(c, "Doto", 900); Skin.ONEUI -> FontFamily.SansSerif; else -> OwnFonts.of(c, "Inter", 600) } }
+    Box(modifier.clip(RoundedCornerShape(18.dp))) { if (s == Skin.ORIGINAL) PaperPicture("room", small = true) else Canvas(Modifier.fillMaxSize()) { skinPaper(when (s) { Skin.ONEUI -> "oneui"; Skin.NOTHING -> "dots"; else -> "liquid" }, false) }
+        val card = when (s) { Skin.ONEUI -> Color(0xD9202C48); Skin.NOTHING -> Color(0xF20E0E0E); else -> Color(0x40FFFFFF) }; val line = when (s) { Skin.NOTHING -> Color(0x6BFFFFFF); Skin.ONEUI -> Color(0x14FFFFFF); else -> Color(0x73FFFFFF) }; val on = when (s) { Skin.ONEUI -> Color(0xFF3E7DF6); Skin.NOTHING -> Color(0xFFD81921); else -> Color.White }; val round = if (s == Skin.NOTHING) 12.dp else 14.dp
+        @Composable fun pane(m: Modifier, inner: @Composable BoxScope.() -> Unit = {}) = Box(m.clip(RoundedCornerShape(round)).background(card).border(1.dp, line, RoundedCornerShape(round)), Alignment.Center, content = inner)
+        Column(Modifier.fillMaxSize().padding(12.dp), Arrangement.SpaceBetween) {
+            pane(Modifier.size(112.dp, 20.dp)) { Row(Modifier.fillMaxWidth().padding(3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Box(Modifier.size(26.dp, 14.dp).clip(CircleShape).background(on)); repeat(4) { Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xB3FFFFFF))) } } }
+            Text("20:43", color = Color.White, fontFamily = head, fontWeight = if (s == Skin.ONEUI) FontWeight.Bold else null, fontSize = 30.sp, lineHeight = 32.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { repeat(4) { i -> Box(Modifier.size(26.dp).clip(if (s == Skin.NOTHING) CircleShape else RoundedCornerShape(9.dp)).background(if (i == 0) on else card).border(1.dp, line, if (s == Skin.NOTHING) CircleShape else RoundedCornerShape(9.dp))) } } } } }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OsThemePage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOLLOW)
+    SetGroup(say("OS theme", "Tema OS"), SetKind.OWN, say("Only the look changes. Places, sizes, apps, widgets and gestures stay as they are; the settings alone get a layout of their own. Your own look is kept and comes back with Original.", "Hanya rupa yang berubah. Kedudukan, saiz, app, widget dan gerak isyarat kekal; hanya Tetapan ada susun atur sendiri. Rupa awak sendiri disimpan dan kembali bila pilih Original.")) {
+        Skin.entries.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(14.dp)) { row.forEach { s -> val on = l.skin == s
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(t.ink.copy(alpha = .07f)).then(if (on) Modifier.border(2.5.dp, t.accent, RoundedCornerShape(24.dp)) else Modifier).clickable { if (!on) h.glass(l.copy(skin = s)) }.semantics(mergeDescendants = true) { selected = on; role = Role.RadioButton }.padding(12.dp), Arrangement.spacedBy(10.dp)) { SkinPicture(s, Modifier.fillMaxWidth().height(150.dp)); Say(s.title, 16, t.ink, Modifier.padding(start = 4.dp), FontWeight.SemiBold) } } } } }
+    if (l.skin != Skin.ORIGINAL) SetGroup(l.skin.title, SetKind.OWN, say("Kept for this theme alone.", "Disimpan untuk tema ini sahaja.")) { val all = listOf(Shade.DARK, Shade.LIGHT, Shade.SYSTEM, Shade.TIME)
+        PanelChoice(say("Light or dark", "Cerah atau gelap"), listOf(say("Dark", "Gelap"), say("Light", "Cerah"), say("As the tablet", "Ikut tablet"), say("By clock, 7 to 19", "Ikut jam, 7 hingga 19")), all.indexOf(l.shade)) { h.glass(l.copy(shade = all[it])) }
+        PanelRow(say("Wallpaper of Apps and Settings", "Kertas dinding Apps dan Tetapan"), paper(l.wall)?.name ?: say("Your picture", "Gambar awak")) { h.go("wallpapers") } }
+    SetGroup(note = say("Inspired by those systems, drawn by CinematicOS. Not made or approved by Samsung, Nothing or Apple.", "Berinspirasikan sistem tersebut, dilukis oleh CinematicOS. Bukan buatan atau kelulusan Samsung, Nothing atau Apple.")) { PanelRow(say("Opening", "Pembukaan"), say("It takes the colours of this theme", "Ia ikut warna tema ini")) { h.go("opening") } }
+}
+
+/** What makes the launcher easier to see, hear and press. Everything here is also found on its own page. */
+@Composable
+fun AccessPage(h: SetHost) { val l = LocalLook.current; val sys = LocalSys.current; val c = LocalContext.current
+    SetGroup(say("Seeing", "Penglihatan"), SetKind.OWN) { SetSlider(say("Text size", "Saiz tulisan"), l.words, 80..130) { h.glass(l.copy(words = it)) }; PanelRow(say("Interface size", "Saiz antara muka"), "${sys.zoom}%") { h.go("screen") } }
+    SetGroup(say("Movement", "Gerakan"), SetKind.OWN) { PanelSwitch(say("Reduce motion", "Kurangkan gerakan"), say("Panels only fade, the background stands still", "Panel hanya pudar, latar tidak bergerak"), sys.motion == Moving.REDUCED || sys.motion == Moving.OFF) { on -> h.sys(sys.copy(motion = if (on) Moving.REDUCED else Moving.FULL)) }; SetSlider(say("Animation speed", "Kelajuan animasi"), l.speed, 50..200) { h.glass(l.copy(speed = it)) } }
+    SetGroup(say("Touch and voice", "Sentuhan dan suara"), SetKind.OWN) { PanelRow(say("Touch and voice", "Sentuhan dan suara"), say("Ripple, voice command", "Riak, arahan suara")) { h.go("touch") } }
+    SetGroup("Android", SetKind.ANDROID) { PanelLink(say("Android accessibility", "Kebolehcapaian Android"), say("Screen reader, magnifier and more", "Pembaca skrin, pembesar dan lain-lain")) { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } } }
+}

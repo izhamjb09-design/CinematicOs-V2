@@ -89,14 +89,15 @@ fun SheetParts(sheet: Sheet, plan: SheetPlan, places: Map<String, State<Offset>>
 private fun ease(k: Float): Float { val c = k.coerceIn(0f, 1f); return c * c * (3f - 2f * c) }
 
 @Composable
-fun SheetText(text: String, size: Float, modifier: Modifier = Modifier, color: Color = Color.White, weight: FontWeight = FontWeight.Medium, lines: Int = 1, align: TextAlign? = null) { val s = with(LocalDensity.current) { size.dp.toSp() }; Text(text, modifier, color, s, fontWeight = weight, lineHeight = s * 1.3f, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align) }
+fun SheetText(text: String, size: Float, modifier: Modifier = Modifier, color: Color = Color.White, weight: FontWeight = FontWeight.Medium, lines: Int = 1, align: TextAlign? = null) { val s = with(LocalDensity.current) { size.dp.toSp() }; Text(text, modifier, color, s, fontFamily = if (size >= 24f) CinematicThemeEngine.dots else null, fontWeight = weight, lineHeight = s * 1.3f, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align) }
 val SHEET_SOFT = Color.White.copy(alpha = .82f)
-private val BLUE9 = Color(0xFF1D5FC4)
+private val BLUE9 get() = CinematicThemeEngine.faceInk
+private val FACE get() = CinematicThemeEngine.face
 
 /** Wi-Fi and Bluetooth: the round mark switches, the words open more. */
 @Composable
 fun LinkTile(sheet: Sheet, icon: String, name: String, state: String, on: Boolean, modifier: Modifier, act: () -> Unit, more: () -> Unit) = Row(modifier.fillMaxSize().glassPane(28.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) Color(0xFF2F7BEA) else Color.White.copy(alpha = .17f)).clickable(onClick = act).semantics { contentDescription = "$name, $state" }, Alignment.Center) { GlassIcon(icon, 25.dp) }
+    Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) CinematicThemeEngine.link else Color.White.copy(alpha = .17f)).clickable(onClick = act).semantics { contentDescription = "$name, $state" }, Alignment.Center) { GlassIcon(icon, 25.dp) }
     Row(Modifier.weight(1f).fillMaxHeight().clickable(onClick = more).semantics(mergeDescendants = true) { contentDescription = name + say(", more", ", lagi") }.padding(start = 11.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { SheetText(name, 15.5f, weight = FontWeight.SemiBold); SheetText(state, 13f, color = SHEET_SOFT, weight = FontWeight.Normal) }; Box(Modifier.graphicsLayer { alpha = sheet.grown }.layout { m, c -> val b = m.measure(c); layout((b.width * sheet.grown).roundToInt(), b.height) { b.place(0, 0) } }) { GlassIcon("right", 17.dp, SHEET_SOFT) } } }
 
 /** A bar that stands up and fills with white. */
@@ -106,7 +107,7 @@ fun StandBar(icon: String, name: String, value: Float, modifier: Modifier, hold:
     Box(modifier.fillMaxSize().glassPane(28.dp).semantics { contentDescription = "$name ${(value * 100).roundToInt()}%"; progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f); setProgress { v -> send(v.coerceIn(0f, 1f), true); true } }
         .pointerInput(Unit) { detectTapGestures(onLongPress = { more() }) { send((1f - it.y / size.height).coerceIn(0f, 1f), true) } }
         .pointerInput(Unit) { detectVerticalDragGestures({ at = now }, { send(at, true) }, { send(at, true) }) { c, d -> c.consume(); at = (at - d / size.height).coerceIn(0f, 1f); send(at, false) } }
-        .drawBehind { val h = size.height * shown; drawRect(Color.White.copy(alpha = .95f), Offset(0f, size.height - h), Size(size.width, h)) }, Alignment.BottomCenter) { GlassIcon(icon, 27.dp, if (shown > .2f) Color(0xFF5A606E) else Color.White, Modifier.padding(bottom = 20.dp)) } }
+        .drawBehind { val h = size.height * shown; drawRect(CinematicThemeEngine.fill, Offset(0f, size.height - h), Size(size.width, h)) }, Alignment.BottomCenter) { GlassIcon(icon, 27.dp, if (shown > .2f) CinematicThemeEngine.fillInk else Color.White, Modifier.padding(bottom = 20.dp)) } }
 
 /** The song. Its picture grows with the panel. */
 @Composable
@@ -118,7 +119,7 @@ fun SongTile(sheet: Sheet, modifier: Modifier, cover: @Composable () -> Unit, ti
 /** A round shortcut with its name below once the panel is large. In edit it can be dragged or taken away. */
 @Composable
 fun SheetKey(sheet: Sheet, t: String, name: String, on: Boolean, able: Boolean, edit: Boolean, modifier: Modifier, act: () -> Unit, hold: () -> Unit, drag: (Offset, Boolean) -> Unit) { val press by rememberUpdatedState(act); val long by rememberUpdatedState(hold); val move by rememberUpdatedState(drag); val touch = remember { MutableInteractionSource() }; val down by touch.collectIsPressedAsState(); val z by animateFloatAsState(if (down) .9f else 1f, spring(.5f, 600f), label = "key"); val face by animateFloatAsState(if (on) 1f else 0f, tween(180), label = "face")
-    Layout({ Box(Modifier.graphicsLayer { scaleX = z; scaleY = z }.glassPane(60.dp).drawBehind { if (face > 0f) drawRect(Color.White.copy(alpha = face)) }, Alignment.Center) { GlassIcon(t, 27.dp, if (on) BLUE9 else Color.White.copy(alpha = if (able) 1f else .45f)) }
+    Layout({ Box(Modifier.graphicsLayer { scaleX = z; scaleY = z }.glassPane(60.dp).drawBehind { if (face > 0f) drawRect(FACE.copy(alpha = face)) }, Alignment.Center) { GlassIcon(t, 27.dp, if (on) BLUE9 else Color.White.copy(alpha = if (able) 1f else .45f)) }
         SheetText(name, 12f, Modifier.graphicsLayer { alpha = sheet.grown * 2f - 1f }, weight = FontWeight.Medium, align = TextAlign.Center); if (edit) Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFFF1F2F5)), Alignment.Center) { Box(Modifier.size(11.dp, 2.5.dp).background(Color(0xFF20232C))) } },
         modifier.semantics(mergeDescendants = true) { contentDescription = name; selected = on; role = Role.Button; onClick { press(); true } }.then(if (edit) Modifier.pointerInput(t) { detectTapGestures { press() } }.pointerInput(t) { var sum = Offset.Zero; detectDragGestures({ sum = Offset.Zero }, { move(sum, true) }, { move(Offset.Zero, true) }) { c, d -> c.consume(); sum += d; move(sum, false) } } else Modifier.pointerInput(t) { detectTapGestures(onLongPress = { long() }) { press() } })) { m, c -> val s = c.maxWidth; val a = m[0].measure(Constraints.fixed(s, c.maxHeight)); val n = m[1].measure(Constraints(maxWidth = s + 28.dp.roundToPx())); val e = m.getOrNull(2)?.measure(Constraints())
         layout(s, c.maxHeight) { a.place(0, 0); n.place((s - n.width) / 2, c.maxHeight + 5.dp.roundToPx()); e?.place(-4.dp.roundToPx(), -4.dp.roundToPx()) } } }
@@ -128,17 +129,17 @@ fun AirTile(modifier: Modifier) { val c = LocalContext.current; val s = Climate.
     Row(modifier.fillMaxSize().glassPane(28.dp).padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.width(74.dp)) { SheetText("Aircond", 14f, weight = FontWeight.SemiBold); SheetText(if (s.on) modeName(s.mode) else say("Off", "Tutup"), 13f, color = SHEET_SOFT, weight = FontWeight.Normal) }
         @Composable fun step(icon: String, name: String, by: Int) = Box(Modifier.size(42.dp).clip(CircleShape).clickable { Climate.step(c, by) }.semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 20.dp, Color.White, 2.3f) }
         Row(Modifier.weight(1f), Arrangement.SpaceBetween, Alignment.CenterVertically) { step("minus", say("Cooler", "Lebih sejuk"), -1); SheetText("${s.degrees}°", 27f, weight = FontWeight.Normal); step("plus", say("Warmer", "Lebih panas"), 1) }
-        Box(Modifier.size(42.dp).clip(CircleShape).background(if (s.on) Color.White else Color.White.copy(alpha = .17f)).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Matikan aircond") else say("Turn the aircond on", "Pasang aircond") }, Alignment.Center) { ModIcon("power", 21.dp, if (s.on) BLUE9 else Color.White, 2.1f) } } }
+        Box(Modifier.size(42.dp).clip(CircleShape).background(if (s.on) FACE else Color.White.copy(alpha = .17f)).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Matikan aircond") else say("Turn the aircond on", "Pasang aircond") }, Alignment.Center) { ModIcon("power", 21.dp, if (s.on) BLUE9 else Color.White, 2.1f) } } }
 @Composable
 fun MoodRow(modifier: Modifier, after: () -> Unit) { val c = LocalContext.current; val scope = rememberCoroutineScope()
     Row(modifier.fillMaxSize(), Arrangement.SpaceBetween) { Mood.entries.forEach { m -> val on = Moods.now == m; Column(Modifier.width(69.dp).clickable(remember { MutableInteractionSource() }, null) { scope.launch { Moods.run(c, m); after() } }.semantics(mergeDescendants = true) { selected = on; contentDescription = m.title }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(58.dp).glassPane(30.dp).then(if (on) Modifier.background(Color.White) else Modifier), Alignment.Center) { ModIcon(m.icon, 22.dp, if (on) BLUE9 else Color.White) }; SheetText(m.title, 11.5f, align = TextAlign.Center) } } } }
+        Box(Modifier.size(58.dp).glassPane(30.dp).then(if (on) Modifier.background(FACE) else Modifier), Alignment.Center) { ModIcon(m.icon, 22.dp, if (on) BLUE9 else Color.White) }; SheetText(m.title, 11.5f, align = TextAlign.Center) } } } }
 @Composable
 fun SheetGrip(sheet: Sheet, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { sheet.to(if (sheet.goal == 2) 1 else 2) }.semantics { contentDescription = if (sheet.goal == 2) say("Make the panel smaller", "Kecilkan panel") else say("Make the panel larger", "Kembangkan panel") }, Alignment.Center) { Box(Modifier.size(52.dp, 5.dp).clip(CircleShape).background(Color.White.copy(alpha = .8f))) }
 @Composable
 fun SheetPill(text: String, modifier: Modifier = Modifier, press: () -> Unit) = Box(modifier.height(44.dp).glassPane(22.dp).clickable(onClick = press).padding(horizontal = 20.dp), Alignment.Center) { SheetText(text, 15f, weight = FontWeight.SemiBold) }
 @Composable
-fun SheetRound(icon: String, name: String, on: Boolean = false, press: () -> Unit) = Box(Modifier.size(44.dp).glassPane(22.dp).then(if (on) Modifier.background(Color.White) else Modifier).clickable(onClick = press).semantics { contentDescription = name }, Alignment.Center) { if (icon == "edit") GlassIcon(icon, 19.dp) else LineIcon(icon, if (on) BLUE9 else Color.White, 19.dp) }
+fun SheetRound(icon: String, name: String, on: Boolean = false, press: () -> Unit) = Box(Modifier.size(44.dp).glassPane(22.dp).then(if (on) Modifier.background(FACE) else Modifier).clickable(onClick = press).semantics { contentDescription = name }, Alignment.Center) { if (icon == "edit") GlassIcon(icon, 19.dp) else LineIcon(icon, if (on) BLUE9 else Color.White, 19.dp) }
 /** Only where it can be used: buttons that fade in with the larger panel do not take touches before. */
 @Composable
 fun WhenGrown(sheet: Sheet, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) { val here by remember { derivedStateOf { sheet.grown > .5f } }; if (here) Row(modifier.graphicsLayer { alpha = sheet.grown * 2f - 1f }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content) }

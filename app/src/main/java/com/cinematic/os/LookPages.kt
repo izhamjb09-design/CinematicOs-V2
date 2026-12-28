@@ -71,8 +71,11 @@ fun StudioPage(h: SetHost, lock: LockConfig, editLock: () -> Unit, widgets: () -
 /** Two themes, light or dark, the glass and its parts, with a small picture of the result that changes with every setting. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AppearancePage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOLLOW)
+fun AppearancePage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOLLOW); val own = l.skin == Skin.ORIGINAL
     Sample(l)
+    // An OS theme brings its own colours, glass and shadow; what it decides itself is not offered here as if it still did something
+    if (!own) SetGroup(l.skin.title, SetKind.OWN, say("This theme sets colours, glass and shadow itself. Yours come back with CinematicOS Original.", "Tema ini menetapkan warna, kaca dan bayang sendiri. Pilihan awak kembali dengan CinematicOS Original.")) { PanelRow(say("OS theme", "Tema OS"), l.skin.title) { h.go("ostheme") } }
+    if (own) {
     SetGroup(say("Theme", "Tema"), SetKind.OWN, say("Everything works the same in both. The change is immediate and stays after a restart.", "Semua fungsi sama dalam kedua-duanya. Ia bertukar serta-merta dan kekal selepas restart.")) {
         Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) { listOf(Style.GLASS to "Liquid Glass", Style.CLASSIC to say("Classic Theme", "Tema Klasik")).forEach { (v, n) -> val on = l.style == v; val shape = RoundedCornerShape(20.dp)
             Row(Modifier.weight(1f).clip(shape).background(t.ink.copy(alpha = .08f)).then(if (on) Modifier.border(2.5.dp, t.accent, shape) else Modifier).clickable { h.glass(l.copy(style = v)) }.padding(12.dp).semantics(mergeDescendants = true) { selected = on; role = Role.RadioButton }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -91,19 +94,21 @@ fun AppearancePage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.
         SetSlider(say("Panel opacity", "Kelegapan panel"), l.body, 0..100) { h.glass(l.copy(body = it)) }
         SetSlider(say("Light on the edge", "Cahaya di tepi"), l.shine, 0..100) { h.glass(l.copy(shine = it)) }
     }
+    }
     SetGroup(say("Shape", "Bentuk"), SetKind.OWN) { val sys = LocalSys.current
-        SetSlider(say("Corner radius", "Bucu bulat"), sys.radius, 50..150) { h.sys(sys.copy(radius = it)) }; SetSlider(say("Shadow", "Bayang"), l.shadow, 0..100) { h.glass(l.copy(shadow = it)) } }
+        SetSlider(say("Corner radius", "Bucu bulat"), sys.radius, 50..150) { h.sys(sys.copy(radius = it)) }; if (own) SetSlider(say("Shadow", "Bayang"), l.shadow, 0..100) { h.glass(l.copy(shadow = it)) } }
     SetGroup(say("Words and movement", "Tulisan dan gerakan"), SetKind.OWN) {
         SetSlider(say("Text size", "Saiz tulisan"), l.words, 80..130) { h.glass(l.copy(words = it)) }
         SetSlider(say("Animation speed", "Kelajuan animasi"), l.speed, 50..200) { h.glass(l.copy(speed = it)) }
         val sys = LocalSys.current; PanelSwitch(say("Reduce motion", "Kurangkan gerakan"), say("Panels only fade, the background stands still", "Panel hanya pudar, latar tidak bergerak"), sys.motion == Moving.REDUCED || sys.motion == Moving.OFF) { on -> h.sys(sys.copy(motion = if (on) Moving.REDUCED else Moving.FULL)); h.glass(l.copy(live = if (on) 0 else 1)) }
     }
-    SetGroup { PanelRow(say("Back to the first look", "Kembali ke rupa asal"), say("Only this page", "Halaman ini sahaja"), "restore", end = { LineIcon("restore", t.soft, 18.dp) }) { h.glass(GlassLook(wall = l.wall, home = l.home, row = l.row, top = l.top, touch = l.touch, live = l.live, fade = l.fade, open = l.open, load = l.load, song = l.song, duo = l.duo)) } }
+    SetGroup { PanelRow(say("Back to the first look", "Kembali ke rupa asal"), say("Only this page", "Halaman ini sahaja"), "restore", end = { LineIcon("restore", t.soft, 18.dp) }) { val m = l.plain(); h.glass(GlassLook(wall = m.wall, home = m.home, row = m.row, top = m.top, touch = m.touch, live = m.live, fade = m.fade, open = m.open, load = m.load, song = m.song, duo = m.duo, skin = m.skin, skins = m.skins)) } }
 }
+private fun own9(l: GlassLook) = l.skin == Skin.ORIGINAL
 @Composable
 private fun Sample(l: GlassLook) = Box(Modifier.fillMaxWidth().padding(bottom = 18.dp).height(190.dp).clip(round), Alignment.Center) { val t = tintOf(Tone.FOLLOW)
     if (l.classic) Box(Modifier.fillMaxSize().background(Color(SCHEMES[l.scheme].of(t.light)[0] or (0xFF shl 24)))) else PaperPicture(l.wall, small = true)
-    Row(Modifier.crystal(32.dp).padding(start = 20.dp, end = 26.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Box(Modifier.size(50.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(t.strong, t.deep))), Alignment.Center) { ModIcon(if (l.classic) "layers" else "glass", 26.dp, Color.White) }; Column { Say(if (l.classic) say("Classic Theme", "Tema Klasik") else "Liquid Glass", 17, t.ink, weight = FontWeight.SemiBold); Say(say("This is how panes look now", "Beginilah rupa panel sekarang"), 13, t.soft) } } }
+    Row(Modifier.crystal(32.dp).padding(start = 20.dp, end = 26.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Box(Modifier.size(50.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(t.strong, t.deep))), Alignment.Center) { ModIcon(if (l.classic || !own9(l)) "layers" else "glass", 26.dp, Color.White) }; Column { Say(if (!own9(l)) l.skin.title else if (l.classic) say("Classic Theme", "Tema Klasik") else "Liquid Glass", 17, t.ink, weight = FontWeight.SemiBold); Say(say("This is how panes look now", "Beginilah rupa panel sekarang"), 13, t.soft) } } }
 
 @Composable
 fun MotionPage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOLLOW)

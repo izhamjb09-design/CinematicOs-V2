@@ -36,7 +36,7 @@ class SetCategory(val id: String, val icon: String, val color: Color, private va
 /** The eleven groups of the sidebar and the pages in each. A group of one page is that page. */
 class SetFamily(val main: SetCategory, val pages: List<String>) { val start get() = if (pages.size == 1) pages[0] else main.id }
 val FAMILIES = listOf(
-    SetFamily(SetCategory("g_pers", "brush", Color(0xFF5B7FD6), "Personalization", "Personalisasi", "", ""), listOf("appearance", "wallpapers", "look", "lockscreen", "island", "motion", "personal", "studio")),
+    SetFamily(SetCategory("g_pers", "brush", Color(0xFF5B7FD6), "Personalization", "Personalisasi", "", ""), listOf("ostheme", "appearance", "wallpapers", "look", "lockscreen", "opening", "island", "motion", "personal", "studio")),
     SetFamily(SetCategory("g_disp", "sun", Color(0xFF4B8FC9), "Display", "Paparan", "", ""), listOf("screen")),
     SetFamily(SetCategory("g_snd", "volume", Color(0xFFC96A5A), "Sound & Haptics", "Bunyi & getaran", "", ""), listOf("audio")),
     SetFamily(SetCategory("g_bell", "bell", Color(0xFFC98A4A), "Notifications", "Notifikasi", "", ""), listOf("alerts")),
@@ -46,9 +46,12 @@ val FAMILIES = listOf(
     SetFamily(SetCategory("g_apps", "icons", Color(0xFF4F9A72), "Apps", "Aplikasi", "", ""), listOf("programs", "helpers")),
     SetFamily(SetCategory("g_perf", "gauge", Color(0xFFB0764F), "Performance", "Prestasi", "", ""), listOf("perf", "battery", "storage")),
     SetFamily(SetCategory("g_priv", "lock", Color(0xFF5F9A6A), "Privacy", "Privasi", "", ""), listOf("safe")),
-    SetFamily(SetCategory("g_about", "info", Color(0xFF7D8593), "About CinematicOS", "Tentang CinematicOS", "", ""), listOf("about", "system")))
+    SetFamily(SetCategory("g_about", "info", Color(0xFF7D8593), "About CinematicOS", "Tentang CinematicOS", "", ""), listOf("about", "system", "access")))
 val SET_CATEGORIES = listOf(
     SetCategory("studio", "brush", Color(0xFFC23B7E), "Studio", "Studio", "Everything at a glance", "Semua sekali pandang"),
+    SetCategory("ostheme", "layers", Color(0xFF3E6FD8), "OS theme", "Tema OS", "Original, One UI 8, Nothing OS, iOS 27", "Original, One UI 8, Nothing OS, iOS 27"),
+    SetCategory("opening", "star4", Color(0xFF7A55C8), "Opening", "Pembukaan", "After a restart and after the lock", "Selepas restart dan selepas kunci"),
+    SetCategory("access", "eye", Color(0xFF3F8FA8), "Accessibility", "Kebolehcapaian", "Text size, motion, voice", "Saiz tulisan, gerakan, suara"),
     SetCategory("helpers", "star4", Color(0xFF3F8F8A), "Smart helpers", "Pembantu pintar", "Scenes, app lock, system check", "Scene, kunci app, semakan sistem"),
     SetCategory("appearance", "glass", Color(0xFF5661D8), "Appearance", "Penampilan", "Theme, glass, colours, text", "Tema, kaca, warna, tulisan"),
     SetCategory("motion", "star4", Color(0xFF8A5BE0), "Motion and touch", "Gerakan dan sentuhan", "Water drop, loading, background", "Titisan air, loading, latar"),
@@ -89,6 +92,7 @@ fun pageName(page: String): String = SET_CATEGORIES.find { it.id == page }?.name
 /** What the search finds: the words on a page and where it is. */
 private class Found(val page: String, private val en: String, private val ms: String, val more: String = "") { val name get() = say(en, ms); fun fits(q: String) = listOf(en, ms, more, pageName(page)).any { it.contains(q, true) } }
 private val INDEX = listOf(
+    Found("ostheme", "OS theme", "Tema OS", "samsung one ui nothing ios iphone tema rupa"), Found("opening", "Opening animation", "Animasi pembukaan", "restart boot lock kunci bunyi sound logo"), Found("access", "Accessibility", "Kebolehcapaian", "text size saiz tulisan"),
     Found("helpers", "Lock apps", "Kunci app", "pin cap jari fingerprint"), Found("helpers", "Scenes by the clock", "Scene ikut jam", "malam filem tidur pagi"), Found("helpers", "System check", "Semakan sistem", "fix betulkan izin"), Found("helpers", "Battery reminder", "Peringatan bateri", "cas 80"), Found("helpers", "Bedroom follows the time", "Bilik ikut masa", "senja malam"),
     Found("motion", "Transitions", "Peralihan", "pintu kiub selak zoom animasi"), Found("motion", "Card for new messages", "Kad mesej baharu", "popup notifikasi"),
     Found("personal", "Theme", "Tema", "colour warna dark gelap"), Found("personal", "Mark of the chosen tab", "Kesan pilihan tab", "effect animation animasi luncur cahaya garis"), Found("personal", "Accent colour", "Warna aksen"), Found("personal", "Wallpaper", "Kertas dinding", "gambar picture background latar"), Found("personal", "Glass intensity", "Kelegapan kaca", "tint liquid"),
@@ -118,7 +122,9 @@ fun Modifier.rowLine(): Modifier { val c = MaterialTheme.colorScheme.onBackgroun
 
 /** Settings that belong together: a quiet heading, who they belong to, the rows and an explanation. */
 @Composable
-fun SetGroup(title: String = "", kind: SetKind? = null, note: String = "", content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).then(if (LocalPlainRows.current) Modifier.crystal(28.dp, sheen = true).padding(start = 20.dp, end = 20.dp, top = 15.dp, bottom = 9.dp) else Modifier)) {
+fun SetGroup(title: String = "", kind: SetKind? = null, note: String = "", content: @Composable ColumnScope.() -> Unit) { val skin = LocalLook.current.skin; if (skin != Skin.ORIGINAL && LocalPlainRows.current) SkinGroup(skin, title, kind, note, content) else PlainGroup(title, kind, note, content) }
+@Composable
+private fun PlainGroup(title: String, kind: SetKind?, note: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).then(if (LocalPlainRows.current) Modifier.crystal(28.dp, sheen = true).padding(start = 20.dp, end = 20.dp, top = 15.dp, bottom = 9.dp) else Modifier)) {
     if (title.isNotEmpty() || kind != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.labelLarge)
         if (kind != null) KindTag(kind)
@@ -158,6 +164,8 @@ fun PanelLink(title: String, note: String = "", click: () -> Unit) = PanelRow(ti
  */
 @Composable
 fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () -> Unit, content: @Composable ColumnScope.(String) -> Unit) {
+    // Only here an identity has a layout of its own; the pages inside are the same
+    val skin = LocalLook.current.skin; if (skin != Skin.ORIGINAL) return SkinSettings(skin, page, first, go, close, content)
     val moves = LocalMoves.current
     var query by rememberSaveable { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(remember { MutableInteractionSource() }, null) {}) {
@@ -223,7 +231,7 @@ private fun SideBar(chosen: String, two: Boolean, query: String, search: (String
 
 /** Which tablet this is and how it is doing, read when the settings open. */
 @Composable
-private fun DeviceRow(open: () -> Unit) {
+internal fun DeviceRow(open: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val ink = MaterialTheme.colorScheme.onBackground
     val name = remember { listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL).let { (maker, model) -> if (model.startsWith(maker, true)) model else "$maker $model" }.replaceFirstChar { it.uppercase() } }
@@ -235,7 +243,7 @@ private fun DeviceRow(open: () -> Unit) {
 }
 
 @Composable
-private fun Results(query: String, scroll: Boolean, go: (String) -> Unit) {
+internal fun Results(query: String, scroll: Boolean, go: (String) -> Unit) {
     val found = remember(query, malay) { INDEX.filter { it.fits(query) } }
     Column(if (scroll) Modifier.widthIn(max = 820.dp).smoothScroll() else Modifier) {
         if (found.isEmpty()) Text(say("No setting matches \"$query\".", "Tiada tetapan sepadan dengan \"$query\"."), Modifier.padding(14.dp))

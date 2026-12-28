@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -145,11 +146,12 @@ class Tint(val light: Boolean, val ink: Color, val accent: Color, val strong: Co
 @Composable
 fun tintOf(tone: Tone): Tint {
     val scheme = MaterialTheme.colorScheme
-    return remember(tone, scheme) {
+    val skin = CinematicThemeEngine.now
+    return remember(tone, scheme, skin) {
         val light = when (tone) { Tone.LIGHT -> true; Tone.DARK -> false; else -> scheme.background.luminance() > .5f }
-        val hsl = FloatArray(3); androidx.core.graphics.ColorUtils.colorToHSL(scheme.primary.toArgb(), hsl)
+        CinematicThemeEngine.tint(light) ?: run { val hsl = FloatArray(3); androidx.core.graphics.ColorUtils.colorToHSL(scheme.primary.toArgb(), hsl)
         fun at(l: Float) = Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1].coerceAtMost(.88f), l)))
-        Tint(light, if (light) Color(0xFF171B26) else Color.White, if (light) at(.42f) else at(hsl[2].coerceAtLeast(.72f)), at(.60f), at(.49f))
+        Tint(light, if (light) Color(0xFF171B26) else Color.White, if (light) at(.42f) else at(hsl[2].coerceAtLeast(.72f)), at(.60f), at(.49f)) }
     }
 }
 
@@ -185,7 +187,7 @@ fun RoomBackdrop() {
         drawRect(ground)
         val at = Room.place(picture.width, picture.height, size.width, size.height)
         val p = Room.part(density); val up = Room.scroll().coerceAtMost(size.height * 3) * .3f
-        drawImage(picture, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = 1f - p * .5f, filterQuality = FilterQuality.Medium)
+        drawImage(picture, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = 1f - p * .5f, colorFilter = CinematicThemeEngine.room, filterQuality = FilterQuality.Medium)
         val end = size.height - up
         val fade = p * .62f
         if (fade > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, ground), end - size.height * fade, end))
@@ -221,5 +223,5 @@ fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = c
 @Composable
 fun Say(text: String, size: Number, color: Color, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Medium, lines: Int = 1, align: TextAlign? = null) {
     val s = with(LocalDensity.current) { size.toFloat().dp.toSp() }
-    Text(text, modifier, color, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align, style = TextStyle(fontSize = s, lineHeight = s * 1.24f, fontWeight = weight))
+    Text(text, modifier, color, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align, style = TextStyle(fontSize = s, lineHeight = s * 1.24f, fontWeight = weight, fontFamily = if (size.toFloat() >= 30f) CinematicThemeEngine.dots ?: LocalTextStyle.current.fontFamily else LocalTextStyle.current.fontFamily))
 }

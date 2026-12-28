@@ -81,12 +81,12 @@ class LockActivity : ComponentActivity() {
         Climate.load(first?.get(AIR).orEmpty()); ClimateLink.start(this)
         val cfg = LockConfig.decode(first?.get(LOCK).orEmpty()); val mods = ModConfig.decode(first?.get(MODS).orEmpty()); val sys = SysConfig.decode(first?.get(SYS).orEmpty())
         malay = first?.get(ENGLISH) ?: 0 == 0
-        val glass = GlassLook.decode(first?.get(GLASS).orEmpty()); val theme = themes.getOrElse(first?.get(THEME) ?: 0) { themes[0] }; val city = first?.get(WX_CITY).orEmpty(); val player = first?.get(PLAYER).orEmpty()
+        val glass = GlassLook.decode(first?.get(GLASS).orEmpty()).worn(); CinematicThemeEngine.wear(this, glass.skin); val theme = themes.getOrElse(first?.get(THEME) ?: 0) { themes[0] }; val city = first?.get(WX_CITY).orEmpty(); val player = first?.get(PLAYER).orEmpty()
         val secure = getSystemService(KeyguardManager::class.java).isDeviceSecure; val under = if (secure) null else LockGate.under(); seamless = under != null
         setContent {
             BackHandler { }
-            MaterialTheme(theme.scheme().calm(theme.top).let { if (sys.accent == 0) it else it.copy(primary = Color(ACCENTS[sys.accent - 1])) }, AppShapes, AppType) {
-                CompositionLocalProvider(LocalMods provides mods, LocalSys provides sys, LocalLook provides glass) { LockFace(cfg, city, ::cut, under = under) { open {} } }
+            MaterialTheme(if (glass.skin != Skin.ORIGINAL) CinematicThemeEngine.scheme(glass.skin, false) else theme.scheme().calm(theme.top).let { if (sys.accent == 0) it else it.copy(primary = Color(ACCENTS[sys.accent - 1])) }, AppShapes, AppType) {
+                CompositionLocalProvider(LocalMods provides mods, LocalSys provides sys, LocalLook provides glass, LocalThemeTop provides if (glass.skin != Skin.ORIGINAL) CinematicThemeEngine.ground(glass.skin, false) else theme.top) { LockFace(cfg, city, ::cut, under = under) { open { Opening.swipedAt = android.os.SystemClock.elapsedRealtime() } } }
             }
         }
     }
@@ -95,8 +95,8 @@ class LockActivity : ComponentActivity() {
     /** Android opens its own lock; [then] follows only when it was opened. */
     private fun open(then: () -> Unit) {
         val guard = getSystemService(KeyguardManager::class.java)
-        if (!guard.isKeyguardLocked) { finish(); overridePendingTransition(0, if (seamless) 0 else android.R.anim.fade_out); then(); return }
-        guard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { finish(); then() } })
+        if (!guard.isKeyguardLocked) { then(); finish(); overridePendingTransition(0, if (seamless) 0 else android.R.anim.fade_out); return }
+        guard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { then(); finish() } })
     }
     private fun cut(k: LockCut) { when (k) {
         // Android has a camera for the lock screen, which shows no pictures from before
@@ -122,7 +122,7 @@ private fun LockFront(id: String, moves: Boolean, small: Boolean = false) { if (
     Image(b, null, m.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(lockShade, blendMode = BlendMode.SrcAtop) }, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
 private val lockShade = Brush.verticalGradient(0f to Color(0x66000000), .34f to Color.Transparent, .6f to Color.Transparent, 1f to Color(0x99000000))
 @Composable
-private fun LockTime(cfg: LockConfig, wide: Boolean, modifier: Modifier) { val look = cfg.look; val x = look.place % 3; val y = look.place / 3; val now = rememberTime(); val locale = if (malay) Locale("ms", "MY") else Locale.ENGLISH
+internal fun LockTime(cfg: LockConfig, wide: Boolean, modifier: Modifier) { val look = cfg.look; val x = look.place % 3; val y = look.place / 3; val now = rememberTime(); val locale = if (malay) Locale("ms", "MY") else Locale.ENGLISH
     val ink = Color(look.ink).let { if (it.alpha == 0f) Color.White else it }; val accent = Color(look.accent).let { if (it.alpha == 0f) tintOf(Tone.DARK).accent else it }
     // A narrow place, such as beside the editor, gets a smaller clock instead of a cut one
     BoxWithConstraints(modifier) { val fit = (maxWidth / 900.dp).coerceIn(.3f, 1f); CompositionLocalProvider(LocalLetter provides Letter(rememberFont(look.font, look.weight), look.size / 100f * (FONT_SIZE[look.font] ?: 1f) * fit, ink, accent)) {

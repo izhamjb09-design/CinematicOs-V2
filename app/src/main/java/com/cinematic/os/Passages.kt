@@ -154,7 +154,7 @@ fun WaysGroup(l: GlassLook, save: (GlassLook) -> Unit) { val t = tintOf(Tone.FOL
 
 /** Toggle in the colours of the theme: it is pressed flat on the way. */
 @Composable
-fun SquashSwitch(on: Boolean, modifier: Modifier = Modifier, change: ((Boolean) -> Unit)? = null) { val moves = LocalMoves.current; val k by animateFloatAsState(if (on) 1f else 0f, if (moves.travels) spring(.6f, 400f) else tween(90), label = "switch"); val ink = MaterialTheme.colorScheme.onBackground; val accent = MaterialTheme.colorScheme.primary
+fun SquashSwitch(on: Boolean, modifier: Modifier = Modifier, change: ((Boolean) -> Unit)? = null) { val moves = LocalMoves.current; val k by animateFloatAsState(if (on) 1f else 0f, if (moves.travels) spring(.6f, 400f) else tween(90), label = "switch"); val ink = MaterialTheme.colorScheme.onBackground; val accent = CinematicThemeEngine.switchOn ?: MaterialTheme.colorScheme.primary
     Canvas(modifier.then(if (change != null) Modifier.clickable(remember { MutableInteractionSource() }, null, role = Role.Switch) { change(!on) } else Modifier).semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) }.size(54.dp, 32.dp)) { val part = k.coerceIn(0f, 1f); drawRoundRect(lerp(ink.copy(alpha = .22f), accent, part), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height)); val far = 1f - 2 * abs(part - .5f); val m = 4.dp.toPx(); val d = size.height - 2 * m; val w = d * (1f + .45f * far); val h = d * (1f - .16f * far)
         drawRoundRect(Color.White, Offset(m + (size.width - 2 * m - w) * k.coerceIn(-.06f, 1.06f), (size.height - h) / 2), Size(w, h), androidx.compose.ui.geometry.CornerRadius(h)) } }
 

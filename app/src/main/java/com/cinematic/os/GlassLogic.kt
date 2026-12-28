@@ -23,7 +23,8 @@ val PAPERS = listOf(Paper("room", "Bedroom", "Bilik tidur", false, false), Paper
     Paper("peak", "Snow peak", "Puncak salji", true), Paper("dunes", "Dunes", "Bukit pasir", true), Paper("planet", "Planet", "Planet", true), Paper("forest", "Misty pines", "Pokok berkabus", true), Paper("orbs", "Drops", "Titisan", true),
     Paper("aurora", "Northern lights", "Aurora", true), Paper("moon", "Full moon", "Bulan penuh", true), Paper("palms", "Palms", "Pokok palma", true), Paper("city", "Blue hour", "Bandar senja", true), Paper("retro", "Retro sun", "Matahari retro", true), Paper("bloom", "Bloom", "Kelopak", true),
     Paper("ink", "Ink and gold", "Dakwat emas", false), Paper("contour", "Contours", "Kontur", false), Paper("haze", "Soft haze", "Warna lembut", false),
-    Paper("night", "Moonlight", "Malam", false, false), Paper("mist", "Mist", "Kabus", false, false), Paper("theme", "Theme colours", "Warna tema", false, false))
+    Paper("night", "Moonlight", "Malam", false, false), Paper("mist", "Mist", "Kabus", false, false), Paper("theme", "Theme colours", "Warna tema", false, false),
+    Paper("oneui", "Blue light", "Cahaya biru", false, false), Paper("dots", "Dot matrix", "Matriks titik", false, false), Paper("liquid", "Liquid colours", "Warna cecair", false, false))
 /** The bedrooms. They take on the light of the aircond's temperature. */
 fun isRoom(id: String) = id == "room" || id.startsWith("r_")
 fun paper(id: String) = PAPERS.find { it.id == id }
@@ -38,12 +39,14 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
     /** Percent of the usual speed of every movement */ val speed: Int = 100, /** Size of the words in percent */ val words: Int = 100, /** An accent colour of the person's own as ARGB, 0 none */ val accent: Int = 0,
     /** Water drop when an app opens; light while it loads: 0 never, 1 heavy apps, 2 all; water over the album for the next song */ val open: Boolean = true, val load: Int = 1, val song: Boolean = true, /** The pictures follow the tilt of the tablet: 0 off, 1 soft, 2 strong */ val tilt: Int = 1,
     /** Ways chosen for tab, settings, control, notes and search */ val ways: Map<String, Pass> = emptyMap(), /** A card for new messages, the page tipping back behind it, and how many seconds it stays */ val pop: Boolean = true, val popTip: Boolean = true, val popStay: Int = 5,
-    /** The bedroom of this hour; it stands in for [home] and is never written down */ val homeNow: String = "") {
+    /** The bedroom of this hour; it stands in for [home] and is never written down */ val homeNow: String = "",
+    /** Which of the four identities is on, and what was chosen for each of them alone */ val skin: Skin = Skin.ORIGINAL, val skins: Map<String, String> = emptyMap(),
+    /** The person's own look while a skin lies over it; never written down */ val base: GlassLook? = null) {
     val bed get() = homeNow.ifEmpty { home }
     fun way(part: String) = ways[part] ?: if (part == "tab") Pass.SLIDE else Pass.DOOR
     fun with(part: String, way: Pass) = copy(ways = ways + (part to way))
     val classic get() = style == Style.CLASSIC
-    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt, "ways" to ways.entries.joinToString(",") { it.key + ":" + it.value.name }, "pop" to bit(pop), "tip" to bit(popTip), "stay" to popStay, "frost" to 1).joinToString("\n") { "${it.first}=${it.second}" }
+    fun encode(): String = if (base != null) plain().encode() else listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt, "ways" to ways.entries.joinToString(",") { it.key + ":" + it.value.name }, "pop" to bit(pop), "tip" to bit(popTip), "stay" to popStay, "skin" to skin.id, "skins" to skins.entries.joinToString(",") { it.key + ":" + it.value }, "frost" to 1).joinToString("\n") { "${it.first}=${it.second}" }
     fun light(theme: Boolean, hour: Int, system: Boolean = false) = when (shade) { Shade.THEME -> theme; Shade.SYSTEM -> system; Shade.DARK -> false; Shade.LIGHT -> true; Shade.TIME -> hour in 7..18 }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -55,13 +58,13 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
             val old = v["frost"] == null
             return GlassLook(if (old) d.kind else GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, if (old) d.blur else num("blur", d.blur, 0..100), if (old) d.body else num("body", d.body, 0..100), if (old) d.shine else num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
                 on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0, on("open", true), num("load", 1, 0..2), on("song", true), num("tilt", 1, 0..2),
-                v["ways"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); Pass.entries.find { it.name == p.getOrNull(1) }?.let { p[0] to it } }.toMap(), on("pop", true), on("tip", true), num("stay", 5, 3..15))
+                v["ways"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); Pass.entries.find { it.name == p.getOrNull(1) }?.let { p[0] to it } }.toMap(), on("pop", true), on("tip", true), num("stay", 5, 3..15), skin = Skin.of(v["skin"]), skins = v["skins"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); if (p.size == 2) p[0] to p[1] else null }.toMap())
         }
     }
 }
 
 /** What a pane of glass is made of: three see-through colours from corner to corner as ARGB, how much of the blurred ground shows, and the light on its edge. */
-class Pane(val a: Int, val b: Int, val c: Int, val blurred: Boolean, val edge: Float, val shine: Float)
+class Pane(val a: Int, val b: Int, val c: Int, val blurred: Boolean, val edge: Float, val shine: Float, /** Colour of the line around it */ val line: Int = 0xFFFFFF)
 private fun argb(rgb: Int, o: Float) = ((o.coerceIn(0f, 1f) * 255).toInt() shl 24) or (rgb and 0xFFFFFF)
 fun pane(kind: GlassKind, light: Boolean, body: Int, shine: Int, accent: Int, strong: Int, deep: Int): Pane { val f = body / 100f; val s = shine / 100f; val w = 0xFFFFFF
     val (a, b, c) = when (kind) {

@@ -86,12 +86,14 @@ fun Dial(big: Boolean, ink: Color, accent: Color, modifier: Modifier = Modifier)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun OwnWidget(w: HomeWidget, o: Own, city: String, selected: Boolean, change: (HomeWidget) -> Unit, hold: (() -> Unit)?, tap: (() -> Unit)?) {
+fun OwnWidget(w: HomeWidget, given: Own, city: String, selected: Boolean, change: (HomeWidget) -> Unit, hold: (() -> Unit)?, tap: (() -> Unit)?) {
     val c = LocalContext.current; val t = tintOf(LocalMods.current.widgets)
+    val skin = LocalLook.current.skin; val o = if (skin == Skin.ORIGINAL) given else given.copy(ink = 0, accent = 0, back = 0, corner = when (skin) { Skin.ONEUI -> 30; Skin.NOTHING -> 26; else -> 32 }, border = if (skin == Skin.NOTHING) 1 else 0, clear = 90, fill = if (given.fill == Fill.PICTURE) Fill.PICTURE else if (skin == Skin.IOS) Fill.GLASS else Fill.SOLID, look = if (given.look == "paper" || given.look == "lcd") "glass" else given.look,
+        font = when { skin == Skin.NOTHING && DESIGNS[given.design]?.type in setOf("clock", "calendar") -> "Doto"; else -> "Inter" }, weight = when (skin) { Skin.NOTHING -> 800; Skin.ONEUI -> 640; else -> 560 })
     val overPicture = o.fill == Fill.PICTURE || o.design == "photo" || o.design == "cover"
     val ink = Color(o.ink).orElse(if (t.light && !overPicture) Color(0xFF171B26) else Color.White)
     val accent = Color(o.accent).orElse(t.accent)
-    val back = Color(o.back).orElse(if (t.light) Color(0xFFF6F1EA) else Color(0xFF2C2A35))
+    val back = Color(o.back).orElse(when (skin) { Skin.ONEUI -> if (t.light) Color(0xFFFDFEFF) else Color(0xFF1C2742); Skin.NOTHING -> if (t.light) Color.White else Color(0xFF0E0E0E); Skin.IOS -> if (t.light) Color(0xFFF3F5FF) else Color(0xFF343C66); else -> if (t.light) Color(0xFFF6F1EA) else Color(0xFF2C2A35) })
     val a = o.clear / 100f; val shape = RoundedCornerShape(o.corner.dp)
     val clear = o.fill == Fill.GLASS && !LocalLook.current.classic && LocalLook.current.kind == GlassKind.CLEAR
     val face = Modifier.drawBehind { when (o.fill) {

@@ -370,7 +370,7 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
             "location" -> go(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             "hotspot" -> hotspot()
             "eye" -> go(Settings.ACTION_DISPLAY_SETTINGS)
-            "dark" -> saving.launch { context.applicationContext.store.edit { it[GLASS] = GlassLook.decode(it[GLASS].orEmpty()).copy(shade = if (darkNow) Shade.LIGHT else Shade.DARK).encode() } }
+            "dark" -> saving.launch { context.applicationContext.store.edit { it[GLASS] = GlassLook.decode(it[GLASS].orEmpty()).toned(if (darkNow) Shade.LIGHT else Shade.DARK).encode() } }
             "silent" -> if (!alerts.isNotificationPolicyAccessGranted) { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) } else runCatching { audio.ringerMode = if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_SILENT }
             "rotate" -> if (Settings.System.canWrite(context)) Settings.System.putInt(resolver, Settings.System.ACCELEROMETER_ROTATION, if (Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1) 0 else 1) else { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }
             "cast" -> go(Settings.ACTION_CAST_SETTINGS)

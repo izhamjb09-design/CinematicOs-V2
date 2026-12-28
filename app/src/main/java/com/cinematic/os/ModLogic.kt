@@ -129,7 +129,7 @@ enum class LockCut { TORCH, CAMERA, MUSIC, CLIMATE, NONE }
 
 /** How the lock screen looks; this part is what a saved theme keeps. */
 data class LockLook(val clock: LockClock = LockClock.DIGITAL, val font: String = "Inter", val weight: Int = 300, val size: Int = 100, val ink: Int = -1, /** 0 follows the theme */ val accent: Int = 0,
-    /** Nine places, by row and column. */ val place: Int = 1, val back: LockBack = LockBack.ROOM,
+    /** Nine places, by row and column. */ val place: Int = 1, val back: LockBack = LockBack.THEME,
     /** One of [PAPERS]; empty in looks saved before there were more. */ val wall: String = "", val made: LockInk = LockInk.SOLID, /** Moves the clock down, in dp */ val drop: Int = 0, /** The front of the picture stands before the clock */ val depth: Boolean = true) {
     val paper get() = wall.ifEmpty { if (back == LockBack.OWN) "own" else back.name.lowercase() }
     fun encode() = join("clock" to clock, "font" to font, "weight" to weight, "size" to size, "ink" to ink, "accent" to accent, "place" to place, "back" to back, "wall" to wall, "made" to made, "drop" to drop, "depth" to depth)
@@ -140,19 +140,19 @@ data class LockLook(val clock: LockClock = LockClock.DIGITAL, val font: String =
 }
 data class LockConfig(val on: Boolean = false, val look: LockLook = LockLook(), val moves: Boolean = true, /** 0 none, 1 whole, 2 without the words */ val notes: Int = 1,
     val parts: Set<LockPart> = setOf(LockPart.WEATHER, LockPart.BATTERY, LockPart.MUSIC, LockPart.CLIMATE), val left: LockCut = LockCut.TORCH, val right: LockCut = LockCut.CAMERA, val picture: String = "", val saved: List<LockLook> = emptyList(), /** 0 as the launcher, else 1 + [GlassKind] */ val glass: Int = 0) {
-    fun encode() = listOf(join("on" to on, "moves" to moves, "notes" to notes, "parts" to parts.sorted().joinToString(",").ifEmpty { "-" }, "left" to left, "right" to right, "glass" to glass), look.encode(), picture).plus(saved.map { it.encode() }).joinToString("\n")
+    fun encode() = listOf(join("themed" to 1, "on" to on, "moves" to moves, "notes" to notes, "parts" to parts.sorted().joinToString(",").ifEmpty { "-" }, "left" to left, "right" to right, "glass" to glass), look.encode(), picture).plus(saved.map { it.encode() }).joinToString("\n")
     companion object {
         fun decode(text: String): LockConfig {
             if (text.isEmpty()) return LockConfig()
             val rows = text.split("\n"); val v = fields(rows[0]); val d = LockConfig()
-            return LockConfig(v.on("on", d.on), LockLook.decode(rows.getOrElse(1) { "" }), v.on("moves", d.moves), v.num("notes", d.notes, 0..2), v["parts"]?.split(",")?.mapNotNull { n -> LockPart.entries.find { it.name == n } }?.toSet() ?: d.parts,
+            return LockConfig(v.on("on", d.on), LockLook.decode(rows.getOrElse(1) { "" }).let { if (v["themed"] == null && it.paper == "room") it.copy(back = LockBack.THEME, wall = "") else it }, v.on("moves", d.moves), v.num("notes", d.notes, 0..2), v["parts"]?.split(",")?.mapNotNull { n -> LockPart.entries.find { it.name == n } }?.toSet() ?: d.parts,
                 v.one("left", d.left), v.one("right", d.right), rows.getOrElse(2) { "" }, rows.drop(3).filter { it.isNotEmpty() }.take(12).map { LockLook.decode(it) }, v.num("glass", 0, 0..3))
         }
     }
 }
 class LockTheme(private val en: String, private val ms: String, val look: LockLook) { val name get() = say(en, ms) }
 private fun look(clock: LockClock, font: String, weight: Int, size: Int, ink: Long, accent: Long, place: Int, wall: String, made: LockInk = LockInk.SOLID, drop: Int = 0) = LockLook(clock, font, weight, size, ink.toInt(), accent.toInt(), place, LockBack.ROOM, wall, made, drop)
-val LOCK_THEMES = listOf(LockTheme("Bedroom", "Bilik", LockLook()), LockTheme("Snow peak", "Puncak salji", look(LockClock.GIANT, "Inter", 700, 100, 0xFFFFFFFF, 0, 1, "peak", drop = 96)), LockTheme("Planet", "Planet", look(LockClock.DIGITAL, "Inter", 500, 150, 0xFFFFFFFF, 0xFFFFB38A, 1, "planet", LockInk.GLASS, 150)),
+val LOCK_THEMES = listOf(LockTheme("Theme colours", "Warna tema", LockLook()), LockTheme("Bedroom", "Bilik", LockLook(back = LockBack.ROOM)), LockTheme("Snow peak", "Puncak salji", look(LockClock.GIANT, "Inter", 700, 100, 0xFFFFFFFF, 0, 1, "peak", drop = 96)), LockTheme("Planet", "Planet", look(LockClock.DIGITAL, "Inter", 500, 150, 0xFFFFFFFF, 0xFFFFB38A, 1, "planet", LockInk.GLASS, 150)),
     LockTheme("Drops", "Titisan", look(LockClock.STACKED, "Poppins", 700, 118, 0xFFFFFFFF, 0xFFFFE6F4, 1, "orbs", LockInk.GLASS, 10)), LockTheme("Pines", "Pokok berkabus", look(LockClock.WEEK, "Oswald", 700, 130, 0xFFFFFFFF, 0xFFFFD08A, 1, "forest", drop = 90)), LockTheme("Dunes", "Bukit pasir", look(LockClock.DIGITAL, "Montserrat", 300, 150, 0xFFFFF6E4, 0xFFFFD08A, 1, "dunes", drop = 130)),
     LockTheme("Silk", "Sutera", look(LockClock.DUO, "Inter", 600, 140, 0xFFFFFFFF, 0xFFFFC9F0, 0, "silk", drop = 120)), LockTheme("Lagoon", "Lagun", look(LockClock.SPLIT, "Quicksand", 700, 90, 0xFFFFFFFF, 0, 4, "ocean", LockInk.GLASS, -20)), LockTheme("Northern lights", "Aurora", look(LockClock.DIGITAL, "Inter", 300, 150, 0xFFEAFFF6, 0xFF5AFFC8, 1, "aurora", LockInk.GLASS, 30)),
     LockTheme("Palms", "Pokok palma", look(LockClock.GIANT, "Montserrat", 700, 92, 0xFFFFF1D6, 0xFFFFD08A, 1, "palms", drop = 70)), LockTheme("Blue hour", "Bandar senja", look(LockClock.GIANT, "Oswald", 500, 120, 0xFFFFFFFF, 0xFFFFC58A, 1, "city", LockInk.BLEND, 10)), LockTheme("Bloom", "Kelopak", look(LockClock.ARC, "Inter", 700, 150, 0xFFFFFFFF, 0xFFB8DCFF, 1, "bloom", LockInk.GLASS, 60)),

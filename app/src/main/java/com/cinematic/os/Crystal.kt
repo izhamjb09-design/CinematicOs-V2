@@ -121,15 +121,28 @@ object Walls {
 @Composable
 fun rememberPaper(id: String, part: Part): ImageBitmap? { val c = LocalContext.current; val first = remember(id, part) { Walls.peek("$id|$part") }
     return produceState(first, id, part) { value = Walls.peek("$id|$part") ?: withContext(Dispatchers.IO) { Walls.read(c.applicationContext, id, part) } }.value }
+/** Wallpapers that are drawn from colours, so they follow the theme at once. */
+val DRAWN = setOf("theme", "oneui", "dots", "liquid")
+/** What a drawn wallpaper is drawn with. The one in the colours of the theme is always deep, because the clock of the lock screen stands on it in white. */
+private class Paint9(val light: Boolean, val ground: Color, val accent: Color)
 @Composable
-fun rememberSoft(id: String, veil: Color): ImageBitmap? { val c = LocalContext.current; val blur = LocalLook.current.blur; val v = veil.toArgb()
+private fun rememberPaint(id: String): Paint9 { val s = MaterialTheme.colorScheme; val top = LocalThemeTop.current; val light = s.background.luminance() > .5f
+    return remember(id, light, top, s.primary) { if (id != "theme") Paint9(light, top, s.primary) else if (top.luminance() > .4f) Paint9(false, lerp(s.primary, Color.Black, .55f), lerp(s.primary, Color.White, .35f)) else Paint9(false, top, s.primary) } }
+private fun DrawScope.drawn(id: String, p: Paint9) = if (id == "theme") themePaper(p.ground, p.accent, p.light) else skinPaper(id, p.light)
+@Composable
+fun rememberSoft(id: String, veil: Color): ImageBitmap? { if (id in DRAWN) { val p = rememberPaint(id); val skin = CinematicThemeEngine.now
+        return remember(id, p, skin) { ImageBitmap(200, 125).also { b -> androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, Canvas(b), Size(200f, 125f)) { drawn(id, p) } } } }
+    return softOf(id, veil) }
+@Composable
+private fun softOf(id: String, veil: Color): ImageBitmap? { val c = LocalContext.current; val blur = LocalLook.current.blur; val v = veil.toArgb()
     return produceState(remember(id, blur, v) { Walls.peek("$id|soft|$blur|$v") }, id, blur, v) { value = withContext(Dispatchers.Default) { Walls.soft(c.applicationContext, id, blur, v) } }.value }
 
 /** One wallpaper, filling its frame. [small] for the choices, where a small picture is enough. */
 @Composable
 fun PaperPicture(id: String, modifier: Modifier = Modifier, small: Boolean = false) {
     val known = paper(id); val t = tintOf(Tone.DARK)
-    if (known != null && !known.painted && id != "room") Canvas(modifier.fillMaxSize()) { plainPaper(id, t) }
+    if (id in DRAWN) { val p = rememberPaint(id); Canvas(modifier.fillMaxSize()) { drawn(id, p) } }
+    else if (known != null && !known.painted && id != "room") Canvas(modifier.fillMaxSize()) { plainPaper(id, t) }
     else { val less = rememberPaper(id, Part.SMALL); val full = if (small) null else rememberPaper(id, Part.FULL)
         (full ?: less)?.let { Image(it, null, modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) } ?: Box(modifier.fillMaxSize().background(Color(0xFF12151F))) }
 }
@@ -155,7 +168,7 @@ private fun veil(light: Boolean) = if (light) Color(0x70FFFFFF) else Color(0x3D0
 @Composable
 fun WallPage(id: String, modifier: Modifier = Modifier, /** Dark also under the light theme */ night: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     if (LocalLook.current.classic) { Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { CompositionLocalProvider(LocalBehind provides null) { content() } }; return }
-    val light = !night && MaterialTheme.colorScheme.background.luminance() > .5f; val v = if (night) Color(0x1F15121A) else veil(light); val go = alive() && !night; val lively = LocalLook.current.live == 2
+    val light = !night && MaterialTheme.colorScheme.background.luminance() > .5f; val v = if (night) Color(0x1F15121A) else if (id in DRAWN) Color.Transparent else veil(light); val go = alive() && !night; val lively = LocalLook.current.live == 2
     Box(modifier.fillMaxSize().clipToSize().background(if (night) Color(0xFF564F4B) else MaterialTheme.colorScheme.background)) {
         val part = LocalLook.current.through / 100f; PaperPicture(id, Modifier.drift(go, if (lively) 46_000 else 92_000)); if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
         val sharp = if (LocalLook.current.kind == GlassKind.CLEAR) rememberPaper(id, Part.FULL) else null
@@ -178,12 +191,12 @@ fun SheenClock() { val go = alive(); val rest = if (LocalLook.current.live == 2)
     WhileVisible(go) { try { while (go) { delay(rest); val from = android.os.SystemClock.uptimeMillis(); while (true) { val k = (android.os.SystemClock.uptimeMillis() - from) / 3200f; if (k >= 1f) break; Sheen.at = k; beat(33) }; Sheen.at = -1f } } finally { Sheen.at = -1f } } }
 
 @Composable
-fun rememberPane(t: Tint, kind: GlassKind = LocalLook.current.kind): Pane { val l = LocalLook.current; return remember(t, kind, l.body, l.shine) { pane(kind, t.light, l.body, l.shine, t.accent.toArgb() and 0xFFFFFF, t.strong.toArgb() and 0xFFFFFF, t.deep.toArgb() and 0xFFFFFF) } }
+fun rememberPane(t: Tint, kind: GlassKind = LocalLook.current.kind): Pane { val l = LocalLook.current; return remember(t, kind, l.body, l.shine, l.skin) { skinPane(l.skin, t.light) ?:  pane(kind, t.light, l.body, l.shine, t.accent.toArgb() and 0xFFFFFF, t.strong.toArgb() and 0xFFFFFF, t.deep.toArgb() and 0xFFFFFF) } }
 fun Pane.brush() = Brush.linearGradient(listOf(Color(a), Color(b), Color(c)))
 /** The light on the rim: bright at the top left, fainter at the bottom right, as on a thick piece of glass. */
 fun DrawScope.rim(p: Pane, radius: Float) {
     val r = CornerRadius(minOf(radius, size.minDimension / 2)); val one = 1.dp.toPx()
-    drawRoundRect(Color.White.copy(alpha = p.edge * .62f), Offset(one / 2, one / 2), Size(size.width - one, size.height - one), r, Stroke(one))
+    drawRoundRect(Color(p.line or (0xFF shl 24)).copy(alpha = p.edge * .62f), Offset(one / 2, one / 2), Size(size.width - one, size.height - one), r, Stroke(one))
     val w = 1.7.dp.toPx(); val i = one + w / 2; if (p.shine > 0f && size.minDimension > 4 * i) drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = .62f * p.shine), .34f to Color.White.copy(alpha = .06f * p.shine), .7f to Color.White.copy(alpha = .02f), 1f to Color.White.copy(alpha = .34f * p.shine)), Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius((r.x - i).coerceAtLeast(0f)), style = Stroke(w))
 }
 /** A picture that fills the whole screen, drawn from inside a part of it at [where]. */

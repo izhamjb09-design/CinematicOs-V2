@@ -111,8 +111,10 @@ private val BLACK = ColorFilter.tint(Color.Black)
 // ---- Thin glass over moving pictures ----
 
 /** Glass over a film, a song or the Kids page. Nothing known lies behind that could be blurred, so it stays thin and is shaped by its light alone. */
-fun Modifier.thinGlass(radius: Dp, on: Boolean = false): Modifier = clip(RoundedCornerShape(radius)).drawWithCache { val r = minOf(radius.toPx(), size.minDimension / 2); val fill = Brush.linearGradient(if (on) listOf(Color(0x80FFFFFF), Color(0x52FFFFFF)) else listOf(Color(0x3DFFFFFF), Color(0x1FFFFFFF)))
-    onDrawWithContent { drawRect(Color(0x240F1220)); drawRect(fill); drawContent(); clearRim(r, false, .8f) } }
+fun Modifier.thinGlass(radius: Dp, on: Boolean = false): Modifier = clip(RoundedCornerShape(radius)).drawWithCache { val r = minOf(radius.toPx(), size.minDimension / 2); val fill = Brush.linearGradient(if (on) listOf(Color(0x80FFFFFF), Color(0x52FFFFFF)) else listOf(Color(0x3DFFFFFF), Color(0x1FFFFFFF))); val skin = CinematicThemeEngine.now
+    if (skin == Skin.ONEUI || skin == Skin.NOTHING) { val ground = if (on) CinematicThemeEngine.face else if (skin == Skin.NOTHING) Color(0xE60E0E0E) else Color(0xA8192338); val line = if (skin == Skin.NOTHING) .26f else .06f; val w = 1.dp.toPx()
+        onDrawWithContent { drawRect(ground); drawContent(); drawRoundRect(Color.White.copy(alpha = line), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r), style = Stroke(w)) } }
+    else onDrawWithContent { drawRect(Color(0x240F1220)); drawRect(fill); drawContent(); clearRim(r, false, .8f) } }
 /** A choice or an action on glass, for pages with a wallpaper or a film behind. */
 @Composable
 fun GlassChip(text: String, on: Boolean = false, icon: String? = null, press: () -> Unit) { val t = tintOf(Tone.FOLLOW); val classic = LocalLook.current.classic; val main = MaterialTheme.colorScheme.primary

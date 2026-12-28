@@ -85,7 +85,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
     val one by animateColorAsState(look.one, tween(350), label = "tab colour")
     val two by animateColorAsState(look.two, tween(350), label = "tab colour 2")
     val ink = colors.onBackground
-    val pill = if (colors.background.luminance() < .5f) Color.White else ink
+    val mark = CinematicThemeEngine.mark; val pill = mark ?: if (colors.background.luminance() < .5f) Color.White else ink
     val row: @Composable () -> Unit = {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(if (style == 2) 0.dp else 4.dp).pointerInput(style) {
             // The mark itself can be pulled to another tab
@@ -101,7 +101,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
             when (style) {
                 0 -> drawRoundRect(pill, Offset(x, 0f), Size(w, h), round)
                 1 -> {
-                    drawRoundRect(Brush.verticalGradient(if (pill == Color.White) listOf(Color(0x4DFFFFFF), Color(0x26FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x99FFFFFF))), Offset(x, 0f), Size(w, h), round)
+                    drawRoundRect(Brush.verticalGradient(if (mark != null) listOf(mark, mark) else if (pill == Color.White) listOf(Color(0x4DFFFFFF), Color(0x26FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x99FFFFFF))), Offset(x, 0f), Size(w, h), round)
                     // The bright rim of a piece of glass
                     val line = 1.2.dp.toPx()
                     drawRoundRect(Brush.verticalGradient(listOf(Color(0xCCFFFFFF), Color(0x4DFFFFFF), Color(0x80FFFFFF))), Offset(x + line / 2, line / 2), Size((w - line).coerceAtLeast(1f), h - line), round, style = Stroke(line))
@@ -122,7 +122,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
                 val touch = remember { MutableInteractionSource() }
                 val held by touch.collectIsPressedAsState()
                 val press by animateFloatAsState(if (held) .93f else 1f, spring(.55f, 520f), label = "tab")
-                val word by animateColorAsState(when { style == 0 -> if (!on) ink else if (pill == Color.White) Color(0xFF10141B) else colors.background; style == 3 && on -> Color(0xFF0B0F18); on -> ink; style == 2 -> ink.copy(alpha = .62f); else -> ink.copy(alpha = .84f) }, if (moves.still) tween(0) else tween(220), label = "ink")
+                val word by animateColorAsState(when { style == 0 -> if (!on) ink else if (mark != null) Color.White else if (pill == Color.White) Color(0xFF10141B) else colors.background; style == 3 && on -> Color(0xFF0B0F18); on -> ink; style == 2 -> ink.copy(alpha = .62f); else -> ink.copy(alpha = .84f) }, if (moves.still) tween(0) else tween(220), label = "ink")
                 Row(Modifier.onGloballyPositioned { val a = it.positionInParent().x; places[name] = a to a + it.size.width }.clickable(touch, null) { select(name) }.semantics { selected = on; role = Role.Tab; if (style == 0 && !on) contentDescription = tr(name) }
                     .heightIn(min = 44.dp).padding(horizontal = when (style) { 0 -> 14.dp; 2 -> 6.dp; else -> 17.dp }).graphicsLayer { scaleX = press; scaleY = press }, verticalAlignment = Alignment.CenterVertically) {
                     when (style) {

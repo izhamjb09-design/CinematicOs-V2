@@ -36,7 +36,8 @@ val AppShapes get() = Shapes(
     extraSmall = RoundedCornerShape(8.dp * Radius.part), small = RoundedCornerShape(Radius.small), medium = RoundedCornerShape(Radius.medium),
     large = RoundedCornerShape(Radius.medium), extraLarge = RoundedCornerShape(Radius.large))
 
-val AppType = Typography().run {
+val AppType get() = CinematicThemeEngine.type(BaseType)
+private val BaseType = Typography().run {
     copy(
         headlineLarge = headlineLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp),
         headlineMedium = headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp),

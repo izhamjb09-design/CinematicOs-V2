@@ -52,6 +52,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val SOFT = Color.White.copy(alpha = .72f)
+/** Round in Nothing OS, as the launcher has them everywhere else. */
+private fun noteShape(r: androidx.compose.ui.unit.Dp) = if (CinematicThemeEngine.now == Skin.NOTHING) CircleShape else RoundedCornerShape(r)
 private fun go(c: Context, i: Intent, other: Intent? = null) {
     if (runCatching { c.startActivity(i) }.isFailure && (other == null || runCatching { c.startActivity(other) }.isFailure)) Toast.makeText(c, say("Not available on this device", "Tidak tersedia pada peranti ini"), Toast.LENGTH_SHORT).show()
 }
@@ -115,7 +117,7 @@ private fun BoxScope.ReadWhole(n: StatusBarNotification?, close: () -> Unit, ope
     val picture = remember(m.key, m.postTime) { @Suppress("DEPRECATION") runCatching { m.notification.extras.getParcelable<Bitmap>(Notification.EXTRA_PICTURE)?.asImageBitmap() }.getOrNull() }
     Box(Modifier.matchParentSize().drawBehind { val e = 200.dp.toPx(); drawRect(Color.Black.copy(alpha = .34f * k.coerceIn(0f, 1f)), androidx.compose.ui.geometry.Offset(-e, -e), androidx.compose.ui.geometry.Size(size.width + 2 * e, size.height + 2 * e)) }.clickable(quiet, null) { close() })
     Column(Modifier.align(Alignment.Center).padding(16.dp).widthIn(max = 600.dp).fillMaxWidth().graphicsLayer { alpha = k.coerceIn(0f, 1f); val z = .9f + .1f * k; scaleX = z; scaleY = z }.glassPane(32.dp).background(Color(0x8C1B1E2A)).clickable(quiet, null) {}.padding(24.dp), Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { from.icon?.let { Image(it, null, Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))) }; Column(Modifier.weight(1f)) { SheetText(from.name, 17f, weight = FontWeight.SemiBold); SheetText(DateFormat.getDateFormat(context).format(Date(m.postTime)) + ", " + DateFormat.getTimeFormat(context).format(Date(m.postTime)), 13.5f, color = SHEET_SOFT, weight = FontWeight.Normal) }; SheetRound("close", tr("Close")) { close() } }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { from.icon?.let { Image(it, null, Modifier.size(48.dp).clip(noteShape(14.dp)), colorFilter = CinematicThemeEngine.grey) }; Column(Modifier.weight(1f)) { SheetText(from.name, 17f, weight = FontWeight.SemiBold); SheetText(DateFormat.getDateFormat(context).format(Date(m.postTime)) + ", " + DateFormat.getTimeFormat(context).format(Date(m.postTime)), 13.5f, color = SHEET_SOFT, weight = FontWeight.Normal) }; SheetRound("close", tr("Close")) { close() } }
         Column(Modifier.fillMaxWidth().weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
             if (title.isNotEmpty()) Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge)
             Text(wholeText(m.notification).ifEmpty { say("The app sent no text.", "App ini tidak menghantar teks.") }, style = MaterialTheme.typography.bodyLarge)
@@ -174,7 +176,7 @@ private fun ColumnScope.ShadeList(ctl: Sheet, sys: SysConfig, past: Boolean, sav
             if (items.size > 1) item(key = "g$id") {
                 val from = senderOf(context, items.first())
                 Row((if (moves.travels) Modifier.animateItem() else Modifier).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { open["g$id"] = !whole }.padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    from.icon?.let { Image(it, null, Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))) }
+                    from.icon?.let { Image(it, null, Modifier.size(26.dp).clip(noteShape(7.dp)), colorFilter = CinematicThemeEngine.grey) }
                     Text(from.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (whole) say("Fold", "Lipat") else say("${items.size} messages", "${items.size} mesej"), color = SOFT, style = MaterialTheme.typography.labelLarge)
                     if (items.any { it.isClearable }) SmallKey("close", say("Clear this group", "Buang kumpulan ini")) { Cleared.clear(items.filter { it.isClearable }.map { it.key }) }
@@ -188,8 +190,8 @@ private fun ColumnScope.ShadeList(ctl: Sheet, sys: SysConfig, past: Boolean, sav
 }
 
 @Composable
-private fun Pill(text: String, on: Boolean, click: () -> Unit) = Box(Modifier.clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = .15f)).clickable(onClick = click).padding(horizontal = 14.dp, vertical = 8.dp)) {
-    Text(text, color = if (on) Color(0xFF1B1E2A) else Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+private fun Pill(text: String, on: Boolean, click: () -> Unit) = Box(Modifier.clip(CircleShape).background(if (on) CinematicThemeEngine.face else Color.White.copy(alpha = .15f)).clickable(onClick = click).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Text(text, color = if (on) (if (CinematicThemeEngine.face == Color.White) Color(0xFF1B1E2A) else Color.White) else Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
 }
 @Composable
 private fun SmallKey(icon: String, name: String, turn: Float = 0f, click: () -> Unit) = Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { Box(Modifier.rotate(turn)) { LineIcon(icon, Color.White, 16.dp) } }
@@ -218,9 +220,9 @@ private fun NoteItem(n: StatusBarNotification, sys: SysConfig, locked: Boolean, 
                 }, onDragCancel = { scope.launch { shift.animateTo(0f, moves.quick()) } }) { c, d -> c.consume(); scope.launch { shift.snapTo(shift.value + d) } }
             }.then(if (moves.travels) Modifier.animateContentSize(moves.quick()) else Modifier).padding(horizontal = 16.dp, vertical = 13.dp), Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                from.icon?.let { Image(it, null, Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))) }
+                from.icon?.let { Image(it, null, Modifier.size(44.dp).clip(noteShape(13.dp)), colorFilter = CinematicThemeEngine.grey) }
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                    Text(from.name + " · " + ago(n.postTime), color = SOFT, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                    Text(from.name + " · " + ago(n.postTime), color = if (CinematicThemeEngine.now == Skin.NOTHING) Color(0xFFFF4A50) else SOFT, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                     if (hidden) Text(say("Text hidden", "Kandungan disorok") + if (locked) "" else say(" · press to show", " · ketik untuk lihat"), style = MaterialTheme.typography.bodyMedium)
                     else {
                         if (title.isNotEmpty()) Text(title, fontWeight = FontWeight.SemiBold, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
@@ -269,7 +271,7 @@ fun PastList(sys: SysConfig, settings: (String) -> Unit) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(list) { p ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .07f)).padding(10.dp), Arrangement.spacedBy(10.dp)) {
-                p.from.icon?.let { Image(it, null, Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))) }
+                p.from.icon?.let { Image(it, null, Modifier.size(28.dp).clip(noteShape(8.dp)), colorFilter = CinematicThemeEngine.grey) }
                 Column(Modifier.weight(1f)) {
                     Text(p.from.name + " · " + ago(p.time), color = SOFT, maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     if (sys.hide == 2) Text(say("Text hidden", "Kandungan disorok"), style = MaterialTheme.typography.bodyMedium)
