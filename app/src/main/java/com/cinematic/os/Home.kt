@@ -68,7 +68,7 @@ private fun rememberNow(): LocalDateTime {
 @Composable
 private fun StatusText(open: () -> Unit) {
     val now = rememberNow()
-    StatusMarks(now.format(DateTimeFormatter.ofPattern("HH:mm")), MaterialTheme.colorScheme.onBackground, Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = tr("Control Center"), onClick = open).padding(horizontal = 10.dp, vertical = 9.dp))
+    StatusMarks(now.format(DateTimeFormatter.ofPattern("HH:mm")), MaterialTheme.colorScheme.onBackground, Modifier.then(if (LocalAir.current) Modifier.frost(tintOf(Tone.FOLLOW), 20.dp) else Modifier.clip(RoundedCornerShape(16.dp))).clickable(onClickLabel = tr("Control Center"), onClick = open).padding(horizontal = 10.dp, vertical = 9.dp))
 }
 
 /** A dialog is its own window and would bring the system bars back, so it hides them too. */

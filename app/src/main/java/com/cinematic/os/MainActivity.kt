@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
                 // Opened here, while the finger moves: Android may cancel the gesture once its own bar is involved
                 val d = resources.displayMetrics.density
                 if (edgeOpen) EdgeRule.side(edgeLevel, edgeX / d, edgeStart / d, (event.rawX - edgeX) / d, (event.rawY - edgeStart) / d, window.decorView.width / d, event.pointerCount, EdgeRule.start(edgeLevel))?.let { side -> edgeOpen = false
-                    if (mayPull?.invoke(side) == true) { pulling = side; pullAt = event.rawY; pullSpeed = android.view.VelocityTracker.obtain().also { it.addMovement(event) }; panels?.begin(side)
+                    if (mayPull?.invoke(side) == true) { pulling = side; pullAt = edgeStart + EdgeRule.start(edgeLevel) * d; pullSpeed = android.view.VelocityTracker.obtain().also { it.addMovement(event) }; panels?.begin(side); panels?.drag((event.rawY - pullAt) / d); pullAt = event.rawY
                         android.view.MotionEvent.obtain(event).let { it.action = android.view.MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(it); it.recycle() } } }
                 if (edgeTouch && event.rawY - edgeStart > 16 * resources.displayMetrics.density) {
                 edgeTouch = false
@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
     private fun follow(event: android.view.MotionEvent): Boolean { val side = pulling ?: return false; val d = resources.displayMetrics.density
         when (event.actionMasked) {
             android.view.MotionEvent.ACTION_MOVE -> { pullSpeed?.addMovement(event); panels?.drag((event.rawY - pullAt) / d); pullAt = event.rawY }
-            android.view.MotionEvent.ACTION_UP -> { pullSpeed?.run { addMovement(event); computeCurrentVelocity(1000); panels?.let(yVelocity / d); recycle() }; pullSpeed = null; pulling = null }
+            android.view.MotionEvent.ACTION_UP -> { panels?.drag((event.rawY - pullAt) / d); pullSpeed?.run { addMovement(event); computeCurrentVelocity(1000); panels?.let(yVelocity / d); recycle() }; pullSpeed = null; pulling = null }
             // The tablet's own bar took the finger away: the panel opens as it would have
             android.view.MotionEvent.ACTION_CANCEL -> { pullSpeed?.recycle(); pullSpeed = null; pulling = null; panels?.show(side) }
         }
@@ -496,9 +496,9 @@ class MainActivity : ComponentActivity() {
         val clearGlass = !look.classic && look.kind == GlassKind.CLEAR; val roomBehind = clearGlass && tab == "Home" && mods.room && isRoom(look.home); val paperBehind = if (!clearGlass || roomBehind) null else when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }
         val seen = if (roomBehind) roomPicture() else paperBehind?.let { rememberPaper(it, Part.FULL) }; val sharp = remember(seen, roomBehind) { seen?.let { Behind(it, roomBehind) } }
         // The blurred wallpaper for all glass on this page. Films, songs and the Kids page change behind it, so there the glass is only thinner
-        val paperNow = when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
+        val paperNow = when (tab) { "Home" -> (if (isRoom(look.home)) look.bed else look.home).takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
         val soft = if (look.classic || paperNow == null) null else if (isRoom(paperNow)) roomSoft(paperNow) else rememberSoft(paperNow, dim); SideEffect { softNow.value = soft }
-        CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - .94f * sheet.open }.standsBack(!calm).windowInsetsPadding(WindowInsets.displayCutout)) {
+        CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - sheet.open }.standsBack(!calm).windowInsetsPadding(WindowInsets.displayCutout)) {
             Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
             TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)

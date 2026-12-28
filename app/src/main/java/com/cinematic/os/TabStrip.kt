@@ -101,7 +101,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
             when (style) {
                 0 -> drawRoundRect(pill, Offset(x, 0f), Size(w, h), round)
                 1 -> {
-                    drawRoundRect(Brush.verticalGradient(if (pill == Color.White) listOf(Color(0x61FFFFFF), Color(0x33FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x99FFFFFF))), Offset(x, 0f), Size(w, h), round)
+                    drawRoundRect(Brush.verticalGradient(if (pill == Color.White) listOf(Color(0x4DFFFFFF), Color(0x26FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x99FFFFFF))), Offset(x, 0f), Size(w, h), round)
                     // The bright rim of a piece of glass
                     val line = 1.2.dp.toPx()
                     drawRoundRect(Brush.verticalGradient(listOf(Color(0xCCFFFFFF), Color(0x4DFFFFFF), Color(0x80FFFFFF))), Offset(x + line / 2, line / 2), Size((w - line).coerceAtLeast(1f), h - line), round, style = Stroke(line))

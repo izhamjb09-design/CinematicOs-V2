@@ -198,7 +198,7 @@ fun RoomBackdrop() {
 /** Frosted glass: the part of the bedroom behind it, blurred beforehand, under a tint. Nothing has to be blurred while the page moves. */
 fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = composed {
     val look = LocalLook.current; if (look.classic) return@composed plainCard(look, tint.light, radius)
-    val soft = roomSoft(if (fixed) "room" else look.home)
+    val soft = roomSoft(if (fixed) "room" else look.bed)
     val screen = androidx.compose.ui.platform.LocalView.current.rootView
     val shape = RoundedCornerShape(radius); val pane = rememberPane(tint); val brush = remember(pane) { pane.brush() }; val behind = LocalBehind.current; val air = LocalAir.current
     var where by remember { mutableStateOf(Offset.Zero) }

@@ -29,5 +29,5 @@ object Pulling { const val OPEN = 200f; const val GROW = 232f
     fun step(pull: Float): Float { if (pull <= 0f) return 0f; val p = if (pull <= OPEN) pull / OPEN else 1f + (pull - OPEN) / GROW; return if (p > 2f) 2f + (1f - 1f / (1f + (p - 2f) * .6f)) * .5f else p }
     fun pull(step: Float) = if (step <= 1f) step.coerceAtLeast(0f) * OPEN else OPEN + (step.coerceAtMost(2f) - 1f) * GROW
     /** Where the panel comes to rest. [speed] in steps a second, [from] the step the pull began at, [edge]: it began at the edge of the screen. */
-    fun rest(now: Float, speed: Float, from: Float, edge: Boolean): Int { var t = Math.round((now + speed * .16f).coerceIn(0f, 2f)); if (edge && now < 1f && t == 2) t = 1
+    fun rest(now: Float, speed: Float, from: Float, edge: Boolean): Int { var t = Math.round((now + speed * .16f).coerceIn(0f, 2f)); if (edge) { if (now < 1f && t == 2) t = 1; if (t == 0 && now > .35f && speed > -.8f) t = 1 }
         if (!edge) { if (from >= 1f && now < from && speed < -1.1f) t = minOf(t, Math.ceil(from.toDouble()).toInt() - 1); if (from in .9f..1.02f && speed > 1.6f) t = 2 }; return t.coerceIn(0, 2) } }

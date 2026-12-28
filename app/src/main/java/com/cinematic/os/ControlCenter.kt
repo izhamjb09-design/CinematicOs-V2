@@ -538,7 +538,7 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
                         }
                     }
                 }
-                MiniWindow(minis, area, tick, { a -> when (a) { "theme" -> openPanel("theme"); "hotspot" -> hotspot(); else -> go(a, a == Settings.ACTION_MANAGE_WRITE_SETTINGS) } }, { toggleBluetooth(context, openPanel); tick++ }, bright, { v, done -> light(v, done) }, { q -> if (q.startsWith("name:")) tool(q.drop(5)).name else tool(q).state }) { tick++ }
+                Box(Modifier.matchParentSize()) { MiniWindow(minis, area, tick, { a -> when (a) { "theme" -> openPanel("theme"); "hotspot" -> hotspot(); else -> go(a, a == Settings.ACTION_MANAGE_WRITE_SETTINGS) } }, { toggleBluetooth(context, openPanel); tick++ }, bright, { v, done -> light(v, done) }, { q -> if (q.startsWith("name:")) tool(q.drop(5)).name else tool(q).state }) { tick++ } }
             }
         }
     }
