@@ -61,7 +61,10 @@ class Sheet(private val scope: CoroutineScope) {
     fun shut() { if (side != null) to(0) }
 }
 /** Lets the rest of the launcher go on saying "controls = true". */
-class SheetFlag(private val sheet: Sheet, private val side: Side) { operator fun getValue(t: Any?, k: KProperty<*>) = sheet.side == side && sheet.goal > 0; operator fun setValue(t: Any?, k: KProperty<*>, v: Boolean) { if (v) sheet.show(side) else if (sheet.side == side) sheet.shut() } }
+class SheetFlag(private val sheet: Sheet, private val side: Side) {
+    operator fun getValue(t: Any?, k: KProperty<*>) = sheet.side == side && sheet.goal > 0
+    operator fun setValue(t: Any?, k: KProperty<*>, v: Boolean) { if (v) sheet.show(side) else if (sheet.side == side) sheet.shut() }
+}
 
 /** Finger on the panel itself: up and down moves it. */
 fun Modifier.pullsSheet(sheet: Sheet): Modifier = pointerInput(sheet) { val speed = VelocityTracker()
@@ -108,7 +111,7 @@ fun StandBar(icon: String, name: String, value: Float, modifier: Modifier, hold:
 /** The song. Its picture grows with the panel. */
 @Composable
 fun SongTile(sheet: Sheet, modifier: Modifier, cover: @Composable () -> Unit, title: String, artist: String, part: Float, press: () -> Unit, keys: @Composable () -> Unit) = Layout({ Box { cover() }; Column { SheetText(title, 16f, weight = FontWeight.Bold); if (artist.isNotEmpty()) SheetText(artist, 13.5f, color = SHEET_SOFT, weight = FontWeight.Normal, lines = 2) }
-    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .26f)).drawBehind { drawRect(Color.White, size = Size(size.width * part.coerceIn(0f, 1f), size.height)) }); Box(contentAlignment = Alignment.Center) { keys() } }, modifier.fillMaxSize().glassPane(28.dp).clickable(remember { MutableInteractionSource() }, null, onClick = press)) { m, c -> val q = sheet.grown; val k = (q * 1.6f).coerceAtMost(1f); fun px(v: Float) = v.dp.roundToPx(); val w = c.maxWidth; val h = c.maxHeight
+    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = .26f)).drawBehind { drawRect(Color.White, size = Size(size.width * part.coerceIn(0f, 1f), size.height)) }); Box(contentAlignment = Alignment.Center) { keys() } }, modifier.fillMaxSize().glassPane(28.dp).clickable(remember { MutableInteractionSource() }, null, onClick = press)) { m, c -> fun px(v: Float): Int { return v.dp.roundToPx() }; val q = sheet.grown; val k = (q * 1.6f).coerceAtMost(1f); val w = c.maxWidth; val h = c.maxHeight
     val art = px(50f + 104f * q); val a = m[0].measure(Constraints.fixed(art, art)); val tx = px(74f + 112f * q); val t = m[1].measure(Constraints(maxWidth = (w - tx - px(12f)).coerceAtLeast(0), maxHeight = px(70f))); val bx = px(16f + 170f * k); val b = m[2].measure(Constraints.fixed((w - bx - px(18f)).coerceAtLeast(0), px(4f))); val nx = px(6f + 172f * k); val n = m[3].measure(Constraints.fixed((w - nx - px(6f)).coerceAtLeast(0), px(58f)))
     layout(w, h) { a.place(px(14f), px(14f)); t.place(tx, px(16f + 10f * q)); b.place(bx, h - px(88f + 4f * q)); n.place(nx, h - n.height - px(10f + 2f * q)) } }
 

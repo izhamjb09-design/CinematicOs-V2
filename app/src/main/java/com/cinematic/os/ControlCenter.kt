@@ -410,8 +410,8 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
 
     var area by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     PanelSheet(ctl, layout, screen, soft, { back() }) { glass ->
-        val u = glass.unit
-        val pageWide = minOf(maxWidth, u * 6.04f); val pageTall = maxHeight * .92f
+        val u = glass.unit; val room = maxHeight; val far = maxWidth
+        val pageWide = minOf(far, u * 6.04f); val pageTall = room * .92f
         val quiet = remember { MutableInteractionSource() }
 
         val playing = now.running; val art = now.art; val length = now.length; val position = now.position
@@ -443,7 +443,7 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
                 val plan = remember(order, edit) { sheetPlan(order, edit) }
                 val places = HashMap<String, State<Offset>>()
                 order.forEach { k -> key(k) { val s = plan.seats.getValue("k-$k").large; val glide = animateOffsetAsState(Offset(s.x, s.y), moves.soft(), label = "seat"); val hand = rememberUpdatedState(grab + moved); places["k-$k"] = if (held == k) hand else glide } }
-                val fit = minOf(1f, maxHeight.value / (sheetPlan(spare, false).largeTall + 28f), maxWidth.value / SheetPlan.LARGE)
+                val fit = minOf(1f, room.value / (sheetPlan(spare, false).largeTall + 28f), far.value / SheetPlan.LARGE)
                 fun press(id: String) { if (id in SYSTEM_KEYS) minis.open = id else act(id) }
                 fun long(id: String) { if (id in MINI_KEYS || id == "battery") minis.open = if (id == "silent") "snd" else id else hold(id) }
                 fun drag(id: String, by: Offset, done: Boolean) {
