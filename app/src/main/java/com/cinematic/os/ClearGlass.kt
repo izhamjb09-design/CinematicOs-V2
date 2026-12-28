@@ -87,7 +87,8 @@ fun ClearIcon(app: App, width: Dp, height: Dp, radius: Dp, modifier: Modifier = 
         Canvas(Modifier.fillMaxSize()) { val r = minOf(radius.toPx(), size.minDimension / 2); drawRoundRect(Brush.linearGradient(if (light) listOf(Color(0x7AFFFFFF), Color(0x40FFFFFF), Color(0x5CFFFFFF)) else listOf(Color(0x33FFFFFF), Color(0x12FFFFFF), Color(0x24FFFFFF))), cornerRadius = CornerRadius(r)); clearRim(r, light) }
         if (mark != null) Canvas(Modifier.size(height * .62f)) { val s = minOf(size.width / mark.width, size.height / mark.height); val w = (mark.width * s).toInt(); val h = (mark.height * s).toInt(); val x = ((size.width - w) / 2).toInt(); val y = ((size.height - h) / 2).toInt()
             // A thin dark line and a soft shadow keep it readable on bright pictures
-            for ((dx, dy, o) in SHADE) drawImage(mark, dstOffset = IntOffset(x + (dx.dp.toPx()).toInt(), y + (dy.dp.toPx()).toInt()), dstSize = IntSize(w, h), alpha = o, colorFilter = BLACK)
-            drawImage(mark, dstOffset = IntOffset(x, y), dstSize = IntSize(w, h), filterQuality = FilterQuality.Medium) } } }
+            if (!light) for ((dx, dy, o) in SHADE) drawImage(mark, dstOffset = IntOffset(x + (dx.dp.toPx()).toInt(), y + (dy.dp.toPx()).toInt()), dstSize = IntSize(w, h), alpha = o, colorFilter = BLACK)
+            drawImage(mark, dstOffset = IntOffset(x, y), dstSize = IntSize(w, h), colorFilter = if (light) INKED else null, filterQuality = FilterQuality.Medium) } } }
 private val SHADE = listOf(Triple(0f, 2f, .16f), Triple(0f, 1f, .22f), Triple(.6f, 0f, .16f), Triple(-.6f, 0f, .16f))
+private val INKED = ColorFilter.tint(Color(0xFF2B2F3D))
 private val BLACK = ColorFilter.tint(Color.Black)
