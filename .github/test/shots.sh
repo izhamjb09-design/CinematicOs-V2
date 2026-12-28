@@ -268,7 +268,7 @@ echo "LQ 223 cost"; tab Utama; adb shell dumpsys gfxinfo $P reset >/dev/null; fo
 sw 200 5 200 420 700; press "Padam semua" 0 1; shot e_undo 0; bk; press Tetapan 0 3; bk; hasnt "back still closes settings" "Personalisasi"
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v87b ]; then
-for s in Ikon "Tulisan besar" Neon; do press Tetapan 0 3; press Personalisasi 0 2; press "Personalisasi" 1 2; seek "Gaya tab, .*"; press "$s" 0 2; shot "s_$(echo $s | tr -dc a-zA-Z)" 0; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan" /tmp/u.xml || break; done; press Filem 0 6; shot "c_$(echo $s | tr -dc a-zA-Z)" 1; done
+for s in Ikon "Tulisan besar" Neon; do press Tetapan 0 3; press Personalisasi 0 2; press "Personalisasi.*" 2 2; seek "Gaya tab, .*"; press "$s" 0 2; shot "s_$(echo $s | tr -dc a-zA-Z)" 0; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan" /tmp/u.xml || break; done; press Filem 0 6; shot "c_$(echo $s | tr -dc a-zA-Z)" 1; done
 press "App seterusnya" 0 4; shot c_nx 0; press Muzik 0 3; press Utama 0 2; shot c_home 0
 press Tetapan 0 3; press Personalisasi 0 2; press "Utama dan ikon" 0 2; press "Nama app, .*" 0 2; press "Dalam kad" 0 2; press "Bentuk kad, .*" 0 2; shot d_form 0; look; grep -o 'text="[^"]*4:3[^"]*"' /tmp/u.xml | head -2 | sed 's/^/LQ note /'; press ".*4:3.*" 0 2; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan" /tmp/u.xml || break; done; press Aplikasi 0 4; shot d_43 0
 elif [ "$FOCUS" = v86 ]; then

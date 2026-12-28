@@ -124,14 +124,15 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
             }
             if (banner != null && pack == 8 && look.form == 0) Image(banner, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else if (look.name == 1 && look.form < 2) {
-                val side = size * (.12f + look.round * .0012f)
+                // A 4:3 card has little room, so its sign and edges give some to the name
+                val slim = look.form == 1; val side = if (slim) size * (.075f + look.round * .0007f) else size * (.12f + look.round * .0012f); val nook = if (slim) .42f else .5f; val gap = if (slim) .06f else .1f
                 val word = app.name.split(' ').maxOf { it.length }.coerceAtLeast(1)
-                val wish = minOf(size.value / 5.4f, (width - side * 2 - size * .6f).value / (word * .6f)).coerceAtLeast(size.value / 9)
+                val wish = minOf(size.value / 5.4f, (width - side * 2 - size * (nook + gap)).value / (word * .5f)).coerceAtLeast(size.value / 9)
                 val measure = androidx.compose.ui.text.rememberTextMeasurer(64); val dense = LocalDensity.current; val font = androidx.compose.material3.LocalTextStyle.current
                 // The longest word is measured in the tablet's own font, and the letters shrink until it stands on one line
-                val letter = remember(app.name, wish, width, side, font, dense) { val longest = app.name.split(' ').maxByOrNull { it.length }.orEmpty(); val w = measure.measure(longest, font.copy(fontSize = wish.sp, fontWeight = FontWeight.Medium), softWrap = false, maxLines = 1).size.width; val room = with(dense) { (width - side * 2 - size * .6f).toPx() } - 2f; if (w <= room || w == 0) wish else maxOf(wish * room / w, 7f) }
-                Row(Modifier.fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(size * .1f), Alignment.CenterVertically) {
-                    Box(Modifier.width(size * .5f), Alignment.Center) { logo(.42f, size * .5f) }
+                val letter = remember(app.name, wish, width, side, font, dense) { val longest = app.name.split(' ').maxByOrNull { it.length }.orEmpty(); val w = measure.measure(longest, font.copy(fontSize = wish.sp, fontWeight = FontWeight.Medium), softWrap = false, maxLines = 1).size.width; val room = with(dense) { (width - side * 2 - size * (nook + gap)).toPx() } - 2f; if (w <= room || w == 0) wish else maxOf(wish * room / w, 5.5f) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(size * gap), Alignment.CenterVertically) {
+                    Box(Modifier.width(size * nook), Alignment.Center) { logo(if (slim) .38f else .42f, size * nook) }
                     Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         fontSize = letter.sp, lineHeight = (letter * 1.2f).sp, fontWeight = FontWeight.Medium)
                 }
