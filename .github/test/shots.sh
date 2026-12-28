@@ -251,6 +251,19 @@ tab Muzik; adb shell input swipe 1278 400 1000 405 180; sleep 2; G5 "right edge 
 tab Aplikasi; press Tetapan 0 3; adb shell input swipe 2 400 280 405 180; sleep 2; look; hasnt "Back gesture closes the settings" "Cari tetapan"; shot n_back 0; shut
 tab Permainan; adb shell input swipe 640 798 640 420 220; sleep 3; echo "LQ note START $(adb logcat -d | grep "START u0" | tail -2 | cut -c1-200)"; G5 "one swipe up is Home"; tab Aplikasi; press Contacts 0 4; echo "LQ note in $(top)"; adb shell input swipe 640 798 640 420 220; sleep 4; G5 "swipe up in another app leads back to the tab" Aplikasi; echo "LQ note in $(top)"
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; sleep 5
+elif [ "$FOCUS" = v82 ]; then
+Y=com.google.android.apps.youtube.music
+mst(){ adb shell dumpsys media_session | grep -A14 "package=$1" | grep -oE "state=PlaybackState \{state=[0-9]+" | grep -oE "[0-9]+$" | head -1; }
+till(){ for z in $(seq 1 $3); do [ "$(mst $1)" = "$2" ] && { echo "LQ PASS $4 after about $((z-1)) s"; return; }; sleep 1; done; echo "LQ FAIL $4, state $(mst $1), front $(top)"; }
+stop82(){ adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 2; }
+echo "LQ 140 music after a long pause"; adb shell settings put global ujian_mod biasa; tab Muzik; sleep 4; look; xy=$(pos "Jeda|Main"); echo "LQ note key at $xy state $(mst $Y)"; shot a_play 0
+adb shell input tap $xy; till $Y 2 6 "pause"; adb shell input tap $xy; till $Y 3 6 "play after a short pause"
+echo "LQ 141 stream ran out"; adb shell settings put global ujian_mod sangkut; adb shell input tap $xy; till $Y 2 6 "pause"; adb shell input tap $xy; sleep 1; echo "LQ note loading state $(mst $Y)"; till $Y 3 14 "play from endless loading"
+echo "LQ 142 app closed by the tablet"; adb shell settings put global ujian_mod biasa; adb shell input tap $xy; sleep 2; adb shell am force-stop $Y; sleep 4; echo "LQ note state gone: $(mst $Y)"; shot a_gone 0; look; xz=$(pos "Main"); echo "LQ note key now $xz"; adb shell input tap $xz; till $Y 3 14 "play after the app was closed"; echo "LQ note front $(top)"
+echo "LQ 143 player does not answer"; sleep 2; look; xy=$(pos "Jeda|Main"); adb shell input tap $xy; sleep 2; adb shell settings put global ujian_mod pekak; adb shell input tap $xy; for z in $(seq 1 25); do case "$(top)" in *$Y*) break;; esac; sleep 1; done; echo "LQ note opened after $z s: $(top)"; sleep 2; adb shell settings put global ujian_mod biasa; till $Y 3 8 "play goes on once the app is in front"; back; sleep 3; shot a_back 0
+echo "LQ 144 inside the container"; adb shell am force-stop $Y; box $G Music; adb shell am start --activity-clear-top -n $G/test.Inner --es app "YouTube Music" >/dev/null; sleep 3; back; tab Muzik; sleep 3; echo "LQ note container state $(mst $G)"; look; xy=$(pos "Jeda|Main"); adb shell input tap $xy; till $G 2 6 "pause in the container"; adb shell input tap $xy; till $G 3 8 "play in the container"
+adb shell input tap $xy; sleep 2; adb shell am force-stop $G; sleep 4; shot a_box 0; look; xz=$(pos "Main"); adb shell input tap $xz; sleep 9; echo "LQ note after the container was closed, front: $(top)"; case "$(top)" in *$G*) say 0 "the container is opened instead of nothing";; *) say 1 "the container is opened instead of nothing";; esac
+adb logcat -d -s UjiMuzik:I | tail -12 | cut -c1-120; adb shell settings delete global ujian_mod
 elif [ "$FOCUS" = v81 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 echo "LQ 131 panels"; tab Utama; sleep 2; down 1100; shot b_cc 0; press "Mod gelap.*" 0 3; press "Mod gelap.*" 0 2; adb shell input keyevent BACK; sleep 1; down 200; shot b_nt 0; adb shell input keyevent BACK; sleep 1; tab Filem; sleep 12; shot d_1 0; press Tetapan 0 3; side "Gerakan dan sentuhan"; seek "Lembut" no; shot d_2 0; shut; back

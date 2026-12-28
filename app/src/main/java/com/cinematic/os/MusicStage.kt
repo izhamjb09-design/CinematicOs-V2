@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -113,7 +114,8 @@ fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open:
     val base = MaterialTheme.colorScheme
     val bare = open && LocalSongWall.current > 0 && SongNow.key.isNotEmpty() && base.background.luminance() < .5f
     // With nothing playing, the first music app stands ready
-    val app = VirtualAppBridge.player(apps, track?.player?.packageName, selected) ?: if (track != null) null else remember(apps) { musicApps(context, apps) }.firstOrNull()
+    val app = VirtualAppBridge.player(apps, track?.player?.packageName, selected) ?: if (track != null) null else MusicWake.entry(context)?.let { e -> apps.find { it.pkg == e } } ?: remember(apps) { musicApps(context, apps) }.firstOrNull()
+    LaunchedEffect(track?.playing == true, app?.pkg) { if (track?.playing == true && app != null) MusicWake.entry(context, app.pkg) }
     val title = track?.title; val artist = track?.artist.orEmpty()
     LaunchedEffect(track == null, track?.look, track?.art, track?.going, title, artist) { SongNow.key = if (track == null) "" else "art${track.look}"; SongNow.art = track?.art; SongNow.playing = track?.going == true; SongNow.title = title.orEmpty(); SongNow.artist = artist }
     LaunchedEffect(title, artist, track?.length) { SongLengths.open(context); if (track != null && track.length > 0) { delay(1500); SongLengths.note(context, title.orEmpty(), artist, track.length) } }
@@ -219,6 +221,8 @@ private fun Words(s: LyricState, at: Int, main: TextUnit, on: Boolean, modifier:
     }
 }
 
+/** Lines that leave go softly instead of being cut */
+private val WORD_EDGE = Brush.verticalGradient(0f to Color.Transparent, .09f to Color.Black, .93f to Color.Black, 1f to Color.Transparent)
 private const val SMALL = .46f
 private val FADE = floatArrayOf(1f, .78f, .5f, .28f, 0f)
 /**
@@ -241,7 +245,7 @@ fun LyricStage(l: Lyrics, at: Int, main: TextUnit, modifier: Modifier, seek: ((L
             Text(x.text.ifEmpty { "♪" }, Modifier.semantics { selected = i == at }.then(if (seek == null || !l.timed) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = say("Go to this line", "Pergi ke baris ini")) { seek(x.at) }),
                 style = style, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
-    }, modifier.clipToBounds()) { list, limits ->
+    }, modifier.clipToBounds().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(WORD_EDGE, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }) { list, limits ->
         val rows = list.map { it.measure(Constraints(maxWidth = limits.maxWidth)) }
         val gap = 14.dp.toPx()
         layout(limits.maxWidth, limits.maxHeight) {

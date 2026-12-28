@@ -14,10 +14,10 @@ public class Library extends MediaBrowserService {
         for (int i = 1; i < 30; i++) q.add(new MediaSession.QueueItem(new MediaDescription.Builder().setTitle("Giliran ujian " + i).setSubtitle("Artis " + i).build(), i));
         s.setQueue(q);
         show(s, 4);
-        s.setCallback(new MediaSession.Callback() { int n = 4, st = 3; long at = 60000;
+        s.setCallback(new MediaSession.Callback() { int n = 4, st = 3; long at = 60000; boolean told;
             void put(long p) { at = p; s.setPlaybackState(new android.media.session.PlaybackState.Builder().setState(st, p, st == 3 ? 1f : 0f).setActiveQueueItemId(n).setActions(4919).build()); }
             @Override public void onSkipToNext() { show(s, ++n); put(0); } @Override public void onSkipToPrevious() { show(s, --n); put(0); } @Override public void onSkipToQueueItem(long id) { n = (int) id; show(s, n); put(0); }
-            @Override public void onPause() { st = 2; put(at); } @Override public void onPlay() { st = 3; put(at); } @Override public void onSeekTo(long p) { put(p); } });
+            @Override public void onPause() { st = 2; put(at); } @Override public void onPlay() { String m = android.provider.Settings.Global.getString(getContentResolver(), "ujian_mod"); android.util.Log.i("UjiMuzik", "play " + m); if ("pekak".equals(m)) return; st = "sangkut".equals(m) && !told ? 6 : 3; put(at); told = false; } @Override public void onSeekTo(long p) { told = true; put(p); } });
         if (false) s.setMetadata(new android.media.MediaMetadata.Builder().putString("android.media.metadata.TITLE", "Giliran ujian 4").putString("android.media.metadata.ARTIST", "Artis 4").putLong("android.media.metadata.DURATION", 200000).build());
         s.setPlaybackState(new android.media.session.PlaybackState.Builder().setState(3, 60000, 1f).setActiveQueueItemId(4).setActions(823).build());
         s.setActive(true);
