@@ -278,6 +278,12 @@ dr(){ adb shell input swipe 700 620 700 200 1500; sleep 1; adb shell input swipe
 tab Aplikasi; sleep 3; shot k_a1 0; fl; for r in 1 2; do gfx "apps fling" fl; gfx "apps drag" dr; done; adb shell input swipe 700 620 700 300 250; shot k_a2 1
 tab Utama; sleep 2; fl; gfx "home fling" fl; tab Filem; sleep 8; fl; gfx "movies fling" fl; press Tetapan 0 3; press Notifikasi 0 2; fl; gfx "settings fling" fl; gfx "settings drag" dr; adb shell input swipe 700 620 700 400 250; shot k_s 1
 adb shell cmd package compile -m speed-profile -f $P | tail -1; adb shell dumpsys package $P | grep -A3 "Dexopt state" | tail -2 | sed 's/^/LQ note /'; adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v88b ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 1280x800 --bit-rate 3000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 3; adb shell am force-stop $P; sleep 1; adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; back; sleep 4; echo "LQ note service $(adb shell dumpsys accessibility | grep -c 'CinematicOS')"
+press Tetapan 0 3; film bar1 5; adb shell input swipe 300 3 300 260 500; sleep 1; wait; film2 bar1; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2; tab Aplikasi; film bar2 6; adb shell input swipe 1100 3 1100 260 600; sleep 1; shot m_cc 0; wait; film2 bar2; look; has "panel opens through the strip" "Kembangkan panel|Kecilkan panel"
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v86 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 640x400 --bit-rate 2500000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }

@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
@@ -21,8 +20,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 /**
  * Optional, and only the person can switch it on in Android's settings. Android lets nothing but an accessibility
  * service place something over its status bar. While the launcher is in front, an invisible strip on the top edge
- * takes swipes before the tablet's own panel does, and a black strip covers the tablet's bar for the moment it
- * appears. For the two seconds in which an app opens it may also show the launcher's own water drop over it, when that is
+ * takes swipes before the tablet's own panel does. For the moment the tablet's bar appears, a strip with the launcher's own
+ * picture, renewed all the time, lies over it, so that nothing of the bar is seen. For the two seconds in which an app opens it may also show the launcher's own water drop over it, when that is
  * switched on. It cannot read the screen (canRetrieveWindowContent is false) and nothing of it stays in another app.
  */
 class EdgeGuard : AccessibilityService() {
@@ -31,8 +30,9 @@ class EdgeGuard : AccessibilityService() {
         private var swipe: ((Boolean) -> Unit)? = null
         private var level = 2
         /** [firm] is the sensitivity from the settings; 0 leaves the tablet's own bar alone. */
-        fun attach(firm: Int, onSwipe: (Boolean) -> Unit) { if (firm == 0) return detach(); level = firm; swipe = onSwipe; service?.show() }
-        fun detach() { swipe = null; service?.hide() }
+        private var window: java.lang.ref.WeakReference<android.view.Window>? = null
+        fun attach(firm: Int, over: android.view.Window, onSwipe: (Boolean) -> Unit) { window = java.lang.ref.WeakReference(over); if (firm == 0) return detach(); level = firm; swipe = onSwipe; service?.show() }
+        fun detach() { swipe = null; window = null; service?.hide() }
         fun cover() { service?.coverBar() }
         val ready get() = service != null
         /** Shows the drop of [Diving] over whatever opens. It lets every touch through and goes by itself. */
@@ -44,7 +44,11 @@ class EdgeGuard : AccessibilityService() {
         }
     }
     private val handler = Handler(Looper.getMainLooper())
-    private val uncover = Runnable { remove(cover); cover = null }
+    private val uncover = Runnable { bare() }
+    private fun bare() { remove(cover); cover = null; mirror = null; turn++ }
+    /** The upper edge of the launcher, copied from its window. */
+    private var mirror: android.graphics.Bitmap? = null
+    private var turn = 0
     private var strip: View? = null
     private var cover: View? = null
     private val windows get() = getSystemService(WindowManager::class.java)
@@ -96,16 +100,24 @@ class EdgeGuard : AccessibilityService() {
     private fun coverBar() {
         handler.removeCallbacks(uncover)
         handler.postDelayed(uncover, 1300)
-        if (cover != null) return
+        if (mirror != null) return
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         val height = maxOf(if (id > 0) resources.getDimensionPixelSize(id) else 0, (24 * resources.displayMetrics.density).toInt())
-        val view = View(this).apply { setBackgroundColor(Color.BLACK) }
-        if (add(view, height, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)) cover = view
+        val wide = window?.get()?.decorView?.width ?: return; if (wide < 8) return
+        mirror = android.graphics.Bitmap.createBitmap(wide, height, android.graphics.Bitmap.Config.ARGB_8888); turn++; renew(turn, height)
+    }
+    /** Copies the edge again and again while the strip is there. The strip only appears once it has a picture, and never without one. */
+    private fun renew(mine: Int, height: Int) {
+        val from = window?.get(); val b = mirror; if (mine != turn) return; if (from == null || b == null || !from.decorView.isAttachedToWindow) return bare()
+        runCatching { android.view.PixelCopy.request(from, android.graphics.Rect(0, 0, b.width, height), b, { ok ->
+            if (mine == turn) { if (ok != android.view.PixelCopy.SUCCESS) bare() else {
+                val c = cover; if (c != null) c.invalidate() else { val v = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_XY; setImageBitmap(b) }; if (add(v, height, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)) cover = v }
+                handler.postDelayed({ renew(mine, height) }, 24) } } }, handler) }.onFailure { bare() }
     }
 
     private fun hide() {
         handler.removeCallbacks(uncover)
         remove(strip); strip = null
-        remove(cover); cover = null
+        bare()
     }
 }

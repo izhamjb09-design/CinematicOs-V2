@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
     private var edgeOpen = false
     /** Sensitivity from the settings; 0 leaves the top edge to the tablet. */
     private var edgeLevel = 2
-    private fun guard() = EdgeGuard.attach(edgeLevel) { left -> edgeAt = android.os.SystemClock.uptimeMillis(); listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn); edgeSwipe?.invoke(left) }
+    private fun guard() = EdgeGuard.attach(edgeLevel, window) { left -> edgeAt = android.os.SystemClock.uptimeMillis(); listOf(0L, 120L, 320L, 700L).forEach(::endRevealIn); edgeSwipe?.invoke(left) }
     private val hideAgain = Runnable { hideBars() }
     private val endReveal = Runnable {
         WindowCompat.getInsetsController(window, window.decorView).show(SystemBars.hidden(this))
