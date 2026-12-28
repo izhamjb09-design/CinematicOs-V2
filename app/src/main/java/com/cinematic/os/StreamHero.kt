@@ -36,6 +36,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -197,11 +198,12 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
         fun step(by: Int) { if (all.isNotEmpty()) { state.alone = 0; choose(all[(at + by + all.size) % all.size]) } }
         // One pill with the name of the app; its list opens below it
         Box(Modifier.padding(top = 4.dp)) {
-            Row(Modifier.height(48.dp).thinGlass(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            val style = LocalSys.current.tabs; val ink = appInk(state.source.name, state.source.app); val tone by androidx.compose.animation.animateColorAsState(ink, tween(320), label = "app colour")
+            Row(Modifier.height(48.dp).pillGround(style, tone), verticalAlignment = Alignment.CenterVertically) {
                 @Composable fun arrow(icon: String, name: String, by: Int) = Box(Modifier.size(46.dp, 48.dp).clickable(enabled = all.size > 1) { step(by) }.semantics { contentDescription = name }, Alignment.Center) { LineIcon(icon, Color.White, 17.dp) }
                 arrow("left", say("App before", "App sebelumnya"), -1)
-                Row(Modifier.fillMaxHeight().widthIn(min = 132.dp).clickable { open = true }.semantics(mergeDescendants = true) { contentDescription = say("Choose app, ", "Pilih app, ") + state.source.name }.padding(horizontal = 8.dp), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    androidx.compose.animation.AnimatedContent(if (all.isEmpty()) say("Add a movie app", "Tambah app filem") else state.source.name, label = "source") { Text(it, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, style = MaterialTheme.typography.titleMedium) }; LineIcon("down", Color.White.copy(alpha = .85f), 15.dp) }
+                Row(Modifier.fillMaxHeight().widthIn(min = 132.dp).then(if (style == 2) Modifier.drawBehind { val w = 4.dp.toPx(); val i = 10.dp.toPx(); drawRoundRect(tone, androidx.compose.ui.geometry.Offset(i, size.height - w), androidx.compose.ui.geometry.Size(size.width - 2 * i, w), androidx.compose.ui.geometry.CornerRadius(w)) } else Modifier).clickable { open = true }.semantics(mergeDescendants = true) { contentDescription = say("Choose app, ", "Pilih app, ") + state.source.name }.padding(horizontal = 8.dp), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    androidx.compose.animation.AnimatedContent(if (all.isEmpty()) say("Add a movie app", "Tambah app filem") else state.source.name, label = "source") { SheetText(it, if (style == 2) 24f else 21f, color = tone, weight = FontWeight.Bold) }; LineIcon("down", Color.White.copy(alpha = .85f), 15.dp) }
                 arrow("right", say("Next app", "App seterusnya"), 1) }
             GlassMenu(open, { open = false }, 58.dp, dark = true) { all.forEach { s -> MenuLine(s.name, s.name == state.source.name, Color.White) { open = false; state.alone = 0; choose(s) } }; MenuLine(say("Add app", "Tambah app"), false, Color.White, "plus") { open = false; add() } }
         }

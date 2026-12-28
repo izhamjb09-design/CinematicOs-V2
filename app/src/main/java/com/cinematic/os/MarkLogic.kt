@@ -26,3 +26,13 @@ fun whiteMark(src: IntArray, w: Int, h: Int): IntArray {
     val turned = ground != null && lum(ground) > 200
     return IntArray(src.size) { i -> var k = 1f; if (range > 40) { k = ((lum(src[i]) - low).toFloat() / range).coerceIn(0f, 1f); if (turned) k = 1f - k; k = .46f + .54f * k }; ((a[i] * k * 255).toInt().coerceIn(0, 255) shl 24) or 0xFFFFFF }
 }
+
+/** The colour an icon is known by: the strongest one among its pixels, made light enough to be read on a dark ground. White where the icon has no colour. */
+fun strongColour(px: IntArray): Int { val sum = Array(18) { FloatArray(4) }
+    for (p in px) { if ((p ushr 24) < 160) continue; val r = (p shr 16 and 255) / 255f; val g = (p shr 8 and 255) / 255f; val b = (p and 255) / 255f; val hi = maxOf(r, g, b); val d = hi - minOf(r, g, b); if (hi < .2f || d / hi < .28f) continue
+        val h = when (hi) { r -> ((g - b) / d + 6f) % 6f; g -> (b - r) / d + 2f; else -> (r - g) / d + 4f }; val w = d * hi; val s = sum[(h * 3f).toInt().coerceIn(0, 17)]; s[0] += w; s[1] += r * w; s[2] += g * w; s[3] += b * w }
+    val best = sum.maxByOrNull { it[0] }!!; if (best[0] < px.size * .02f) return -1; return onDark(best[1] / best[0], best[2] / best[0], best[3] / best[0]) }
+/** Mixes in white until the colour stands out from black well enough. */
+fun onDark(r: Float, g: Float, b: Float): Int { fun l(v: Float) = if (v <= .04045f) v / 12.92f else Math.pow((v + .055) / 1.055, 2.4).toFloat(); var k = 0f
+    while (k < .9f) { val x = r + (1 - r) * k; val y = g + (1 - g) * k; val z = b + (1 - b) * k; if (.2126f * l(x) + .7152f * l(y) + .0722f * l(z) >= .3f) break; k += .04f }
+    fun c(v: Float) = ((v + (1 - v) * k) * 255).toInt().coerceIn(0, 255); return (0xFF shl 24) or (c(r) shl 16) or (c(g) shl 8) or c(b) }

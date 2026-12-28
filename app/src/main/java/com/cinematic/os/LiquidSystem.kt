@@ -99,7 +99,7 @@ fun PanelSheet(sheet: Sheet, layout: CcLayout, screen: ImageBitmap?, soft: Image
     val picture = rememberUpdatedState(screen)
     val place = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val glass = remember(layout.quality, layout.opacity, u, perf.level, perf.glass) { Glass(if (perf.level == AnimLevel.LOW || !perf.glass) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
-    CompositionLocalProvider(LocalGlass provides glass, LocalPanelFoot provides foot, LocalBehind provides soft.takeIf { glass.quality != GlassQuality.LITE }) {
+    CompositionLocalProvider(LocalGlass provides glass, LocalPanelFoot provides foot, LocalLook provides LocalLook.current.let { l -> remember(l) { l.copy(shadow = 0) } }, LocalBehind provides soft.takeIf { glass.quality != GlassQuality.LITE }) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.drawBehind { drawRect(Color.Black.copy(alpha = .24f * sheet.open)) }.clickable(remember { MutableInteractionSource() }, null) { back() }.pullsSheet(sheet)
             .windowInsetsPadding(WindowInsets.displayCutout).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = maxOf(foot, 12.dp)).graphicsLayer { translationY = (sheet.open - 1f) * 60.dp.toPx() }) { BoxWithConstraints(Modifier.fillMaxSize()) { content(glass) } }
     }

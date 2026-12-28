@@ -394,7 +394,7 @@ class MainActivity : ComponentActivity() {
         // The new page comes in from the side its tab lies on
         val calm = LocalMoves.current.let { it.still || !it.travels }; SideEffect { sheet.calm = calm }
         val pass = remember { Animatable(1f) }; var side by remember { mutableFloatStateOf(1f) }
-        fun enter(from: String, to: String) { if (calm || from == to) return; side = if (tabs.indexOf(to) > tabs.indexOf(from)) 1f else -1f; slides.launch { slide.snapTo(0f); pass.snapTo(0f); pass.animateTo(1f, spring(.84f, 250f)) } }
+        fun enter(from: String, to: String) { if (calm || from == to) return; side = if (tabs.indexOf(to) > tabs.indexOf(from)) 1f else -1f; slides.launch { slide.snapTo(0f); pass.snapTo(0f); pass.animateTo(1f, spring(.92f, 210f)) } }
         val goTo: (String) -> Unit = { name -> enter(tab, name); tab = name; if (name == "Kids" && prefs.kidsDirect == 1 && kidsApp != null) open(kidsApp) }
         LaunchedEffect(tabs) { if (tab !in tabs) tab = "Home" }
         LaunchedEffect(spoken) {
@@ -477,7 +477,7 @@ class MainActivity : ComponentActivity() {
         val turn: (Int, Float) -> Unit = { dir, width ->
             val next = if (dir == 0) null else tabs.getOrNull(tabs.indexOf(tab) + dir)
             slides.launch {
-                if (next != null) { slide.animateTo(-dir * width * .3f, tween(110)); enter(tab, next); tab = next; slide.snapTo(0f) }
+                if (next != null) { slide.animateTo(-dir * width * .16f, tween(130)); enter(tab, next); tab = next; slide.snapTo(0f) }
                 slide.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
             }
         }
@@ -560,9 +560,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     "Gaming" -> {
-                        item(span = { GridItemSpan(maxLineSpan) }) { Row { ShopBadge() } }
+                        item(span = { GridItemSpan(maxLineSpan) }) { ShopCards(apps) }
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            GamePosters(shown.filter(prefs::isGame), prefs.gamePosters, { vm.toggle(GPOSTERS, it) }, ::open)
+                            GamePosters(shown.filter(prefs::isGame), ::open)
                         }
                         section("Games", shown.filter(prefs::isGame), say("No games yet", "Belum ada permainan"))
                         item(span = { GridItemSpan(maxLineSpan) }) {

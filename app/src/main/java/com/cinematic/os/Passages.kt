@@ -50,7 +50,7 @@ fun wayName(w: Pass) = when (w) { Pass.DOOR -> say("Door", "Pintu"); Pass.SLIDE 
 fun GraphicsLayerScope.travel(way: Pass, k: Float, from: Float, start: Offset? = null) { val a = 1f - k; val part = k.coerceIn(0f, 1f); if (a == 0f) return; cameraDistance = 16f
     when (way) {
         Pass.DOOR -> if (from == 0f) { transformOrigin = TransformOrigin(.5f, 0f); rotationX = -72f * a; val s = 1f - .08f * a; scaleX = s; scaleY = s; alpha = (part * 1.7f).coerceAtMost(1f) } else { transformOrigin = TransformOrigin(if (from < 0) 0f else 1f, .5f); rotationY = 58f * a * from; alpha = (part * 1.7f).coerceAtMost(1f) }
-        Pass.SLIDE -> { translationX = size.width * .16f * a * from; if (from == 0f) translationY = -size.height * .14f * a; rotationY = -10f * a * from; val s = 1f - .07f * a; scaleX = s; scaleY = s; alpha = part }
+        Pass.SLIDE -> { translationX = size.width * .045f * a * from; if (from == 0f) translationY = -size.height * .05f * a; rotationY = -1.6f * a * from; val s = 1f - .018f * a; scaleX = s; scaleY = s; alpha = (part * 1.5f).coerceAtMost(1f) }
         Pass.ZOOM -> { val s = 1f - .3f * a; scaleX = s; scaleY = s; alpha = part }
         Pass.DROP -> {}
         Pass.FLIP -> { rotationY = 88f * a * if (from == 0f) 1f else from; val s = 1f - .12f * a; scaleX = s; scaleY = s; alpha = if (part < .04f) 0f else 1f }
@@ -86,7 +86,7 @@ fun SpreadLayer(s: Spread?, done: () -> Unit) { if (s == null) return; val k = r
 /** A soft beam that crosses once with every new page. */
 @Composable
 fun Beam(key: Any, on: Boolean) { val k = remember { Animatable(1f) }; var first by remember { mutableStateOf(true) }; LaunchedEffect(key) { if (first) { first = false; return@LaunchedEffect }; if (on) { k.snapTo(0f); k.animateTo(1f, tween(760, easing = LinearOutSlowInEasing)) } }
-    Canvas(Modifier.fillMaxSize()) { val v = k.value; if (v >= 1f) return@Canvas; val w = size.width * .34f; val x = -w + (size.width + 2 * w) * v; val c = Color.White.copy(alpha = .13f * (1f - v)); drawRect(Brush.linearGradient(listOf(Color.Transparent, c, Color.Transparent), Offset(x - w / 2, 0f), Offset(x + w / 2, size.height * .22f))) } }
+    Canvas(Modifier.fillMaxSize()) { val v = k.value; if (v >= 1f) return@Canvas; val w = size.width * .34f; val x = -w + (size.width + 2 * w) * v; val c = Color.White.copy(alpha = .06f * (1f - v)); drawRect(Brush.linearGradient(listOf(Color.Transparent, c, Color.Transparent), Offset(x - w / 2, 0f), Offset(x + w / 2, size.height * .22f))) } }
 /** Rings that run outwards when something is switched on, inwards when it goes off. */
 @Composable
 fun PowerRing(on: Boolean, color: Color, modifier: Modifier) { val k = remember { Animatable(1f) }; var was by remember { mutableStateOf(on) }; val moves = LocalMoves.current; LaunchedEffect(on) { if (was != on) { was = on; if (moves.travels) { k.snapTo(0f); k.animateTo(1f, tween(780, easing = LinearOutSlowInEasing)) } } }

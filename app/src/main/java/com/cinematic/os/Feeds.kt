@@ -124,13 +124,6 @@ object Feeds {
     suspend fun tracks(c: Context, album: String) =
         parseSongs(fetch(c, "album-$album", "$STORE/lookup?id=${q(album)}&entity=song&country=MY", 24 * HOUR))
 
-    /** Popular games in the Malaysian App Store chart, newest release first. */
-    suspend fun games(c: Context): List<StoreApp> {
-        val ids = chart(fetch(c, "chart-games", "$STORE/my/rss/topfreeapplications/limit=50/genre=6014/json", 12 * HOUR)).map { it.storeId() }
-        return parseStoreApps(fetch(c, "games", "$STORE/lookup?id=${ids.joinToString(",")}&country=MY", 12 * HOUR))
-            .filter { it.shots.isNotEmpty() }.sortedByDescending { it.released }.take(10)
-    }
-
     /** Store page of an installed app, only when the names really match. */
     suspend fun app(c: Context, app: App): StoreApp? {
         fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }

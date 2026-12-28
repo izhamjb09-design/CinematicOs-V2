@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -116,3 +117,16 @@ fun Modifier.thinGlass(radius: Dp, on: Boolean = false): Modifier = clip(Rounded
 @Composable
 fun GlassChip(text: String, on: Boolean = false, icon: String? = null, press: () -> Unit) { val t = tintOf(Tone.FOLLOW); val classic = LocalLook.current.classic; val main = MaterialTheme.colorScheme.primary
     Row(Modifier.height(44.dp).crystal(22.dp).drawBehind { if (on) drawRect(if (classic) main.copy(alpha = .3f) else if (t.light) Color(0xB3FFFFFF) else Color(0x4DFFFFFF)) }.clickable(onClick = press).semantics { selected = on; role = Role.Button }.padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (icon != null) LineIcon(icon, t.ink, 17.dp); Say(text, 15, t.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium) } }
+
+// ---- The name of a movie app, in its own colour ----
+
+private val APP_INK = mapOf("Netflix" to 0xFFFF5A62, "Viu" to 0xFFFFC93A, "iQIYI" to 0xFF3FE07A, "bilibili" to 0xFF4FCDF5, "YouTube" to 0xFFFF6060)
+/** Colours of the best-known services; for every other app the strongest colour of its own icon. */
+@Composable
+fun appInk(name: String, app: App?): Color = APP_INK.entries.firstOrNull { it.key.equals(name, true) }?.let { Color(it.value) } ?: if (app == null) Color.White else remember(app.pkg, app.icon) { runCatching { val b = app.icon.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }; val s = Bitmap.createScaledBitmap(b, 32, 32, true); val a = IntArray(1024); s.getPixels(a, 0, 32, 0, 0, 32, 32); Color(strongColour(a)) }.getOrDefault(Color.White) }
+/** The ground of the movie app button. It goes with the style of the tabs above: 0 icons, 1 glass, 2 large words, 3 neon. */
+fun Modifier.pillGround(style: Int, ink: Color): Modifier = when (style) {
+    0 -> clip(RoundedCornerShape(24.dp)).drawWithContent { drawRect(Color(0xE012151F)); drawContent(); drawRoundRect(Color.White.copy(alpha = .26f), cornerRadius = CornerRadius(size.height / 2), style = Stroke(1.dp.toPx())) }
+    2 -> this
+    3 -> drawBehind { for (g in 3 downTo 1) { val s = g * 2.5.dp.toPx(); drawRoundRect(ink.copy(alpha = .1f), Offset(-s, -s), Size(size.width + 2 * s, size.height + 2 * s), CornerRadius(size.height / 2 + s)) } }.clip(RoundedCornerShape(24.dp)).drawWithContent { drawRect(Color(0xE00B0E1A)); drawContent(); drawRoundRect(ink, Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(size.height / 2), style = Stroke(2.dp.toPx())) }
+    else -> thinGlass(24.dp) }

@@ -125,7 +125,10 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
             else if (look.name == 1 && look.form < 2) {
                 val side = size * (.12f + look.round * .0012f)
                 val word = app.name.split(' ').maxOf { it.length }.coerceAtLeast(1)
-                val letter = minOf(size.value / 5.4f, (width - side * 2 - size * .6f).value / (word * .6f)).coerceAtLeast(size.value / 9)
+                val wish = minOf(size.value / 5.4f, (width - side * 2 - size * .6f).value / (word * .6f)).coerceAtLeast(size.value / 9)
+                val measure = androidx.compose.ui.text.rememberTextMeasurer(64); val dense = LocalDensity.current; val font = androidx.compose.material3.LocalTextStyle.current
+                // The longest word is measured in the tablet's own font, and the letters shrink until it stands on one line
+                val letter = remember(app.name, wish, width, side, font, dense) { val longest = app.name.split(' ').maxByOrNull { it.length }.orEmpty(); val w = measure.measure(longest, font.copy(fontSize = wish.sp, fontWeight = FontWeight.Medium), softWrap = false, maxLines = 1).size.width; val room = with(dense) { (width - side * 2 - size * .6f).toPx() } - 2f; if (w <= room || w == 0) wish else maxOf(wish * room / w, 7f) }
                 Row(Modifier.fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(size * .1f), Alignment.CenterVertically) {
                     Box(Modifier.width(size * .5f), Alignment.Center) { logo(.42f, size * .5f) }
                     Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,

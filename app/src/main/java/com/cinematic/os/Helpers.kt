@@ -80,7 +80,7 @@ object Cleared { var keys by mutableStateOf<Set<String>>(emptySet()); private se
     fun undo() { job?.cancel(); keys = emptySet() } }
 @Composable
 fun UndoBar(modifier: Modifier = Modifier) { val n = Cleared.keys.size; if (n == 0) return
-    Row(modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = .92f)).padding(start = 22.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Say(say("$n cleared", "$n dibuang"), 15, Color(0xFF3D3633), Modifier.weight(1f)); Box(Modifier.height(42.dp).clip(CircleShape).background(Color(0xFF3D3633)).clickable { Cleared.undo() }.padding(horizontal = 22.dp), Alignment.Center) { Say(say("Undo", "Batal"), 15, Color.White, weight = FontWeight.SemiBold) } } }
+    Row(modifier.fillMaxWidth().thinGlass(27.dp, true).padding(start = 22.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Say(say("$n cleared", "$n dibuang"), 15, Color.White, Modifier.weight(1f), FontWeight.SemiBold); Box(Modifier.height(42.dp).clip(CircleShape).background(Color.White).clickable { Cleared.undo() }.padding(horizontal = 22.dp), Alignment.Center) { Say(say("Undo", "Batal"), 15, Color(0xFF1B1E2A), weight = FontWeight.SemiBold) } } }
 
 /** The day at a glance, above the other cards of Home. */
 @Composable

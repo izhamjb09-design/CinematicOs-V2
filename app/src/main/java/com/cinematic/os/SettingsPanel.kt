@@ -62,8 +62,8 @@ fun Modifier.appear(index: Int, since: Long = android.os.SystemClock.uptimeMilli
     val on = LocalHomeAnim.current > 0 && remember { android.os.SystemClock.uptimeMillis() - since < 700 }
     if (!on) return@composed this
     val shown = remember { Animatable(if (on) 0f else 1f) }
-    LaunchedEffect(Unit) { if (shown.value < 1f) { delay(index.coerceAtMost(10) * 45L); shown.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) } }
-    graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 40f }
+    LaunchedEffect(Unit) { if (shown.value < 1f) { delay(index.coerceAtMost(14) * 20L); shown.animateTo(1f, spring(.95f, 170f)) } }
+    graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 20.dp.toPx(); val s = .975f + .025f * shown.value; scaleX = s; scaleY = s }
 }
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
