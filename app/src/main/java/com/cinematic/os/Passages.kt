@@ -52,18 +52,21 @@ fun GraphicsLayerScope.travel(way: Pass, k: Float, from: Float, start: Offset? =
         Pass.DOOR -> if (from == 0f) { transformOrigin = TransformOrigin(.5f, 0f); rotationX = -72f * a; val s = 1f - .08f * a; scaleX = s; scaleY = s; alpha = (part * 1.7f).coerceAtMost(1f) } else { transformOrigin = TransformOrigin(if (from < 0) 0f else 1f, .5f); rotationY = 58f * a * from; alpha = (part * 1.7f).coerceAtMost(1f) }
         Pass.SLIDE -> { translationX = size.width * .16f * a * from; if (from == 0f) translationY = -size.height * .14f * a; rotationY = -10f * a * from; val s = 1f - .07f * a; scaleX = s; scaleY = s; alpha = part }
         Pass.ZOOM -> { val s = 1f - .3f * a; scaleX = s; scaleY = s; alpha = part }
-        Pass.DROP -> { val at = start ?: Offset(size.width / 2, 0f); val far = hypot(maxOf(at.x, size.width - at.x), maxOf(at.y, size.height - at.y)); clip = true; shape = GenericShape { _, _ -> addOval(Rect(at, far * k.coerceAtLeast(0f) + 1f)) } }
+        Pass.DROP -> {}
         Pass.FLIP -> { rotationY = 88f * a * if (from == 0f) 1f else from; val s = 1f - .12f * a; scaleX = s; scaleY = s; alpha = if (part < .04f) 0f else 1f }
         Pass.BLUR -> { val s = 1f + .1f * a; scaleX = s; scaleY = s; alpha = part; if (android.os.Build.VERSION.SDK_INT >= 31 && a > .02f) renderEffect = BlurEffect(38f * a + .1f, 38f * a + .1f, TileMode.Clamp) }
         Pass.CUBE -> { val f = if (from == 0f) 1f else from; transformOrigin = TransformOrigin(if (f < 0) 1f else 0f, .5f); translationX = size.width * a * f; rotationY = 74f * a * f; alpha = (part * 3f).coerceAtMost(1f) }
         Pass.STACK -> { translationY = size.height * .42f * a; val s = 1f - .1f * a; scaleX = s; scaleY = s; alpha = (part * 1.6f).coerceAtMost(1f) } } }
+
+/** [travel] for any way. The drop is a round opening that is cut while drawing, so it follows every step of the movement. */
+fun Modifier.passes(way: Pass, from: Float, start: Offset? = null, k: () -> Float): Modifier = if (way != Pass.DROP) graphicsLayer { travel(way, k(), from, start) } else drawWithContent { val v = k(); if (v >= .999f) drawContent() else if (v > 0f) { val at = start ?: Offset(size.width / 2, 0f); val r = hypot(maxOf(at.x, size.width - at.x), maxOf(at.y, size.height - at.y)) * v; clipPath(Path().apply { addOval(Rect(at, r)) }) { this@drawWithContent.drawContent() } } }
 
 /** Shows [content] while [open], and lets it go the way it came. */
 @Composable
 fun Passage(open: Boolean, way: Pass, from: Float = 0f, start: Offset? = null, content: @Composable () -> Unit) { val moves = LocalMoves.current; val k = remember { Animatable(if (open) 1f else 0f) }; var here by remember { mutableStateOf(open) }
     if (open && !here) here = true
     LaunchedEffect(open) { if (open) { if (moves.still) k.snapTo(1f) else k.animateTo(1f, if (moves.level == Moving.FULL) spring(.84f, 260f) else tween(170)) } else if (here) { if (moves.still) k.snapTo(0f) else k.animateTo(0f, tween(if (moves.level == Moving.FULL) 230 else 120, easing = FastOutLinearInEasing)); here = false } }
-    if (here) Box(Modifier.fillMaxSize().graphicsLayer { if (moves.travels) travel(way, k.value, from, start) else alpha = k.value.coerceIn(0f, 1f) }) { content() } }
+    if (here) Box(Modifier.fillMaxSize().then(if (moves.travels) Modifier.passes(way, from, start) { k.value } else Modifier.graphicsLayer { alpha = k.value.coerceIn(0f, 1f) })) { content() } }
 
 /** How far the page has stepped back: something lies over it, a message tips it, or another app opened. */
 object Depth { val step = Animatable(0f); val tip = Animatable(0f); /** Counts how often the person came back from an app */ var back by mutableIntStateOf(0) }
@@ -142,7 +145,7 @@ fun WaysGroup(l: GlassLook, save: (GlassLook) -> Unit) { val t = tintOf(Tone.FOL
     LaunchedEffect(tries) { if (tries > 0) { k.snapTo(0f); k.animateTo(1f, spring(.84f, 210f)) } }
     SetGroup(say("Transitions", "Peralihan"), SetKind.OWN, say("Cube, Flip and Blur ask the most of the tablet. Blur is a soft fade on Android 10 and 11.", "Kiub, Selak dan Kabur paling berat untuk tablet. Kabur jadi pudar lembut pada Android 10 dan 11.")) {
         GlideChoice(PARTS.map { it.second }, part, Modifier.padding(vertical = 8.dp), t.ink, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { part = it }
-        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(150.dp).clip(RoundedCornerShape(22.dp)).background(t.ink.copy(alpha = .08f)), Alignment.Center) { Box(Modifier.size(210.dp, 118.dp).graphicsLayer { travel(tried, k.value, if (key == "tab") 1f else 0f) }.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, t.deep))), Alignment.Center) { Say(wayName(tried), 17, Color.White, weight = FontWeight.SemiBold) } }
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(150.dp).clip(RoundedCornerShape(22.dp)).background(t.ink.copy(alpha = .08f)), Alignment.Center) { Box(Modifier.size(210.dp, 118.dp).passes(tried, if (key == "tab") 1f else 0f) { k.value }.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, t.deep))), Alignment.Center) { Say(wayName(tried), 17, Color.White, weight = FontWeight.SemiBold) } }
         Pass.entries.chunked(4).forEach { row -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(10.dp)) { row.forEach { w -> val on = w == now
             Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .34f) else t.ink.copy(alpha = .08f)).then(if (on) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier).clickable { save(l.with(key, w)); tried = w; tries++ }.semantics { selected = on }.padding(horizontal = 12.dp), Arrangement.Center, Alignment.CenterVertically) { Say(wayName(w), 14, t.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium) } } } } }
     SetGroup(say("Card for new messages", "Kad mesej baharu"), SetKind.OWN, say("Shows only while CinematicOS is in front. Android and HarmonyOS keep their own cards over other apps.", "Hanya keluar semasa CinematicOS di hadapan. Dalam app lain, Android dan HarmonyOS guna kad sendiri.")) {

@@ -251,6 +251,15 @@ tab Muzik; adb shell input swipe 1278 400 1000 405 180; sleep 2; G5 "right edge 
 tab Aplikasi; press Tetapan 0 3; adb shell input swipe 2 400 280 405 180; sleep 2; look; hasnt "Back gesture closes the settings" "Cari tetapan"; shot n_back 0; shut
 tab Permainan; adb shell input swipe 640 798 640 420 220; sleep 3; echo "LQ note START $(adb logcat -d | grep "START u0" | tail -2 | cut -c1-200)"; G5 "one swipe up is Home"; tab Aplikasi; press Contacts 0 4; echo "LQ note in $(top)"; adb shell input swipe 640 798 640 420 220; sleep 4; G5 "swipe up in another app leads back to the tab" Aplikasi; echo "LQ note in $(top)"
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; sleep 5
+elif [ "$FOCUS" = v85b ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 640x400 --bit-rate 2500000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+has(){ look; [ -n "$(pos "$1")" ]; say $? "$2"; }
+echo "LQ 170 drop"; press Tetapan 0 3; side "Gerakan dan sentuhan"; press "Control Center" 1 1; press "Titisan air" 0 2; shut; down 1100; shot a_cc1 4; adb shell input keyevent BACK; sleep 2; film cc 6; adb shell input swipe 1100 30 1100 450 300; wait; film2 cc; shot a_cc2 0; adb shell input keyevent BACK; sleep 2
+echo "LQ 171 menu"; tab Aplikasi; sleep 5; look; xy=$(pos Contacts); film menu 5; adb shell input swipe $xy $xy 900; sleep 1; shot b_menu 1; wait; film2 menu; has "Nyahpasang|Buka" "menu of an app"; adb shell input keyevent BACK; sleep 1; press Filem 1 2; shot b_grp 0
+echo "LQ 172 helpers"; press Tetapan 0 3; side "Pembantu pintar"; shot f_1 0; for n in 2 3 4 5; do adb shell input swipe 900 650 900 130 500; sleep 2; shot f_$n 0; done
+side "Penampilan"; shot g_1 0; seek "Cerah" no; look; xy=$(pos "Cerah"); echo "LQ note light at $xy"; film spread 5; [ -n "$xy" ] && adb shell input tap $xy; wait; film2 spread; shot g_light 0; shut; shot g_home 1; down 1100; shot g_cc 3; adb shell input keyevent BACK; sleep 2; tab Aplikasi; shot g_apps 4
+echo "LQ 173 lock"; press Tetapan 0 3; side "Skrin kunci"; seek "Papar bila skrin dihidupkan"; sleep 2; shot h_1 0; shut; tab Utama; sleep 3; adb shell svc power stayon false; adb shell input keyevent 223; sleep 4; adb shell input keyevent 224; sleep 4; echo "LQ note front $(top)"; adb exec-out screencap -p > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_h_lock $(base64 -w0 /tmp/s.jpg)"; film lock 6; adb shell input swipe 640 700 640 200 1200; wait; film2 lock; sleep 1; echo "LQ note front $(top)"; shot h_open 0
 elif [ "$FOCUS" = v85 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 640x400 --bit-rate 2500000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }

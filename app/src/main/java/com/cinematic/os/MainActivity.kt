@@ -474,7 +474,7 @@ class MainActivity : ComponentActivity() {
                 turn(if (!far) 0 else if (moved < 0) 1 else -1, size.width.toFloat())
             }) { c, d -> c.consume(); moved += d; speed.addPosition(c.uptimeMillis, c.position); slides.launch { slide.snapTo(moved * .55f) } }
         }
-        val sliding = Modifier.graphicsLayer { travel(look.way("tab"), pass.value, side) }.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
+        val sliding = Modifier.passes(look.way("tab"), side) { pass.value }.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
         val facts = rememberAppFacts(shown, prefs.details == 1)
         val clearGlass = !look.classic && look.kind == GlassKind.CLEAR; val roomBehind = clearGlass && tab == "Home" && mods.room && isRoom(look.home); val paperBehind = if (!clearGlass || roomBehind) null else when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }
         val seen = if (roomBehind) roomPicture() else paperBehind?.let { rememberPaper(it, Part.FULL) }; val sharp = remember(seen, roomBehind) { seen?.let { Behind(it, roomBehind) } }
