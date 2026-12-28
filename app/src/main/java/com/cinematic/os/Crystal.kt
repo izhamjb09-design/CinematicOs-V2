@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -238,10 +239,12 @@ fun Pressed(content: @Composable () -> Unit) = CompositionLocalProvider(LocalInd
 
 /** [before] and [after] say how far the page can still go in each direction, in pixels. */
 fun Modifier.fadeEdges(before: () -> Float, after: () -> Float, zone: Dp = 40.dp): Modifier = composed {
-    if (!LocalLook.current.fade) this else graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); val z = minOf(zone.toPx(), size.height / 3)
-        val a = fadePart(before(), z); val b = fadePart(after(), z)
-        if (a > 0f) drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 1f - a), Color.Black), 0f, z), size = Size(size.width, z), blendMode = BlendMode.DstIn)
-        if (b > 0f) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - b)), size.height - z, size.height), Offset(0f, size.height - z), Size(size.width, z), blendMode = BlendMode.DstIn) }
+    if (!LocalLook.current.fade) this else drawWithContent { val z = minOf(zone.toPx(), size.height / 3); val a = fadePart(before(), z); val b = fadePart(after(), z); val h = size.height
+        // Only the two narrow edges are drawn into a picture of their own. The page between them goes straight to the screen, which is what makes it light to scroll
+        clipRect(0f, if (a > 0f) z else 0f, size.width, if (b > 0f) h - z else h) { this@drawWithContent.drawContent() }
+        fun edge(from: Float, colours: List<Color>) { val c = drawContext.canvas; c.saveLayer(androidx.compose.ui.geometry.Rect(0f, from, size.width, from + z), Paint()); clipRect(0f, from, size.width, from + z) { this@drawWithContent.drawContent() }
+            drawRect(Brush.verticalGradient(colours, from, from + z), Offset(0f, from), Size(size.width, z), blendMode = BlendMode.DstIn); c.restore() }
+        if (a > 0f) edge(0f, listOf(Color.Black.copy(alpha = 1f - a), Color.Black)); if (b > 0f) edge(h - z, listOf(Color.Black, Color.Black.copy(alpha = 1f - b))) }
 }
 
 // ---- The bedroom lives a little ----
