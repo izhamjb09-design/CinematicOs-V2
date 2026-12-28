@@ -62,7 +62,7 @@ class Sheet(private val scope: CoroutineScope) {
 }
 /** Lets the rest of the launcher go on saying "controls = true". */
 class SheetFlag(private val sheet: Sheet, private val side: Side) {
-    operator fun getValue(t: Any?, k: KProperty<*>) = sheet.side == side && sheet.goal > 0
+    operator fun getValue(t: Any?, k: KProperty<*>): Boolean = sheet.side == side && sheet.goal > 0
     operator fun setValue(t: Any?, k: KProperty<*>, v: Boolean) { if (v) sheet.show(side) else if (sheet.side == side) sheet.shut() }
 }
 

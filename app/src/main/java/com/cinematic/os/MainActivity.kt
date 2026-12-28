@@ -333,8 +333,9 @@ class MainActivity : ComponentActivity() {
         var tab by vm.tab
         BackHandler { tab = "Home" }
         val sheetWork = rememberCoroutineScope(); val sheet = remember { Sheet(sheetWork) }; SideEffect { panels = sheet }
-        var controls by remember(sheet) { SheetFlag(sheet, Side.RIGHT) }
-        var alerts by remember(sheet) { SheetFlag(sheet, Side.LEFT) }
+        val controlFlag = remember(sheet) { SheetFlag(sheet, Side.RIGHT) }; val alertFlag = remember(sheet) { SheetFlag(sheet, Side.LEFT) }
+        var controls by controlFlag
+        var alerts by alertFlag
         var system by rememberSaveable { mutableStateOf(false) }
         var connect by rememberSaveable { mutableStateOf(false) }
         var connectPage by remember { mutableStateOf<String?>(null) }
