@@ -17,7 +17,7 @@ val SCHEMES = listOf(Scheme("Graphite", "Grafit", listOf(0x16181C, 0x22252B, 0x3
 /** [front]: the picture has a part of its own that can stand before the clock of the lock screen. */
 class Paper(val id: String, private val en: String, private val ms: String, val front: Boolean, val painted: Boolean = true) { val name get() = say(en, ms) }
 val PAPERS = listOf(Paper("room", "Bedroom", "Bilik tidur", false, false), Paper("r_kl", "KL at night", "KL waktu malam", false), Paper("r_dusk", "KL at sunset", "KL waktu senja", false), Paper("r_dim", "KL, lights low", "KL, lampu malap", false), Paper("r_cosy", "Bedroom, lights low", "Bilik tidur, lampu malap", false),
-    Paper("silk", "Silk", "Sutera", true), Paper("ocean", "Lagoon", "Lagun", true), Paper("graphite", "Graphite", "Grafit", true), Paper("rose", "Rose", "Mawar", true),
+    Paper("bridge", "Terengganu bridge", "Jambatan Terengganu", false), Paper("mocha", "Taupe glass", "Kaca taupe", false), Paper("silk", "Silk", "Sutera", true), Paper("ocean", "Lagoon", "Lagun", true), Paper("graphite", "Graphite", "Grafit", true), Paper("rose", "Rose", "Mawar", true),
     Paper("peak", "Snow peak", "Puncak salji", true), Paper("dunes", "Dunes", "Bukit pasir", true), Paper("planet", "Planet", "Planet", true), Paper("forest", "Misty pines", "Pokok berkabus", true), Paper("orbs", "Drops", "Titisan", true),
     Paper("aurora", "Northern lights", "Aurora", true), Paper("moon", "Full moon", "Bulan penuh", true), Paper("palms", "Palms", "Pokok palma", true), Paper("city", "Blue hour", "Bandar senja", true), Paper("retro", "Retro sun", "Matahari retro", true), Paper("bloom", "Bloom", "Kelopak", true),
     Paper("ink", "Ink and gold", "Dakwat emas", false), Paper("contour", "Contours", "Kontur", false), Paper("haze", "Soft haze", "Warna lembut", false),
@@ -28,7 +28,7 @@ fun paper(id: String) = PAPERS.find { it.id == id }
 /** "own:" and an address: a picture of the person. */
 fun paperOk(id: String) = id.startsWith("own:") || paper(id) != null
 
-data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in percent */ val blur: Int = 55, val body: Int = 50, val shine: Int = 70, val shade: Shade = Shade.THEME,
+data class GlassLook(val kind: GlassKind = GlassKind.CLEAR, /** All three in percent */ val blur: Int = 55, val body: Int = 50, val shine: Int = 70, val shade: Shade = Shade.THEME,
     /** Behind the settings, the Control Center and the Apps tab, and behind Home. */ val wall: String = "silk", val home: String = "room",
     /** Light under the finger, 0 still to 2 lively, fading edges */ val touch: Boolean = true, val live: Int = 1, val fade: Boolean = true,
     /** Notifications beside the controls */ val duo: Boolean = true, /** Apps in a row; 0 as many as fit */ val row: Int = 6, /** Height of the app cards in the Movies tab, in dp */ val top: Int = 32,
@@ -36,7 +36,7 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
     /** Percent of the usual speed of every movement */ val speed: Int = 100, /** Size of the words in percent */ val words: Int = 100, /** An accent colour of the person's own as ARGB, 0 none */ val accent: Int = 0,
     /** Water drop when an app opens; light while it loads: 0 never, 1 heavy apps, 2 all; water over the album for the next song */ val open: Boolean = true, val load: Int = 1, val song: Boolean = true, /** The pictures follow the tilt of the tablet: 0 off, 1 soft, 2 strong */ val tilt: Int = 1) {
     val classic get() = style == Style.CLASSIC
-    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt).joinToString("\n") { "${it.first}=${it.second}" }
+    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt, "clear" to 1).joinToString("\n") { "${it.first}=${it.second}" }
     fun light(theme: Boolean, hour: Int, system: Boolean = false) = when (shade) { Shade.THEME -> theme; Shade.SYSTEM -> system; Shade.DARK -> false; Shade.LIGHT -> true; Shade.TIME -> hour in 7..18 }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -44,7 +44,8 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
             val v = text.split("\n").mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it) to p.substring(it + 1) } }.toMap(); val d = GlassLook()
             fun num(k: String, other: Int, range: IntRange) = v[k]?.toIntOrNull()?.coerceIn(range) ?: other
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
-            return GlassLook(GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, num("blur", d.blur, 0..100), num("body", d.body, 0..100), num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
+            // Looks saved before the clear glass existed start with it once; the choice is free again after that
+            return GlassLook(if (v["clear"] == null) d.kind else GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, num("blur", d.blur, 0..100), num("body", d.body, 0..100), num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
                 on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0, on("open", true), num("load", 1, 0..2), on("song", true), num("tilt", 1, 0..2))
         }
     }
@@ -56,7 +57,7 @@ private fun argb(rgb: Int, o: Float) = ((o.coerceIn(0f, 1f) * 255).toInt() shl 2
 fun pane(kind: GlassKind, light: Boolean, body: Int, shine: Int, accent: Int, strong: Int, deep: Int): Pane { val f = body / 100f; val s = shine / 100f; val w = 0xFFFFFF
     val (a, b, c) = when (kind) {
         GlassKind.FROST -> if (light) Triple(argb(w, .5f + f * .42f), argb(w, .3f + f * .44f), argb(w, .36f + f * .46f)) else Triple(argb(w, .12f + f * .24f), argb(0x8C98C4, .08f + f * .2f), argb(0x181B30, .1f + f * .42f))
-        GlassKind.CLEAR -> if (light) Triple(argb(w, .24f + f * .3f), argb(w, .16f + f * .26f), argb(w, .12f + f * .24f)) else Triple(argb(w, .06f + f * .1f), argb(0x3A4060, .08f + f * .12f), argb(0x0E1120, .1f + f * .24f))
+        GlassKind.CLEAR -> if (light) Triple(argb(w, .36f + f * .36f), argb(w, .2f + f * .24f), argb(w, .28f + f * .34f)) else Triple(argb(w, .08f + f * .13f), argb(w, .02f + f * .05f), argb(w, .05f + f * .1f))
         GlassKind.TINT -> if (light) Triple(argb(blend(accent, w, .55f), .4f + f * .45f), argb(blend(accent, w, .4f), .35f + f * .42f), argb(blend(accent, w, .25f), .3f + f * .4f)) else Triple(argb(accent, .2f + f * .3f), argb(strong, .18f + f * .38f), argb(blend(deep, 0x0A0C1C, .45f), .28f + f * .5f)) }
     return Pane(a, b, c, kind != GlassKind.CLEAR, (if (light) .5f else .16f) + s * (if (light) .45f else .34f), s) }
 /** Passes and width of the blur over a picture 400 points wide. */

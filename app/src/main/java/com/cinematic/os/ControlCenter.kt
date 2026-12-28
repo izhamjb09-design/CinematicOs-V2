@@ -77,6 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -101,6 +102,9 @@ private fun toast(context: Context, text: String) = Toast.makeText(context, text
 private val SIGNAL = Color(0xFF2F7FE6)
 private val GREEN = Color(0xFF34C759)
 private val SKY = Color(0xFF55A2FF)
+/** Keys only HarmonyOS may switch; a press shows their state and the way to its page. */
+private val SYSTEM_KEYS = setOf("plane", "location", "hotspot", "eye")
+private val MINI_KEYS = SYSTEM_KEYS + setOf("dark", "rotate", "silent")
 
 /** Text that grows with the panel, so the layout is the same on every screen. */
 @Composable
@@ -169,7 +173,7 @@ private fun Line(icon: String, name: String, state: String, on: Color? = null, c
     }
 }
 
-private class Tool(val icon: String, val name: String, val on: Color?, val state: String, val able: Boolean = true)
+internal class Tool(val icon: String, val name: String, val on: Color?, val state: String, val able: Boolean = true)
 fun tileIcon(id: String) = when (id) { "hotspot" -> "hub"; "silent" -> "mute"; "eye" -> "sun"; "dark" -> "focus"; else -> id }
 fun tileName(id: String) = when (id) {
     "wifi" -> "Wi-Fi"; "bluetooth" -> "Bluetooth"; "plane" -> say("Airplane mode", "Mod pesawat"); "rotate" -> say("Auto-rotate", "Auto putar"); "cast" -> say("Screen cast", "Siaran skrin"); "torch" -> say("Flashlight", "Lampu suluh")
@@ -179,7 +183,7 @@ fun tileName(id: String) = when (id) {
 
 /** Tiles of one height in rows. A press works the tile, holding opens its settings, holding and dragging moves it while the others make room. */
 @Composable
-private fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp, u: Dp, gap: Dp, /** Round keys with their names below */ round: Dp? = null, press: (String) -> Unit, long: (String) -> Unit, keep: (CcLayout) -> Unit) {
+internal fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: Dp, u: Dp, gap: Dp, /** Round keys with their names below */ round: Dp? = null, press: (String) -> Unit, long: (String) -> Unit, keep: (CcLayout) -> Unit) {
     val moves = LocalMoves.current
     // The touch code below lives as long as the tile, so it calls through these. Never pass ::act here: two references to one local function
     // count as equal, and the first one, with its old values, would stay
@@ -462,9 +466,10 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         }
     }
 
+    val minis = remember { Minis() }; var sheet by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
         // The large panel has sizes of its own and scrolls where there is no room
     val tall = 0f
-    PanelSheet(Side.RIGHT, layout, screen, { if (page.isEmpty()) close() else page = "" }, close, tall) { glass ->
+    PanelSheet(Side.RIGHT, layout, screen, { if (minis.open != null) minis.open = null else if (page.isEmpty()) { if (!layout.grid) close() } else page = "" }, close, tall) { glass ->
         // A slim column at the right edge
         val u = glass.unit
         val gap = u * .26f
@@ -499,35 +504,46 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
             Box(contentAlignment = Alignment.TopEnd) {
                 val wide by animateFloatAsState(if (page.isEmpty()) 0f else 1f, if (moves.still) snap() else moves.soft(), label = "page").let { a -> remember(a) { derivedStateOf { a.value.coerceIn(0f, 1f) } } }
                 val shown = layout.visible
-                if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }.then(if (layout.grid) Modifier.heightIn(max = roomTall).smoothScroll() else Modifier), Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
-                    if (layout.grid) Column(Modifier.width(full), Arrangement.spacedBy(14.dp)) {
-                        val clock = rememberTime(); val soft = Color.White.copy(alpha = .78f)
-                        @Composable fun line(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Color.White, bold: Boolean = false) = Text(text, modifier, color, with(LocalDensity.current) { size.dp.toSp() }, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
-                            Column(Modifier.weight(1f)) { line("%02d:%02d".format(clock.hour, clock.minute), 50); line(clock.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH)), 15, color = soft) }
-                            Key("edit", say("Customise Control Center", "Ubah suai Control Center"), 50.dp, pane = true) { page = "edit" }; Key("gear", tr("Settings"), 50.dp, pane = true) { openPanel("main") }
+                if (wide < .99f) Column(Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }.then(Modifier), Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
+                    if (layout.grid) {
+                        val clock = rememberTime(); val soft = Color.White.copy(alpha = .8f); val upright = this@PanelSheet.maxHeight > this@PanelSheet.maxWidth
+                        @Composable fun line(text: String, size: Int, modifier: Modifier = Modifier, color: Color = Color.White, weight: FontWeight = FontWeight.Medium) = Text(text, modifier, color, with(LocalDensity.current) { size.dp.toSp() }, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        @Composable fun music(m: Modifier, side: Boolean) = Box(m.glassPane(40.dp)) {
+                            Column(Modifier.fillMaxSize().combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(24.dp), Arrangement.SpaceBetween) {
+                                val words: @Composable (Modifier) -> Unit = { w -> Column(w) { line(song, 23, weight = FontWeight.SemiBold); line(artist, 16, color = soft) } }
+                                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) { cover(if (side) 92.dp else 148.dp); if (side) words(Modifier.weight(1f)) else Spacer(Modifier.weight(1f)); Key("airplay", say("Sound output", "Output bunyi"), 44.dp) { chooseOutput() } }
+                                if (!side) words(Modifier.fillMaxWidth()); keys(30.dp) } }
+                        @Composable fun link(id: String, m: Modifier, more: () -> Unit) { val k = tool(id); Box(m.then(minis.mark(id)).glassPane(36.dp).combinedClickable(quiet, null, onLongClick = { more() }) { act(id) }.semantics(mergeDescendants = true) { contentDescription = k.name + ", " + k.state }) {
+                            Column(Modifier.fillMaxSize().padding(20.dp), Arrangement.SpaceBetween) { Box(Modifier.size(62.dp).clip(CircleShape).background(if (k.on != null) Color.White else Color.White.copy(alpha = .15f)), Alignment.Center) { GlassIcon(id, 27.dp, if (k.on != null) Color(0xFF3D3633) else Color.White) }; Column { line(k.name, 18, weight = FontWeight.SemiBold); line(k.state, 15, color = soft) } }
+                            Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(46.dp).clip(CircleShape).clickable { more() }.semantics { contentDescription = k.name + say(", more", ", lagi") }, Alignment.Center) { GlassIcon("right", 18.dp, soft) } } }
+                        @Composable fun lightBar(m: Modifier) = FillBar("sun", say("Brightness", "Kecerahan"), bright, m.then(minis.mark("br")), { minis.open = "br" }) { v, done -> light(v, done) }
+                        @Composable fun soundBar(m: Modifier) = FillBar(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, m.then(minis.mark("snd")), { minis.open = "snd" }) { v, done -> loud(v, done) }
+                        @Composable fun low(icon: String, id: String, name: String, m: Modifier, press: () -> Unit) = Row(m.then(minis.mark(id)).glassPane(28.dp).clickable { press() }.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { GlassIcon(icon, 22.dp); line(name, 16, Modifier.weight(1f)); GlassIcon("right", 16.dp, soft) }
+                        val round = shown.filter { it !in OWN_PLACE }
+                        @Composable fun tiles(columns: Int, wide: Dp, tall: Dp, size: Dp) = TileGrid(round.map { it to tool(it) }, layout.copy(columns = columns, wide = emptySet()), wide, tall, 6.dp, size, { id -> if (id in SYSTEM_KEYS) minis.open = id else act(id) }, { id -> if (id in MINI_KEYS) minis.open = if (id == "silent") "snd" else id else hold(id) }) { n -> save(layout.copy(order = n.order)) }
+                        Box(Modifier.size(this@PanelSheet.maxWidth - 32.dp, roomTall).onGloballyPositioned { sheet = it.boundsInRoot() }) {
+                        Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, bottom = 8.dp).then(if (upright) Modifier.smoothScroll() else Modifier), Arrangement.spacedBy(18.dp)) {
+                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { line("%02d:%02d".format(clock.hour, clock.minute), if (upright) 60 else 66, weight = FontWeight.Light); line(clock.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH)), 17) }
+                                Key("edit", say("Customise Control Center", "Ubah suai Control Center"), 50.dp, pane = true) { page = "edit" }; Key("gear", tr("Settings"), 50.dp, pane = true) { openPanel("main") }; Key("close", say("Close", "Tutup"), 50.dp, pane = true) { close() }
+                            }
+                            if (!canWrite) Row(Modifier.fillMaxWidth().glassPane(20.dp).clickable { go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }.padding(horizontal = 18.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { line(say("Press to let brightness work on the whole tablet", "Ketik supaya kecerahan berfungsi untuk seluruh tablet"), 13, Modifier.weight(1f)); GlassIcon("right", 15.dp) }
+                            val nearby = say("Nearby devices", "Peranti berdekatan"); val saver = say("Battery saver", "Penjimat bateri")
+                            if (upright) { val half = Modifier.weight(1f)
+                                Row(Modifier.fillMaxWidth().height(210.dp), Arrangement.spacedBy(18.dp)) { music(Modifier.weight(2f).fillMaxHeight(), true); Row(Modifier.weight(2f).fillMaxHeight(), Arrangement.spacedBy(14.dp)) { link("wifi", half.fillMaxHeight()) { wifiPanel() }; link("bluetooth", half.fillMaxHeight()) { minis.open = "bluetooth" } } }
+                                BoxWithConstraints(Modifier.fillMaxWidth()) { tiles(6, maxWidth, 96.dp, 58.dp) }
+                                lightBar(Modifier.fillMaxWidth().height(86.dp)); soundBar(Modifier.fillMaxWidth().height(86.dp)); SceneKeys(Modifier.fillMaxWidth(), 112.dp) { tick++ }
+                                Row(Modifier.fillMaxWidth().height(124.dp), Arrangement.spacedBy(18.dp)) { ClimateCard(half.fillMaxHeight()); Column(half, Arrangement.spacedBy(12.dp)) { low("hub", "hub", nearby, half.fillMaxWidth()) { close(); hub() }; low("battery", "battery", saver, half.fillMaxWidth()) { minis.open = "battery" } } }
+                            } else Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(20.dp)) {
+                                Column(Modifier.width(360.dp), Arrangement.spacedBy(18.dp)) { music(Modifier.fillMaxWidth().weight(1f), false); ClimateCard(Modifier.fillMaxWidth().height(122.dp)) }
+                                Column(Modifier.weight(1f), Arrangement.spacedBy(18.dp)) { Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(18.dp)) { link("wifi", Modifier.weight(1f).fillMaxHeight()) { wifiPanel() }; link("bluetooth", Modifier.weight(1f).fillMaxHeight()) { minis.open = "bluetooth" } }
+                                    lightBar(Modifier.fillMaxWidth().height(86.dp)); soundBar(Modifier.fillMaxWidth().height(86.dp)); SceneKeys(Modifier.fillMaxWidth(), 122.dp) { tick++ } }
+                                Column(Modifier.width(320.dp), Arrangement.spacedBy(18.dp)) { Box(Modifier.fillMaxWidth().weight(1f).smoothScroll()) { tiles(3, 320.dp, 106.dp, 64.dp) }
+                                    Column(Modifier.fillMaxWidth().height(122.dp), Arrangement.spacedBy(12.dp)) { low("hub", "hub", nearby, Modifier.fillMaxWidth().weight(1f)) { close(); hub() }; low("battery", "battery", saver, Modifier.fillMaxWidth().weight(1f)) { minis.open = "battery" } } }
+                            }
                         }
-                        val half = (full - 14.dp) / 2
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            listOf("wifi" to { page = "net" }, "bluetooth" to { openPanel("bt") }).forEach { (id, more) -> val k = tool(id)
-                                Row(Modifier.size(half, 92.dp).glassPane(32.dp).combinedClickable(quiet, null, onLongClick = { hold(id) }) { act(id) }.semantics(mergeDescendants = true) { contentDescription = k.name + ", " + k.state }.padding(start = 17.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                                    Box(Modifier.size(56.dp).clip(CircleShape).background(if (k.on != null) Brush.linearGradient(listOf(SKY, SIGNAL)) else SolidColor(Color.White.copy(alpha = .15f))), Alignment.Center) { GlassIcon(id, 25.dp) }
-                                    Column(Modifier.weight(1f)) { line(k.name, 17, bold = true); line(k.state, 14, color = soft) }
-                                    Box(Modifier.size(46.dp, 70.dp).clip(RoundedCornerShape(20.dp)).clickable { more() }.semantics { contentDescription = k.name + say(", more", ", lagi") }, Alignment.Center) { GlassIcon("right", 18.dp, soft) } } } }
-                        Row(Modifier.height(178.dp), Arrangement.spacedBy(14.dp)) {
-                            Box(Modifier.weight(1f).fillMaxHeight().glassPane(34.dp)) {
-                                if (player != null && sys.coverGlow && LocalSongWall.current > 0) SongWallpaper("art${now.look}", art, playing, Modifier.matchParentSize().graphicsLayer { alpha = .5f }, onTop = true)
-                                Column(Modifier.fillMaxSize().combinedClickable(quiet, null, onLongClick = { page = "media" }) { if (listener) page = "media" else go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }.padding(start = 17.dp, end = 17.dp, top = 16.dp, bottom = 10.dp), Arrangement.SpaceBetween) {
-                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { cover(74.dp); Column(Modifier.weight(1f)) { line(song, 18, bold = true); line(artist, 15, color = soft) }; Key("airplay", say("Sound output", "Output bunyi"), 42.dp) { chooseOutput() } }
-                                    keys(28.dp) } }
-                            GlassSlider("sun", say("Brightness", "Kecerahan"), bright, true, Modifier.width(92.dp).fillMaxHeight(), { openPanel("display") }, solid = true) { v, done -> light(v, done) }
-                            GlassSlider(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, true, Modifier.width(92.dp).fillMaxHeight(), { page = "volume" }, solid = true) { v, done -> loud(v, done) }
+                        MiniWindow(minis, sheet, tick, { a -> when (a) { "theme" -> openPanel("theme"); "hotspot" -> hotspot(); else -> go(a, a == Settings.ACTION_MANAGE_WRITE_SETTINGS) } }, { toggleBluetooth(context, openPanel); tick++ }, bright, { v, done -> light(v, done) }, { q -> if (q.startsWith("name:")) tool(q.drop(5)).name else tool(q).state }) { tick++ }
                         }
-                        if (!canWrite) Row(Modifier.fillMaxWidth().glassPane(20.dp).clickable { go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) }.padding(horizontal = 18.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { line(say("Press to let brightness work on the whole tablet", "Ketik supaya kecerahan berfungsi untuk seluruh tablet"), 13, Modifier.weight(1f)); GlassIcon("right", 15.dp) }
-                        TileGrid(shown.filter { it !in OWN_PLACE }.map { it to tool(it) }, layout.copy(columns = 5, wide = emptySet()), full, 104.dp, 6.dp, 66.dp, { act(it) }, { hold(it) }) { n -> save(layout.copy(order = n.order)) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            listOf(Triple("hub", say("Nearby devices", "Peranti berdekatan")) { close(); hub() }, Triple("battery", say("Battery saver", "Penjimat bateri")) { hold("battery") }).forEach { (icon, name, press) ->
-                                Row(Modifier.size(half, 62.dp).glassPane(31.dp).clickable { press() }.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { GlassIcon(icon, 23.dp); line(name, 16, Modifier.weight(1f)); GlassIcon("right", 17.dp, soft) } } }
                     } else {
                     // Media, the largest pane
                     Box(Modifier.size(full, u * if (layout.grid) 2.5f else 2.75f).glassPane(u * .58f)) {

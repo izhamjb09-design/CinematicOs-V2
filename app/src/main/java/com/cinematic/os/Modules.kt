@@ -185,7 +185,7 @@ fun RoomBackdrop() {
         drawRect(ground)
         val at = Room.place(picture.width, picture.height, size.width, size.height)
         val p = Room.part(density); val up = Room.scroll().coerceAtMost(size.height * 3) * .3f
-        drawImage(picture, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = 1f - p * .86f, filterQuality = FilterQuality.Medium)
+        drawImage(picture, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = 1f - p * .5f, filterQuality = FilterQuality.Medium)
         val end = size.height - up
         val fade = p * .62f
         if (fade > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, ground), end - size.height * fade, end))
@@ -203,9 +203,10 @@ fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = c
     val shape = RoundedCornerShape(radius); val pane = rememberPane(tint); val brush = remember(pane) { pane.brush() }; val behind = LocalBehind.current
     var where by remember { mutableStateOf(Offset.Zero) }
     val ground = MaterialTheme.colorScheme.background
+    val clear = look.kind == GlassKind.CLEAR; val room = if (clear && Room.on && !fixed) roomPicture() else null; val sharp = remember(room) { room?.let { Behind(it, true) } }
     onGloballyPositioned { where = it.positionInRoot() }.softShadow(look.shadow, radius).clip(shape).drawBehind {
         val w = screen.width.toFloat(); val h = screen.height.toFloat()
-        if (Room.on && !pane.blurred) drawRect(brush)
+        if (Room.on && !pane.blurred) { drawRect(if (tint.light) Color(0x59FFFFFF) else Color(0x3D141212)); drawRect(brush) }
         else if (!Room.on && !fixed && behind != null) { if (pane.blurred) screenPicture(behind, where, w, h); drawRect(brush) }
         else if ((Room.on || fixed) && w > 0 && h > 0) {
             val at = Room.place(soft.width, soft.height, w, h); val up = if (fixed) 0f else Room.scroll().coerceAtMost(h * 3) * .3f
@@ -213,7 +214,7 @@ fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = c
             drawImage(soft, dstOffset = IntOffset((at[0] - where.x).toInt(), (at[1] - up - where.y).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = if (fixed) 1f else 1f - Room.part(density) * .86f, filterQuality = FilterQuality.Medium)
             drawRect(brush)
         } else drawRect(if (tint.light) Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xCCF4EFE8))) else Brush.linearGradient(listOf(Color(0xC2595663), Color(0xCC34313D), Color(0xD126242F))))
-    }.drawWithContent { drawContent(); rim(pane, radius.toPx()) }
+    }.then(if (sharp != null) Modifier.lensOn(sharp, radius) else Modifier).drawWithContent { drawContent(); if (clear) clearRim(radius.toPx(), tint.light, pane.shine) else rim(pane, radius.toPx()) }
 }
 
 /** One line of text in the ordinary font of the launcher, in dp. */

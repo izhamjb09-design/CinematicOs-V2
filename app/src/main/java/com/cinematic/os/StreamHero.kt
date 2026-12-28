@@ -195,24 +195,17 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
                 if (t != null) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { val saved = t.title in watch; listOf(Triple(if (saved) "heartf" else "heart", if (saved) say("In watchlist", "Dalam senarai tonton") else say("Add to watchlist", "Tambah ke senarai tonton")) { keep(t.title) }, Triple("info", say("Details", "Butiran")) { details = true }).forEach { (icon, name, click) -> Box(Modifier.size(54.dp).crystal(27.dp, Tone.DARK, GlassKind.CLEAR).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 24.dp, Color.White) } } } }
                 if (list.size > 1) { val k by animateFloatAsState((at + 1f) / list.size, tween(420), label = "place"); androidx.compose.foundation.Canvas(Modifier.size(150.dp, 3.dp)) { val r = androidx.compose.ui.geometry.CornerRadius(size.height); drawRoundRect(Color.White.copy(alpha = .28f), cornerRadius = r); drawRoundRect(Color.White, size = androidx.compose.ui.geometry.Size(size.width * k, size.height), cornerRadius = r) } } } }, top = {
         // The apps stand right below the tabs
-        val look = LocalIconLook.current; val pack = LocalIconPack.current; val high = LocalLook.current.top.dp
-        val wide = if (isCardPack(pack)) look.ratio else if (pack == 7) 1.5f else 1f
-        val named = !isCardPack(pack) || look.name == 0 || look.name == 1 && (look.form == 2 || high < 28.dp)
-        FlowRow(Modifier.offset(x = (-9).dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            state.sources.forEach { s ->
-                val own = s.app ?: apps.firstOrNull { it.real in s.pkgs }
-                val on = s.name == state.source.name
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { state.alone = 0; choose(s) }.semantics { selected = on }.padding(4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                    // The same card as in the Apps tab, with every icon setting; the chosen one has a white line around it
-                    Box(Modifier.border(2.dp, if (on) Color.White else Color.Transparent, RoundedCornerShape((high + 8.dp) / 2 * (look.round / 100f))).padding(4.dp)) {
-                        if (own != null) AppIcon(own, if (named) null else s.name, high, card = true)
-                        else Box(Modifier.size(high * wide, high).clip(look.corner(high)).background(Color(0xCC1A2030)), Alignment.Center) { Text(s.name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge) }
-                    }
-                    if (named) Text(s.name, color = Color.White.copy(alpha = if (on) 1f else .82f), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            // An added app gets posters of its own at once
-            Box(Modifier.padding(8.dp).size(high * wide, high).clip(look.corner(high)).background(Color(0x59101522)).border(1.dp, Color.White.copy(alpha = .5f), look.corner(high)).clickable(onClick = add).semantics { contentDescription = say("Add app", "Tambah app") }, Alignment.Center) { LineIcon("plus", Color.White, 18.dp) }
+        val all = state.sources; val at = all.indexOfFirst { it.name == state.source.name }; var open by remember { mutableStateOf(false) }
+        fun step(by: Int) { if (all.isNotEmpty()) { state.alone = 0; choose(all[(at + by + all.size) % all.size]) } }
+        // One pill with the name of the app; its list opens below it
+        Box(Modifier.padding(top = 4.dp)) {
+            Row(Modifier.height(48.dp).crystal(24.dp, Tone.DARK, GlassKind.CLEAR), verticalAlignment = Alignment.CenterVertically) {
+                @Composable fun arrow(icon: String, name: String, by: Int) = Box(Modifier.size(46.dp, 48.dp).clickable(enabled = all.size > 1) { step(by) }.semantics { contentDescription = name }, Alignment.Center) { LineIcon(icon, Color.White, 17.dp) }
+                arrow("left", say("App before", "App sebelumnya"), -1)
+                Row(Modifier.fillMaxHeight().widthIn(min = 132.dp).clickable { open = true }.semantics(mergeDescendants = true) { contentDescription = say("Choose app, ", "Pilih app, ") + state.source.name }.padding(horizontal = 8.dp), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    androidx.compose.animation.AnimatedContent(if (all.isEmpty()) say("Add a movie app", "Tambah app filem") else state.source.name, label = "source") { Text(it, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, style = MaterialTheme.typography.titleMedium) }; LineIcon("down", Color.White.copy(alpha = .85f), 15.dp) }
+                arrow("right", say("Next app", "App seterusnya"), 1) }
+            GlassMenu(open, { open = false }, 58.dp, dark = true) { all.forEach { s -> MenuLine(s.name, s.name == state.source.name, Color.White) { open = false; state.alone = 0; choose(s) } }; MenuLine(say("Add app", "Tambah app"), false, Color.White, "plus") { open = false; add() } }
         }
     }) {
         fun words(c: Content) = Words(c.key, c.title, (listOf(c.source) + c.facts).joinToString("  ·  "), c.short)

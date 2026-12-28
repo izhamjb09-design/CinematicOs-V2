@@ -150,12 +150,13 @@ fun Modifier.drift(on: Boolean, millis: Int = 92_000): Modifier { val loop = rem
 private fun veil(light: Boolean) = if (light) Color(0x70FFFFFF) else Color(0x3D05071A)
 /** A page on the wallpaper: the picture, a veil that keeps words readable, slow light, and the blurred copy for all glass on it. */
 @Composable
-fun WallPage(id: String, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun WallPage(id: String, modifier: Modifier = Modifier, /** Dark also under the light theme */ night: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     if (LocalLook.current.classic) { Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { CompositionLocalProvider(LocalBehind provides null) { content() } }; return }
-    val light = MaterialTheme.colorScheme.background.luminance() > .5f; val v = veil(light); val go = alive(); val lively = LocalLook.current.live == 2
+    val light = !night && MaterialTheme.colorScheme.background.luminance() > .5f; val v = if (night) Color(0x1F15121A) else veil(light); val go = alive() && !night; val lively = LocalLook.current.live == 2
     Box(modifier.fillMaxSize().clipToSize().background(MaterialTheme.colorScheme.background)) {
         val part = LocalLook.current.through / 100f; PaperPicture(id, Modifier.drift(go, if (lively) 46_000 else 92_000)); if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
-        CompositionLocalProvider(LocalBehind provides rememberSoft(id, v)) { SheenClock(); content() }
+        val sharp = if (LocalLook.current.kind == GlassKind.CLEAR) rememberPaper(id, Part.FULL) else null
+        CompositionLocalProvider(LocalBehind provides rememberSoft(id, v), LocalSharp provides remember(sharp) { sharp?.let { Behind(it, false) } }) { SheenClock(); content() }
     }
 }
 private fun Modifier.clipToSize() = clip(RectangleShape)
@@ -196,11 +197,11 @@ fun Modifier.crystal(size: Dp, tone: Tone = Tone.FOLLOW, kind: GlassKind? = null
     val radius = size * Radius.part; val look = LocalLook.current; val t = tintOf(tone)
     if (look.classic) return@composed plainCard(look, t.light, radius)
     val ground = MaterialTheme.colorScheme.background; val p = rememberPane(t, kind ?: LocalLook.current.kind); val soft = LocalBehind.current; val screen = LocalView.current.rootView
-    var where by remember { mutableStateOf(Offset.Zero) }; val shape = RoundedCornerShape(radius); val brush = remember(p) { p.brush() }; val show = p.blurred && soft != null
+    var where by remember { mutableStateOf(Offset.Zero) }; val shape = RoundedCornerShape(radius); val brush = remember(p) { p.brush() }; val show = p.blurred && soft != null; val clear = (kind ?: look.kind) == GlassKind.CLEAR
     (if (show || sheen) Modifier.onGloballyPositioned { where = it.positionInRoot() } else Modifier).softShadow(look.shadow, radius).clip(shape).drawBehind {
-        if (show) { screenPicture(soft!!, where, screen.width.toFloat(), screen.height.toFloat()); if (look.through < 100) drawRect(ground.copy(alpha = 1f - look.through / 100f)) } else if (soft == null) drawRect(if (t.light) Color(0xB8F4F1EE) else Color(0xB81B1E2C))
+        if (show) { screenPicture(soft!!, where, screen.width.toFloat(), screen.height.toFloat()); if (look.through < 100) drawRect(ground.copy(alpha = 1f - look.through / 100f)) } else if (clear) drawRect(if (t.light) Color(0x2EFFFFFF) else Color(0x24121016)) else if (soft == null) drawRect(if (t.light) Color(0xB8F4F1EE) else Color(0xB81B1E2C))
         drawRect(brush)
-    }.drawWithContent { drawContent(); rim(p, radius.toPx())
+    }.then(if (clear) Modifier.lens(radius) else Modifier).drawWithContent { drawContent(); if (clear) clearRim(radius.toPx(), t.light, p.shine) else rim(p, radius.toPx())
         if (sheen && Sheen.at >= 0f) { val x = (Sheen.at * 1.5f - .25f) * screen.width - where.x; val w = 90.dp.toPx(); if (x > -w && x < this.size.width + w) drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .13f), Color.Transparent), Offset(x - w, 0f), Offset(x + w, w * .5f))) } }
 }
 

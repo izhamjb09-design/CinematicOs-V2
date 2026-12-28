@@ -148,6 +148,8 @@ fun PanelSwitch(title: String, note: String = "", on: Boolean, change: (Boolean)
 fun PanelChoice(title: String, names: List<String>, chosen: Int, pick: (Int) -> Unit) {
     val plain = LocalPlainRows.current
     val ink = MaterialTheme.colorScheme.onBackground
+    // Three and more choices stand in one pill, so that a page stays easy to take in
+    if (names.size > 2) { Row(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = 9.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium); PillChoice(title, names, chosen, pick) }; return }
     Column(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = if (plain) 13.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (plain) 11.dp else 8.dp)) {
         Text(title, style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

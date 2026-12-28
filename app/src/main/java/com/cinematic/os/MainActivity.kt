@@ -458,7 +458,9 @@ class MainActivity : ComponentActivity() {
         }
         val sliding = Modifier.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
         val facts = rememberAppFacts(shown, prefs.details == 1)
-        CompositionLocalProvider(LocalAppFacts provides facts) { Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+        val clearGlass = !look.classic && look.kind == GlassKind.CLEAR; val roomBehind = clearGlass && tab == "Home" && mods.room && isRoom(look.home); val paperBehind = if (!clearGlass || roomBehind) null else when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }
+        val seen = if (roomBehind) roomPicture() else paperBehind?.let { rememberPaper(it, Part.FULL) }; val sharp = remember(seen, roomBehind) { seen?.let { Behind(it, roomBehind) } }
+        CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp) { Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
             Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
             TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)
@@ -649,7 +651,6 @@ class MainActivity : ComponentActivity() {
                         PanelChoice(say("Icon size", "Saiz ikon"), listOf(say("Small", "Kecil"), say("Medium", "Sederhana"), say("Large", "Besar")), prefs.iconSize) { vm.set(ICON_SIZE, it) }
                         PanelSwitch(say("Bedroom behind Home", "Bilik di belakang Utama"), say("Off shows your own wallpaper there", "Mati akan papar kertas dinding awak di situ"), mods.room) { on -> vm.update(MODS) { mods.copy(room = on).encode() } }
                         val rows = listOf(0, 5, 6, 7, 8); PanelChoice(say("Apps in a row", "App sebaris"), rows.map { if (it == 0) say("Automatic", "Automatik") else "$it" }, rows.indexOf(look.row)) { n -> vm.update(GLASS) { look.copy(row = rows[n]).encode() } }
-                        SetSlider(say("Icons on top of Movies", "Ikon di atas Movies"), look.top, 22..60, " dp") { n -> vm.update(GLASS) { look.copy(top = n).encode() } }
                         PanelRow(say("Hidden apps", "App tersembunyi"), "${prefs.hidden.size}", "hide", Color(0xFF7A7F8A)) { leave { picker = "hidden" } }
                     }
                     "widgets" -> {

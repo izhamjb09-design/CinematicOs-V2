@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -92,9 +93,10 @@ fun OwnWidget(w: HomeWidget, o: Own, city: String, selected: Boolean, change: (H
     val accent = Color(o.accent).orElse(t.accent)
     val back = Color(o.back).orElse(if (t.light) Color(0xFFF6F1EA) else Color(0xFF2C2A35))
     val a = o.clear / 100f; val shape = RoundedCornerShape(o.corner.dp)
+    val clear = o.fill == Fill.GLASS && !LocalLook.current.classic && LocalLook.current.kind == GlassKind.CLEAR
     val face = Modifier.drawBehind { when (o.fill) {
         Fill.SOLID -> drawRect(back.copy(alpha = a)); Fill.BLEND -> drawRect(Brush.linearGradient(listOf(back.copy(alpha = a), Color(o.back2).copy(alpha = a))))
-        Fill.GLASS -> drawRect(Brush.linearGradient(0f to lerp(back, Color.White, if (t.light) .9f else .45f).copy(alpha = a * .8f), .58f to back.copy(alpha = a), 1f to back.copy(alpha = a))); else -> {} } }
+        Fill.GLASS -> if (clear) { drawRect(if (t.light) Color(0x59FFFFFF) else Color(0x33121016)); drawRect(Brush.linearGradient(if (t.light) listOf(Color(0x8AFFFFFF), Color(0x52FFFFFF), Color(0x73FFFFFF)) else listOf(Color(0x2BFFFFFF), Color(0x0DFFFFFF), Color(0x1CFFFFFF)))) } else drawRect(Brush.linearGradient(0f to lerp(back, Color.White, if (t.light) .9f else .45f).copy(alpha = a * .8f), .58f to back.copy(alpha = a), 1f to back.copy(alpha = a))); else -> {} } }.then(if (clear) Modifier.lens(o.corner.dp, 16.dp).drawWithContent { drawContent(); clearRim(o.corner.dp.toPx(), t.light) } else Modifier)
     val border = when { selected -> Modifier.border(3.dp, t.accent, shape); o.border > 0 -> Modifier.border(1.3.dp, if (o.border == 2) accent else ink.copy(alpha = .34f), shape); else -> Modifier }
     val run: () -> Unit = tap ?: { when (o.design) {
         "timer" -> ToolClock.run { val now = SystemClock.elapsedRealtime(); if (timerEnd > 0) { timerLeft = timer(now); timerEnd = 0 } else { if (timerLeft <= 0) timerLeft = 25 * 60_000L; timerEnd = now + timerLeft } }
