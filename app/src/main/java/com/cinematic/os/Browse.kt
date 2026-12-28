@@ -56,8 +56,7 @@ private fun toast(context: Context, text: String) = Toast.makeText(context, text
 @Composable
 fun SearchField(value: String, change: (String) -> Unit, hint: String, modifier: Modifier = Modifier, submit: () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
-    Surface(modifier.widthIn(max = 640.dp).fillMaxWidth(), shape = CircleShape, color = colors.surface.copy(alpha = .72f),
-        contentColor = colors.onBackground, border = BorderStroke(1.dp, colors.outlineVariant)) {
+    Box(modifier.widthIn(max = 640.dp).fillMaxWidth().crystal(26.dp)) {
         Row(Modifier.heightIn(min = 52.dp).padding(start = 18.dp, end = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             LineIcon("search", colors.onBackground.copy(alpha = .7f), 20.dp)
             Box(Modifier.weight(1f)) {
@@ -260,7 +259,7 @@ fun ShowBrowser(sources: List<Source>, watch: Set<String>, apps: List<App>, open
         if (title.isNotEmpty() || mine.isNotEmpty()) Text(if (title.isEmpty()) say("New this week", "Baharu minggu ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
         if (title.isEmpty()) { if (mine.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf("") + mine.map { it.name }).forEach { n -> FilterChip(only == n, { only = n }, { Text(n.ifEmpty { tr("All") }) }) }
+                (listOf("") + mine.map { it.name }).forEach { n -> GlassChip(n.ifEmpty { tr("All") }, only == n) { only = n } }
             }
             FeedStatus(fresh)
             val list = fresh.data.orEmpty().filter { only.isEmpty() || it.service == only }

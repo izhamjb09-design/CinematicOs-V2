@@ -139,7 +139,7 @@ private fun Modifier.animateContentSizeSoft() = this.then(Modifier.animateConten
 // ---- Settings of the ways ----
 
 /** Where a way can be chosen, with its name. */
-private val PARTS get() = listOf("tab" to say("Tabs", "Tab"), "settings" to tr("Settings"), "control" to "Control Center", "notes" to say("Notifications", "Notifikasi"), "search" to say("Search", "Carian"))
+private val PARTS get() = listOf("tab" to say("Tabs", "Tab"), "settings" to tr("Settings"), "search" to say("Search", "Carian"))
 @Composable
 fun WaysGroup(l: GlassLook, save: (GlassLook) -> Unit) { val t = tintOf(Tone.FOLLOW); var part by remember { mutableIntStateOf(0) }; val key = PARTS[part].first; val now = l.way(key); var tries by remember { mutableIntStateOf(0) }; var tried by remember { mutableStateOf(now) }; val k = remember { Animatable(1f) }
     LaunchedEffect(tries) { if (tries > 0) { k.snapTo(0f); k.animateTo(1f, spring(.84f, 210f)) } }

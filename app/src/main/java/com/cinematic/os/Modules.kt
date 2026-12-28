@@ -200,7 +200,7 @@ fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = c
     val look = LocalLook.current; if (look.classic) return@composed plainCard(look, tint.light, radius)
     val soft = roomSoft(if (fixed) "room" else look.home)
     val screen = androidx.compose.ui.platform.LocalView.current.rootView
-    val shape = RoundedCornerShape(radius); val pane = rememberPane(tint); val brush = remember(pane) { pane.brush() }; val behind = LocalBehind.current
+    val shape = RoundedCornerShape(radius); val pane = rememberPane(tint); val brush = remember(pane) { pane.brush() }; val behind = LocalBehind.current; val air = LocalAir.current
     var where by remember { mutableStateOf(Offset.Zero) }
     val ground = MaterialTheme.colorScheme.background
     val clear = look.kind == GlassKind.CLEAR; val room = if (clear && Room.on && !fixed) roomPicture() else null; val sharp = remember(room) { room?.let { Behind(it, true) } }
@@ -213,7 +213,7 @@ fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = c
             drawRect(ground)
             drawImage(soft, dstOffset = IntOffset((at[0] - where.x).toInt(), (at[1] - up - where.y).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = if (fixed) 1f else 1f - Room.part(density) * .86f, filterQuality = FilterQuality.Medium)
             drawRect(brush)
-        } else drawRect(if (tint.light) Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xCCF4EFE8))) else Brush.linearGradient(listOf(Color(0xC2595663), Color(0xCC34313D), Color(0xD126242F))))
+        } else if (air) { drawRect(if (tint.light) Color(0x59F4F1EE) else Color(0x4D141722)); drawRect(brush) } else drawRect(if (tint.light) Brush.linearGradient(listOf(Color(0xE6FFFFFF), Color(0xCCF4EFE8))) else Brush.linearGradient(listOf(Color(0xC2595663), Color(0xCC34313D), Color(0xD126242F))))
     }.then(if (sharp != null) Modifier.lensOn(sharp, radius) else Modifier).drawWithContent { drawContent(); if (clear) clearRim(radius.toPx(), tint.light, pane.shine) else rim(pane, radius.toPx()) }
 }
 

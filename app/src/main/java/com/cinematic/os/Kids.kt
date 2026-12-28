@@ -8,6 +8,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -60,9 +62,8 @@ val KIDS_SUN = Color(0xFFFFD27A)
 fun KidsButton(text: String, main: Boolean, click: () -> Unit) {
     val touch = remember { MutableInteractionSource() }
     val size by animateFloatAsState(if (touch.collectIsPressedAsState().value) .95f else 1f, spring(.5f, 600f), label = "press")
-    Surface(click, Modifier.graphicsLayer { scaleX = size; scaleY = size }, shape = CircleShape, color = if (main) KIDS_SUN else Color.White.copy(alpha = .16f), contentColor = if (main) KIDS_INK else Color.White,
-        border = if (main) null else BorderStroke(1.dp, Color.White.copy(alpha = .34f)), interactionSource = touch) {
-        Text(text, Modifier.padding(horizontal = 24.dp, vertical = 16.dp), fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+    Box(Modifier.graphicsLayer { scaleX = size; scaleY = size }.height(54.dp).thinGlass(27.dp, main).clickable(touch, LocalIndication.current, onClick = click).padding(horizontal = 26.dp), Alignment.Center) {
+        Text(text, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.titleMedium)
     }
 }
 

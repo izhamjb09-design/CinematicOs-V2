@@ -197,10 +197,8 @@ private fun Front(entry: KidsEntry, page: KidsPage, active: Boolean, tall: Dp, s
             }
             PosterTitle(film.reel, beside.first, now?.let(::words) ?: Words(null, say("Watch in YouTube Kids", "Tonton di YouTube Kids"), "", say("Its profiles and parental controls stay as they are.", "Profil dan kawalan ibu bapanya kekal seperti asal.")), beside.second)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(open, Modifier.semantics { contentDescription = say("Open ", "Buka ") + app.name }, shape = CircleShape, color = KIDS_SUN, contentColor = KIDS_INK) {
-                    Row(Modifier.height(50.dp).padding(start = 22.dp, end = 28.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("play", KIDS_INK, 17.dp); Text(say("Open", "Buka"), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
-                }
-                Surface(guard, Modifier.size(50.dp).semantics { contentDescription = say("Parent", "Penjaga") }, shape = CircleShape, color = Color(0x8C1A2030), contentColor = Color.White) { Box(contentAlignment = Alignment.Center) { LineIcon("lock", size = 18.dp) } }
+                Row(Modifier.height(54.dp).thinGlass(27.dp, true).clickable(onClick = open).semantics { contentDescription = say("Open ", "Buka ") + app.name }.padding(start = 22.dp, end = 28.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("play", Color.White, 17.dp); Text(say("Open", "Buka"), color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
+                Box(Modifier.size(54.dp).thinGlass(27.dp).clickable(onClick = guard).semantics { contentDescription = say("Parent", "Penjaga") }, Alignment.Center) { LineIcon("lock", Color.White, 18.dp) }
             }
         }
     }
@@ -234,7 +232,7 @@ private fun Shows(page: KidsPage, open: (KidsPoster) -> Unit) = Column(verticalA
     val ink = MaterialTheme.colorScheme.onBackground
     Text(say("Children's programmes", "Rancangan kanak-kanak"), color = ink, style = MaterialTheme.typography.titleLarge)
     if (page.posters.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (page.failed) { Text(say("The posters could not load. Check the internet connection.", "Poster tidak dapat dimuatkan. Semak sambungan internet."), color = ink); TextButton({ page.again++ }) { Text(say("Try again", "Cuba lagi")) } }
+        if (page.failed) { Text(say("The posters could not load. Check the internet connection.", "Poster tidak dapat dimuatkan. Semak sambungan internet."), color = ink); GlassChip(say("Try again", "Cuba lagi")) { page.again++ } }
         else { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Text(say("Loading…", "Memuatkan…"), color = ink) }
     }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberGlide()) {
@@ -244,7 +242,7 @@ private fun Shows(page: KidsPage, open: (KidsPoster) -> Unit) = Column(verticalA
         "Gambar datang daripada saluran rasmi setiap rancangan. Ini bukan cadangan YouTube Kids: apa yang boleh ditonton ikut profil anak di dalam app itu."), color = ink.copy(alpha = .66f), style = MaterialTheme.typography.bodySmall)
 }
 @Composable
-private fun KidsCard(picture: Any?, title: String, line: String, on: Boolean, click: () -> Unit) = Column(Modifier.width(236.dp).clip(RoundedCornerShape(Radius.medium)).clickable(onClick = click), Arrangement.spacedBy(3.dp)) {
+private fun KidsCard(picture: Any?, title: String, line: String, on: Boolean, click: () -> Unit) = Column(Modifier.width(236.dp).crystal(24.dp).clickable(onClick = click).padding(8.dp), Arrangement.spacedBy(3.dp)) {
     val ink = MaterialTheme.colorScheme.onBackground
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(Radius.medium)).background(Color(0xFF26336B)).border(if (on) 2.dp else 0.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(Radius.medium)), Alignment.Center) {
         if (picture != null) AsyncImage(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else LineIcon("play", KIDS_SUN, 30.dp)
@@ -261,7 +259,7 @@ private fun Seen(open: (KidsSeen.Clip) -> Unit) = Column(verticalArrangement = A
     val list = KidsSeen.list
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(say("Watched in YouTube Kids", "Baru ditonton di YouTube Kids"), color = ink, style = MaterialTheme.typography.titleLarge)
-        TextButton({ KidsSeen.clear(context) }) { Text(say("Clear", "Kosongkan")) }
+        GlassChip(say("Clear", "Kosongkan")) { KidsSeen.clear(context) }
     }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), flingBehavior = rememberGlide()) {
         items(list, key = { it.key }) { v -> KidsCard(remember(v, list) { KidsSeen.picture(context, v) }, v.title, listOf(v.channel, ago(v.time)).filter { it.isNotEmpty() }.joinToString(" · "), false) { open(v) } }
@@ -282,7 +280,7 @@ fun ShortcutSteps(name: String) = Column(verticalArrangement = Arrangement.space
     }
 }
 @Composable
-fun KidsSteps() = Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .8f), contentColor = MaterialTheme.colorScheme.onBackground) {
+fun KidsSteps() = Box(Modifier.fillMaxWidth().crystal(26.dp)) {
     Column(Modifier.padding(24.dp), Arrangement.spacedBy(14.dp)) {
         Text(say("From GBox or GSpace, once only", "Dari GBox atau GSpace, sekali sahaja"), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
         ShortcutSteps("YouTube Kids")

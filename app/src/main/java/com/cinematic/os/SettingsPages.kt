@@ -233,8 +233,6 @@ fun SendersPage(h: SetHost) {
 fun ControlPage(h: SetHost) {
     val sys = LocalSys.current; val c = h.cc
     SetGroup(say("Layout", "Susun atur"), SetKind.OWN) {
-        PanelChoice(say("Panel", "Panel"), listOf(say("Compact", "Padat"), say("Expanded", "Luas")), if (c.grid) 1 else 0) { h.cc(c.copy(grid = it == 1)) }
-        if (c.grid) PanelChoice(say("Tile columns", "Lajur jubin"), listOf("3", "4", "5"), c.columns - 3) { h.cc(c.copy(columns = it + 3)) }
         PanelRow(say("Tiles", "Jubin"), say("${c.visible.size} shown · order, size, add, remove", "${c.visible.size} dipapar · susunan, saiz, tambah, buang"), "icons", Color(0xFF3B6FE0)) { h.go("tiles") }
         PanelRow(say("Open the Control Center", "Buka Control Center"), say("See the result", "Lihat hasilnya"), "sliders", VIOLET) { h.leave("controls") }
     }
@@ -254,7 +252,7 @@ fun ControlPage(h: SetHost) {
 @Composable
 fun TilesPage(h: SetHost) {
     val c = h.cc
-    val order = c.visible + c.order.filter { it in c.hidden }
+    val order = (c.visible + c.order.filter { it in c.hidden }).filter { it !in OWN_PLACE }
     SetGroup(say("Shown first, hidden ones below", "Yang dipapar di atas, yang disorok di bawah"), SetKind.OWN, say("In the panel itself: hold a tile and drag it to move it. Hold without moving to open its settings.", "Dalam panel itu sendiri: tekan lama dan seret jubin untuk pindah. Tekan lama tanpa gerak untuk buka tetapannya.")) {
         order.forEach { id ->
             val on = id !in c.hidden
@@ -262,16 +260,14 @@ fun TilesPage(h: SetHost) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(if (on) Color(0xFF2F7FE6) else MaterialTheme.colorScheme.onBackground.copy(alpha = .14f)), Alignment.Center) { GlassIcon(tileIcon(id), 20.dp) }
                 Text(tileName(id), Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleMedium)
                 if (on) {
-                    val at = c.visible.indexOf(id)
-                    if (c.grid) TextButton({ h.cc(c.resize(id)) }) { Text(if (id in c.wide) say("Wide", "Lebar") else say("Small", "Kecil")) }
-                    IconButton({ h.cc(c.move(id, at - 1)) }, Modifier.semantics { contentDescription = say("Move up ", "Naikkan ") + tileName(id) }, enabled = at > 0) { LineIcon("show", size = 18.dp) }
+                    val at = c.visible.indexOf(id); val first = c.visible.indexOfFirst { it !in OWN_PLACE }
+                    IconButton({ h.cc(c.move(id, at - 1)) }, Modifier.semantics { contentDescription = say("Move up ", "Naikkan ") + tileName(id) }, enabled = at > first) { LineIcon("show", size = 18.dp) }
                     IconButton({ h.cc(c.move(id, at + 1)) }, Modifier.semantics { contentDescription = say("Move down ", "Turunkan ") + tileName(id) }, enabled = at < c.visible.size - 1) { LineIcon("hide", size = 18.dp) }
                 }
-                SquashSwitch(on, Modifier.semantics { contentDescription = tileName(id) }) { h.cc(c.toggle(id)) }
+                SquashSwitch(on, Modifier.semantics { contentDescription = tileName(id) }) { if (it || c.visible.count { v -> v !in OWN_PLACE } > 4) h.cc(c.toggle(id)) }
             }
         }
     }
-    if (!c.grid) Text(say("In the compact panel Wi-Fi, Bluetooth and airplane mode always have keys of their own.", "Dalam panel padat, Wi-Fi, Bluetooth dan mod pesawat sentiasa ada butang sendiri."), Modifier.padding(horizontal = 0.dp), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

@@ -30,7 +30,7 @@ fun paper(id: String) = PAPERS.find { it.id == id }
 /** "own:" and an address: a picture of the person. */
 fun paperOk(id: String) = id.startsWith("own:") || paper(id) != null
 
-data class GlassLook(val kind: GlassKind = GlassKind.CLEAR, /** All three in percent */ val blur: Int = 55, val body: Int = 50, val shine: Int = 70, val shade: Shade = Shade.THEME,
+data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in percent */ val blur: Int = 15, val body: Int = 18, val shine: Int = 55, val shade: Shade = Shade.THEME,
     /** Behind the settings, the Control Center and the Apps tab, and behind Home. */ val wall: String = "silk", val home: String = "room",
     /** Light under the finger, 0 still to 2 lively, fading edges */ val touch: Boolean = true, val live: Int = 1, val fade: Boolean = true,
     /** Notifications beside the controls */ val duo: Boolean = true, /** Apps in a row; 0 as many as fit */ val row: Int = 6, /** Height of the app cards in the Movies tab, in dp */ val top: Int = 32,
@@ -43,7 +43,7 @@ data class GlassLook(val kind: GlassKind = GlassKind.CLEAR, /** All three in per
     fun way(part: String) = ways[part] ?: if (part == "tab") Pass.SLIDE else Pass.DOOR
     fun with(part: String, way: Pass) = copy(ways = ways + (part to way))
     val classic get() = style == Style.CLASSIC
-    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt, "ways" to ways.entries.joinToString(",") { it.key + ":" + it.value.name }, "pop" to bit(pop), "tip" to bit(popTip), "stay" to popStay, "clear" to 1).joinToString("\n") { "${it.first}=${it.second}" }
+    fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt, "ways" to ways.entries.joinToString(",") { it.key + ":" + it.value.name }, "pop" to bit(pop), "tip" to bit(popTip), "stay" to popStay, "frost" to 1).joinToString("\n") { "${it.first}=${it.second}" }
     fun light(theme: Boolean, hour: Int, system: Boolean = false) = when (shade) { Shade.THEME -> theme; Shade.SYSTEM -> system; Shade.DARK -> false; Shade.LIGHT -> true; Shade.TIME -> hour in 7..18 }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -51,8 +51,9 @@ data class GlassLook(val kind: GlassKind = GlassKind.CLEAR, /** All three in per
             val v = text.split("\n").mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it) to p.substring(it + 1) } }.toMap(); val d = GlassLook()
             fun num(k: String, other: Int, range: IntRange) = v[k]?.toIntOrNull()?.coerceIn(range) ?: other
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
-            // Looks saved before the clear glass existed start with it once; the choice is free again after that
-            return GlassLook(if (v["clear"] == null) d.kind else GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, num("blur", d.blur, 0..100), num("body", d.body, 0..100), num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
+            // Looks saved before the frosted glass of version 86 start with it once; the choice is free again after that
+            val old = v["frost"] == null
+            return GlassLook(if (old) d.kind else GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, if (old) d.blur else num("blur", d.blur, 0..100), if (old) d.body else num("body", d.body, 0..100), if (old) d.shine else num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
                 on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0, on("open", true), num("load", 1, 0..2), on("song", true), num("tilt", 1, 0..2),
                 v["ways"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); Pass.entries.find { it.name == p.getOrNull(1) }?.let { p[0] to it } }.toMap(), on("pop", true), on("tip", true), num("stay", 5, 3..15))
         }

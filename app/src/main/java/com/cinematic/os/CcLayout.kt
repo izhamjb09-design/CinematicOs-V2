@@ -4,15 +4,15 @@ package com.cinematic.os
 
 enum class GlassQuality { HIGH, MEDIUM, LITE }
 
-/** Every tile there is. In the compact panel the first six are visible and the others are reached by sliding the row. */
-val QUICK_TILES = listOf("wifi", "bluetooth", "plane", "silent", "rotate", "screenshot", "torch", "location", "record", "eye", "hotspot", "dark", "focus", "battery", "cast", "camera", "bell", "timer", "eq")
-/** These have a place of their own in the large panel. */
-val OWN_PLACE = setOf("wifi", "bluetooth", "battery", "bell")
+/** Every tile there is. The first four stand in the compact panel as well. */
+val QUICK_TILES = listOf("wifi", "bluetooth", "focus", "rotate", "torch", "screenshot", "plane", "cast", "location", "battery", "record", "hotspot", "dark", "eye", "camera", "timer", "silent", "bell", "eq")
+/** These have a place of their own. */
+val OWN_PLACE = setOf("wifi", "bluetooth")
 /** In the compact panel these three have keys of their own. */
 val NET_TILES = setOf("wifi", "bluetooth", "plane")
 private val OLD_TILES = setOf("rotate", "cast", "torch", "camera", "bell", "timer", "record", "screenshot", "focus", "battery", "eq")
 
-data class CcLayout(val quality: GlassQuality = GlassQuality.HIGH, val order: List<String> = QUICK_TILES, val hidden: Set<String> = setOf("camera", "eq", "focus", "cast", "timer"), val opacity: Int = 16,
+data class CcLayout(val quality: GlassQuality = GlassQuality.HIGH, val order: List<String> = QUICK_TILES, val hidden: Set<String> = setOf("camera", "timer", "silent", "bell", "eq"), val opacity: Int = 16,
     /** The panel with a grid of named tiles. Off is the slim one. */
     val grid: Boolean = true, val columns: Int = 4, val wide: Set<String> = setOf("wifi", "bluetooth")) {
     val visible get() = order.filter { it !in hidden }

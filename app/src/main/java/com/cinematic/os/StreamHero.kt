@@ -108,10 +108,8 @@ fun ContentPicture(t: Content, quality: Int, modifier: Modifier) {
 
 /** Glass button on the dark picture. */
 @Composable
-private fun Glassy(click: () -> Unit, label: String? = null, words: @Composable RowScope.() -> Unit) = Surface(click, Modifier.semantics { label?.let { contentDescription = it } }, shape = CircleShape,
-    color = Color.White.copy(alpha = .13f), contentColor = Color.White, border = BorderStroke(1.dp, Color.White.copy(alpha = .26f))) {
-    Row(Modifier.heightIn(min = 44.dp).padding(horizontal = if (label == null) 18.dp else 13.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, words)
-}
+private fun Glassy(click: () -> Unit, label: String? = null, main: Boolean = false, words: @Composable RowScope.() -> Unit) = CompositionLocalProvider(LocalContentColor provides Color.White) {
+    Row(Modifier.height(48.dp).thinGlass(24.dp, main).clickable(onClick = click).semantics { label?.let { contentDescription = it } }.padding(horizontal = if (label == null) 20.dp else 13.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, words) }
 
 /** The app behind a title: a known streaming service, or null for a source without an app here. */
 private class Home(val name: String, val pkg: String, val web: String)
@@ -191,15 +189,15 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
             // Five posters of this app, how far along they are, and what can be done with this one
             val list = state.list.orEmpty(); val at = list.indexOfFirst { it.key == t?.key }.coerceAtLeast(0); val first = (at / 5 * 5).coerceAtMost((list.size - 5).coerceAtLeast(0))
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(9.dp)) { list.drop(first).take(5).forEach { c -> val on = c.key == t?.key; val shape = RoundedCornerShape(14.dp); Box(Modifier.size(112.dp, 72.dp).clip(shape).then(if (on) Modifier.border(2.dp, Color.White, shape) else Modifier).clickable(onClickLabel = c.title) { state.alone = 0; state.show(c) }.semantics { contentDescription = c.title; selected = on }) { ContentPicture(c, 2, Modifier.fillMaxSize().graphicsLayer { alpha = if (on) 1f else .62f }) } } }
-                if (t != null) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { val saved = t.title in watch; listOf(Triple(if (saved) "heartf" else "heart", if (saved) say("In watchlist", "Dalam senarai tonton") else say("Add to watchlist", "Tambah ke senarai tonton")) { keep(t.title) }, Triple("info", say("Details", "Butiran")) { details = true }).forEach { (icon, name, click) -> Box(Modifier.size(54.dp).crystal(27.dp, Tone.DARK, GlassKind.CLEAR).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 24.dp, Color.White) } } } }
+                Row(Modifier.weight(1f, false).then(if (list.size > 1) Modifier.thinGlass(24.dp) else Modifier).padding(8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(9.dp)) { list.drop(first).take(5).forEach { c -> val on = c.key == t?.key; val shape = RoundedCornerShape(14.dp); Box(Modifier.size(112.dp, 72.dp).clip(shape).then(if (on) Modifier.border(2.dp, Color.White, shape) else Modifier).clickable(onClickLabel = c.title) { state.alone = 0; state.show(c) }.semantics { contentDescription = c.title; selected = on }) { ContentPicture(c, 2, Modifier.fillMaxSize().graphicsLayer { alpha = if (on) 1f else .62f }) } } }
+                if (t != null) Row(Modifier.padding(start = 16.dp), Arrangement.spacedBy(14.dp)) { val saved = t.title in watch; listOf(Triple(if (saved) "heartf" else "heart", if (saved) say("In watchlist", "Dalam senarai tonton") else say("Add to watchlist", "Tambah ke senarai tonton")) { keep(t.title) }, Triple("info", say("Details", "Butiran")) { details = true }).forEach { (icon, name, click) -> Box(Modifier.size(54.dp).thinGlass(27.dp).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 24.dp, Color.White) } } } }
                 if (list.size > 1) { val k by animateFloatAsState((at + 1f) / list.size, tween(420), label = "place"); androidx.compose.foundation.Canvas(Modifier.size(150.dp, 3.dp)) { val r = androidx.compose.ui.geometry.CornerRadius(size.height); drawRoundRect(Color.White.copy(alpha = .28f), cornerRadius = r); drawRoundRect(Color.White, size = androidx.compose.ui.geometry.Size(size.width * k, size.height), cornerRadius = r) } } } }, top = {
         // The apps stand right below the tabs
         val all = state.sources; val at = all.indexOfFirst { it.name == state.source.name }; var open by remember { mutableStateOf(false) }
         fun step(by: Int) { if (all.isNotEmpty()) { state.alone = 0; choose(all[(at + by + all.size) % all.size]) } }
         // One pill with the name of the app; its list opens below it
         Box(Modifier.padding(top = 4.dp)) {
-            Row(Modifier.height(48.dp).crystal(24.dp, Tone.DARK, GlassKind.CLEAR), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(48.dp).thinGlass(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 @Composable fun arrow(icon: String, name: String, by: Int) = Box(Modifier.size(46.dp, 48.dp).clickable(enabled = all.size > 1) { step(by) }.semantics { contentDescription = name }, Alignment.Center) { LineIcon(icon, Color.White, 17.dp) }
                 arrow("left", say("App before", "App sebelumnya"), -1)
                 Row(Modifier.fillMaxHeight().widthIn(min = 132.dp).clickable { open = true }.semantics(mergeDescendants = true) { contentDescription = say("Choose app, ", "Pilih app, ") + state.source.name }.padding(horizontal = 8.dp), Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
@@ -216,10 +214,8 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
         if (state.failed) Glassy({ state.again++ }) { Text(say("Try again", "Cuba lagi")) }
         if (t != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val youtube = home?.name == "YouTube"
-            if (home != null) Surface({ if (youtube) { if (tube.name != null) tube.open("") else tube.choose() } else if (app != null) openApp(app) else install(context, home.pkg, home.web) }, shape = CircleShape, color = Color.White, contentColor = Color(0xFF10141B)) {
-                Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 24.dp), Alignment.Center) {
-                    Text(if (youtube) tube.name?.let { say("Open ", "Buka ") + it } ?: say("Choose YouTube app", "Pilih app YouTube") else (if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
-                }
+            if (home != null) Glassy({ if (youtube) { if (tube.name != null) tube.open("") else tube.choose() } else if (app != null) openApp(app) else install(context, home.pkg, home.web) }, main = true) {
+                Text(if (youtube) tube.name?.let { say("Open ", "Buka ") + it } ?: say("Choose YouTube app", "Pilih app YouTube") else (if (app != null) say("Open ", "Buka ") else say("Install ", "Pasang ")) + home.name, maxLines = 1, style = MaterialTheme.typography.titleSmall)
             }
             Glassy({ details = true }) { Text(say("Details", "Butiran")) }
             if (youtube && tube.name != null) Glassy(tube.choose) { Text(say("Change app", "Tukar app")) }
@@ -377,7 +373,7 @@ fun CategoryRow(sources: List<Source>, quality: Int, now: String?, watch: Set<St
     if (sources.none { it.guide.isNotEmpty() }) return
     val feed = rememberFeed(Triple(at, if (at == 9) watch else null, sources.map { it.name })) { loadCategory(context, at, watch, sources) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { categories.forEach { (i, name) -> FilterChip(at == i, { at = i }, { Text(name) }) } }
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { categories.forEach { (i, name) -> GlassChip(name, at == i) { at = i } } }
         val list = feed.data
         // Room for the row stays the same while it loads, so nothing jumps
         Box(Modifier.fillMaxWidth().heightIn(min = 296.dp)) {

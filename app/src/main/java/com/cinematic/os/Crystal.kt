@@ -65,6 +65,8 @@ import kotlinx.coroutines.withContext
 val LocalLook = compositionLocalOf { GlassLook() }
 /** The wallpaper behind this page, small and blurred. Null where nothing known lies behind. */
 val LocalBehind = compositionLocalOf<ImageBitmap?> { null }
+/** Something that moves lies behind: a film, a song, the Kids page. The glass stays thin there, so that it can be seen. */
+val LocalAir = compositionLocalOf { false }
 
 // ---- Wallpapers ----
 
@@ -156,7 +158,7 @@ fun WallPage(id: String, modifier: Modifier = Modifier, /** Dark also under the 
     Box(modifier.fillMaxSize().clipToSize().background(if (night) Color(0xFF564F4B) else MaterialTheme.colorScheme.background)) {
         val part = LocalLook.current.through / 100f; PaperPicture(id, Modifier.drift(go, if (lively) 46_000 else 92_000)); if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
         val sharp = if (LocalLook.current.kind == GlassKind.CLEAR) rememberPaper(id, Part.FULL) else null
-        CompositionLocalProvider(LocalBehind provides rememberSoft(id, v), LocalSharp provides remember(sharp) { sharp?.let { Behind(it, false) } }) { SheenClock(); content() }
+        CompositionLocalProvider(LocalAir provides false, LocalBehind provides rememberSoft(id, v), LocalSharp provides remember(sharp) { sharp?.let { Behind(it, false) } }) { SheenClock(); content() }
     }
 }
 private fun Modifier.clipToSize() = clip(RectangleShape)
@@ -197,9 +199,9 @@ fun Modifier.crystal(size: Dp, tone: Tone = Tone.FOLLOW, kind: GlassKind? = null
     val radius = size * Radius.part; val look = LocalLook.current; val t = tintOf(tone)
     if (look.classic) return@composed plainCard(look, t.light, radius)
     val ground = MaterialTheme.colorScheme.background; val p = rememberPane(t, kind ?: LocalLook.current.kind); val soft = LocalBehind.current; val screen = LocalView.current.rootView
-    var where by remember { mutableStateOf(Offset.Zero) }; val shape = RoundedCornerShape(radius); val brush = remember(p) { p.brush() }; val show = p.blurred && soft != null; val clear = (kind ?: look.kind) == GlassKind.CLEAR
+    var where by remember { mutableStateOf(Offset.Zero) }; val shape = RoundedCornerShape(radius); val brush = remember(p) { p.brush() }; val show = p.blurred && soft != null; val clear = (kind ?: look.kind) == GlassKind.CLEAR; val air = LocalAir.current
     (if (show || sheen) Modifier.onGloballyPositioned { where = it.positionInRoot() } else Modifier).softShadow(look.shadow, radius).clip(shape).drawBehind {
-        if (show) { screenPicture(soft!!, where, screen.width.toFloat(), screen.height.toFloat()); if (look.through < 100) drawRect(ground.copy(alpha = 1f - look.through / 100f)) } else if (clear) drawRect(if (t.light) Color(0x2EFFFFFF) else if (sheen) Color(0x6612121E) else Color(0x38121018)) else if (soft == null) drawRect(if (t.light) Color(0xB8F4F1EE) else Color(0xB81B1E2C))
+        if (show) { screenPicture(soft!!, where, screen.width.toFloat(), screen.height.toFloat()); if (look.through < 100) drawRect(ground.copy(alpha = 1f - look.through / 100f)) } else if (clear) drawRect(if (t.light) Color(0x2EFFFFFF) else if (sheen) Color(0x6612121E) else Color(0x38121018)) else if (soft == null && air) drawRect(if (t.light) Color(0x59F4F1EE) else Color(0x4D141722)) else if (soft == null) drawRect(if (t.light) Color(0xB8F4F1EE) else Color(0xB81B1E2C))
         drawRect(brush)
     }.then(if (clear) Modifier.lens(radius) else Modifier).drawWithContent { drawContent(); if (clear) clearRim(radius.toPx(), t.light, p.shine) else rim(p, radius.toPx())
         if (sheen && Sheen.at >= 0f) { val x = (Sheen.at * 1.5f - .25f) * screen.width - where.x; val w = 90.dp.toPx(); if (x > -w && x < this.size.width + w) drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .13f), Color.Transparent), Offset(x - w, 0f), Offset(x + w, w * .5f))) } }

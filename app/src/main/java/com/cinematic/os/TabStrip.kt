@@ -12,6 +12,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -33,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
@@ -66,7 +72,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
     val left = remember(style) { Animatable(0f) }
     val right = remember(style) { Animatable(0f) }
     var placed by remember(style) { mutableStateOf(false) }
-    val goal = places[tab]
+    val goal = places[tab]; val work = rememberCoroutineScope(); val tabNow by rememberUpdatedState(tab); val pick by rememberUpdatedState(select)
     LaunchedEffect(goal, moves.level, style) {
         val (a, b) = goal ?: return@LaunchedEffect
         if (!placed || moves.still || !moves.travels) { left.snapTo(a); right.snapTo(b); placed = true; return@LaunchedEffect }
@@ -81,17 +87,24 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
     val ink = colors.onBackground
     val pill = if (colors.background.luminance() < .5f) Color.White else ink
     val row: @Composable () -> Unit = {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(if (style == 2) 0.dp else 4.dp).drawBehind {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(if (style == 2) 0.dp else 4.dp).pointerInput(style) {
+            // The mark itself can be pulled to another tab
+            awaitEachGesture { val down = awaitFirstDown(requireUnconsumed = false); val a = minOf(left.value, right.value); val b = maxOf(left.value, right.value); if (!placed || down.position.x !in a..b) return@awaitEachGesture
+                var x = a; val c = awaitHorizontalTouchSlopOrCancellation(down.id) { p, over -> p.consume(); x += over } ?: return@awaitEachGesture; val far = (places.values.maxOfOrNull { it.second } ?: b) - (b - a)
+                fun put() { val v = x.coerceIn(0f, far.coerceAtLeast(0f)); work.launch { left.snapTo(v); right.snapTo(v + b - a) } }
+                put(); horizontalDrag(c.id) { p -> x += p.positionChange().x; p.consume(); put() }
+                val mid = x.coerceIn(0f, far.coerceAtLeast(0f)) + (b - a) / 2; val near = places.minByOrNull { (_, s) -> kotlin.math.abs((s.first + s.second) / 2 - mid) }?.key ?: return@awaitEachGesture
+                if (near != tabNow) pick(near) else { val s = places.getValue(near); work.launch { left.animateTo(s.first, spring(.8f, 500f)) }; work.launch { right.animateTo(s.second, spring(.8f, 500f)) } } } }.drawBehind {
             if (!placed) return@drawBehind
             val x = minOf(left.value, right.value); val w = kotlin.math.abs(right.value - left.value); val h = size.height
             val round = CornerRadius(h / 2)
             when (style) {
                 0 -> drawRoundRect(pill, Offset(x, 0f), Size(w, h), round)
                 1 -> {
-                    drawRoundRect(Brush.verticalGradient(listOf(ink.copy(alpha = .38f), ink.copy(alpha = .12f), ink.copy(alpha = .22f))), Offset(x, 0f), Size(w, h), round)
+                    drawRoundRect(Brush.verticalGradient(if (pill == Color.White) listOf(Color(0x61FFFFFF), Color(0x33FFFFFF)) else listOf(Color(0xE6FFFFFF), Color(0x99FFFFFF))), Offset(x, 0f), Size(w, h), round)
                     // The bright rim of a piece of glass
                     val line = 1.2.dp.toPx()
-                    drawRoundRect(Brush.verticalGradient(listOf(ink.copy(alpha = .8f), ink.copy(alpha = .22f), ink.copy(alpha = .5f))), Offset(x + line / 2, line / 2), Size((w - line).coerceAtLeast(1f), h - line), round, style = Stroke(line))
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xCCFFFFFF), Color(0x4DFFFFFF), Color(0x80FFFFFF))), Offset(x + line / 2, line / 2), Size((w - line).coerceAtLeast(1f), h - line), round, style = Stroke(line))
                 }
                 2 -> {
                     val high = 4.dp.toPx(); val inset = 6.dp.toPx(); val wide = (w - inset * 2).coerceAtLeast(high)
@@ -130,5 +143,6 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
         }
     }
     if (style == 2) row()
+    else if (style == 1 && !LocalLook.current.classic) Box(Modifier.frost(tintOf(Tone.FOLLOW), 26.dp)) { row() }
     else Surface(shape = CircleShape, color = colors.surface.copy(alpha = .68f), border = BorderStroke(1.dp, if (style == 1) ink.copy(alpha = .16f) else colors.outlineVariant)) { row() }
 }

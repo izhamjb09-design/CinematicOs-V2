@@ -122,7 +122,9 @@ class MainActivity : ComponentActivity() {
             android.view.MotionEvent.ACTION_MOVE -> sideBack.move(event.rawX / d, event.rawY / d)
             android.view.MotionEvent.ACTION_UP -> { sideBack.move(event.rawX / d, event.rawY / d); if (sideBack.up(now) && now - backAt > 500) { backAt = now; onBackPressedDispatcher.onBackPressed() } }
             // The tablet has taken the swipe for its own Back
-            android.view.MotionEvent.ACTION_CANCEL -> sideBack.stop()
+            android.view.MotionEvent.ACTION_CANCEL -> { val far = sideBack.took && sideBack.pull >= 12f; sideBack.stop()
+                // Its Back follows at once. When none comes, because it sends none to a launcher, the swipe still counts here
+                if (far) window.decorView.postDelayed({ val n = android.os.SystemClock.uptimeMillis(); if (vm.visible && backAt < now && n - backAt > 500) { backAt = n; onBackPressedDispatcher.onBackPressed() } }, 260) }
         }
         if (sideBack.took && !took) android.view.MotionEvent.obtain(event).let { it.action = android.view.MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(it); it.recycle() }
         return took || sideBack.took
@@ -132,13 +134,15 @@ class MainActivity : ComponentActivity() {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
             val now = android.os.SystemClock.uptimeMillis()
             if (sideBack.last > 0 && now - sideBack.last < 400) return true
-            if (event.action == android.view.KeyEvent.ACTION_UP) backAt = now
+            // Straight to what is open. Compose would first use the key to leave the field or list that has the focus, once for each one around it
+            if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) { backAt = now; onBackPressedDispatcher.onBackPressed() }
+            return true
         }
         return super.dispatchKeyEvent(event)
     }
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) { backFromApp = 0L; pressedAt = Offset(event.x, event.y) }
-        if (sideSwipe(event)) return true
+        if (pulling == null && sideSwipe(event)) return true
         when (event.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> { val d = resources.displayMetrics.density; edgeTouch = edgeLevel > 0 && event.rawY < 40 * d; edgeStart = event.rawY; edgeX = event.rawX; edgeOpen = event.rawY < EdgeRule.band(edgeLevel) * d }
             // A second finger means something else, such as a zoom
@@ -146,7 +150,9 @@ class MainActivity : ComponentActivity() {
             android.view.MotionEvent.ACTION_MOVE -> {
                 // Opened here, while the finger moves: Android may cancel the gesture once its own bar is involved
                 val d = resources.displayMetrics.density
-                if (edgeOpen) EdgeRule.side(edgeLevel, edgeX / d, edgeStart / d, (event.rawX - edgeX) / d, (event.rawY - edgeStart) / d, window.decorView.width / d, event.pointerCount)?.let { edgeOpen = false; edgeSwipe?.invoke(it == Side.LEFT) }
+                if (edgeOpen) EdgeRule.side(edgeLevel, edgeX / d, edgeStart / d, (event.rawX - edgeX) / d, (event.rawY - edgeStart) / d, window.decorView.width / d, event.pointerCount, EdgeRule.start(edgeLevel))?.let { side -> edgeOpen = false
+                    if (mayPull?.invoke(side) == true) { pulling = side; pullAt = event.rawY; pullSpeed = android.view.VelocityTracker.obtain().also { it.addMovement(event) }; panels?.begin(side)
+                        android.view.MotionEvent.obtain(event).let { it.action = android.view.MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(it); it.recycle() } } }
                 if (edgeTouch && event.rawY - edgeStart > 16 * resources.displayMetrics.density) {
                 edgeTouch = false
                 edgeAt = android.os.SystemClock.uptimeMillis()
@@ -155,9 +161,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (follow(event)) return true
         return super.dispatchTouchEvent(event)
     }
     private var edgeSwipe: ((Boolean) -> Unit)? = null
+    /** The panel that hangs on the finger since it came in from the top edge. */
+    private var panels: Sheet? = null
+    private var mayPull: ((Side) -> Boolean)? = null
+    private var pulling: Side? = null
+    private var pullAt = 0f
+    private var pullSpeed: android.view.VelocityTracker? = null
+    private fun follow(event: android.view.MotionEvent): Boolean { val side = pulling ?: return false; val d = resources.displayMetrics.density
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_MOVE -> { pullSpeed?.addMovement(event); panels?.drag((event.rawY - pullAt) / d); pullAt = event.rawY }
+            android.view.MotionEvent.ACTION_UP -> { pullSpeed?.run { addMovement(event); computeCurrentVelocity(1000); panels?.let(yVelocity / d); recycle() }; pullSpeed = null; pulling = null }
+            // The tablet's own bar took the finger away: the panel opens as it would have
+            android.view.MotionEvent.ACTION_CANCEL -> { pullSpeed?.recycle(); pullSpeed = null; pulling = null; panels?.show(side) }
+        }
+        return true }
     /** Closes the tablet's own notification panel if it opened from the launcher's top edge. Android 12 and later refuse this. */
     @Suppress("DEPRECATION")
     private fun closeSystemPanel() {
@@ -311,8 +332,9 @@ class MainActivity : ComponentActivity() {
         val prefs by vm.prefs.collectAsState()
         var tab by vm.tab
         BackHandler { tab = "Home" }
-        var controls by remember { mutableStateOf(false) }
-        var alerts by remember { mutableStateOf(false) }
+        val sheetWork = rememberCoroutineScope(); val sheet = remember { Sheet(sheetWork) }; SideEffect { panels = sheet }
+        var controls by remember(sheet) { SheetFlag(sheet, Side.RIGHT) }
+        var alerts by remember(sheet) { SheetFlag(sheet, Side.LEFT) }
         var system by rememberSaveable { mutableStateOf(false) }
         var connect by rememberSaveable { mutableStateOf(false) }
         var connectPage by remember { mutableStateOf<String?>(null) }
@@ -334,33 +356,27 @@ class MainActivity : ComponentActivity() {
         // The picture behind the glass is taken just before the panel opens
         var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
         var timerOpen by remember { mutableStateOf(false) }
-        var opening by remember { mutableStateOf(false) }
         val sys = LocalSys.current
         val mods = LocalMods.current
         // The lock screen in its editor
         var studio by rememberSaveable { mutableStateOf(false) }
         // What battery, memory and profile leave of the blur
         val allowed = SmartPerformanceEngine.run { resolvePerf(config, signs, step) }
-        SideEffect { SmartPerformanceEngine.holder("panels") { if (!controls && !alerts) screen = null } }
-        fun openControls(wait: Long = 0) {
-            if (controls || opening) return
-            opening = true
-            window.decorView.postDelayed({ blurredScreen(this@MainActivity, if (allowed.glass) cc.quality else GlassQuality.LITE, minOf(sys.blur, allowed.blur)) { screen = it; if (opening) { alerts = false; controls = true; opening = false; timerOpen = false } } }, wait)
-        }
-        fun openAlerts() {
-            if (alerts || opening) return
-            // From the other panel the picture taken for it is used again
-            if (controls) { controls = false; alerts = true; return }
-            opening = true
-            blurredScreen(this@MainActivity, if (allowed.glass) cc.quality else GlassQuality.LITE, minOf(sys.blur, allowed.blur)) { screen = it; if (opening) { alerts = true; opening = false } }
-        }
+        SideEffect { SmartPerformanceEngine.holder("panels") { if (sheet.side == null) screen = null } }
+        val softNow = remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+        /** Where no blurred wallpaper is known, as over a film, a small picture of the page is taken for the glass. */
+        fun shoot() { if (softNow.value == null) blurredScreen(this@MainActivity, if (allowed.glass) cc.quality else GlassQuality.LITE, minOf(sys.blur, allowed.blur)) { screen = it } }
+        fun openPanel(side: Side, wait: Long = 0) { window.decorView.postDelayed({ if (sheet.side == null) shoot(); timerOpen = false; sheet.show(side) }, wait) }
+        fun openControls(wait: Long = 0) = openPanel(Side.RIGHT, wait)
+        fun openAlerts() = openPanel(Side.LEFT)
         fun openSettings(page: String) {
             if (menu.isNotEmpty()) { menu = page; return }
             if (controls || alerts) { controls = false; alerts = false; menuFirst = page; menu = page; return }
             menuFirst = page; menu = page
         }
-        val swiped by rememberUpdatedState { left: Boolean -> if (menu.isNotEmpty()) Unit else if (left) openAlerts() else openControls() }
-        DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; onDispose { edgeSwipe = null } }
+        val swiped by rememberUpdatedState { left: Boolean -> if (menu.isNotEmpty() || pulling != null) Unit else if (left) openAlerts() else openControls() }
+        val pulled by rememberUpdatedState { _: Side -> if (menu.isNotEmpty() || studio) false else { if (sheet.side == null) shoot(); timerOpen = false; true } }
+        DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; mayPull = { pulled(it) }; onDispose { edgeSwipe = null; mayPull = null } }
         val openPanelNow by rememberUpdatedState(::openSettings)
         val openPanel = remember { { page: String -> openPanelNow(page) } }
         val shown = remember(apps, prefs.hidden) { apps.filter { it.pkg !in prefs.hidden } }
@@ -375,7 +391,7 @@ class MainActivity : ComponentActivity() {
         val slide = remember { Animatable(0f) }
         val slides = rememberCoroutineScope()
         // The new page comes in from the side its tab lies on
-        val calm = LocalMoves.current.let { it.still || !it.travels }
+        val calm = LocalMoves.current.let { it.still || !it.travels }; SideEffect { sheet.calm = calm }
         val pass = remember { Animatable(1f) }; var side by remember { mutableFloatStateOf(1f) }
         fun enter(from: String, to: String) { if (calm || from == to) return; side = if (tabs.indexOf(to) > tabs.indexOf(from)) 1f else -1f; slides.launch { slide.snapTo(0f); pass.snapTo(0f); pass.animateTo(1f, spring(.84f, 250f)) } }
         val goTo: (String) -> Unit = { name -> enter(tab, name); tab = name; if (name == "Kids" && prefs.kidsDirect == 1 && kidsApp != null) open(kidsApp) }
@@ -417,7 +433,7 @@ class MainActivity : ComponentActivity() {
             if (homes == homeSeen) return@LaunchedEffect
             homeSeen = homes
             val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full || studio
-            studio = false; controls = false; alerts = false; opening = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false
+            studio = false; controls = false; alerts = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false
             switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
             slide.snapTo(0f); if (!open) tab = "Home"
         }
@@ -478,7 +494,10 @@ class MainActivity : ComponentActivity() {
         val facts = rememberAppFacts(shown, prefs.details == 1)
         val clearGlass = !look.classic && look.kind == GlassKind.CLEAR; val roomBehind = clearGlass && tab == "Home" && mods.room && isRoom(look.home); val paperBehind = if (!clearGlass || roomBehind) null else when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }
         val seen = if (roomBehind) roomPicture() else paperBehind?.let { rememberPaper(it, Part.FULL) }; val sharp = remember(seen, roomBehind) { seen?.let { Behind(it, roomBehind) } }
-        CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp) { Row(Modifier.fillMaxSize().standsBack(!calm).windowInsetsPadding(WindowInsets.displayCutout)) {
+        // The blurred wallpaper for all glass on this page. Films, songs and the Kids page change behind it, so there the glass is only thinner
+        val paperNow = when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
+        val soft = if (look.classic || paperNow == null) null else if (isRoom(paperNow)) roomSoft(paperNow) else rememberSoft(paperNow, dim); SideEffect { softNow.value = soft }
+        CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - .94f * sheet.open }.standsBack(!calm).windowInsetsPadding(WindowInsets.displayCutout)) {
             Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
             TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)
@@ -558,10 +577,10 @@ class MainActivity : ComponentActivity() {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (prefs.details == 1) {
                                     (listOf(say("Name", "Nama"), say("Newest", "Terbaharu")) + if (facts.usage) listOf(say("Most used today", "Paling kerap hari ini")) else emptyList()).forEachIndexed { i, name ->
-                                        FilterChip(prefs.appSort == i, { vm.set(APP_SORT, i) }, { Text(name) })
+                                        GlassChip(name, prefs.appSort == i) { vm.set(APP_SORT, i) }
                                     }
                                 }
-                                AssistChip({ vm.refresh(); Toast.makeText(this@MainActivity, say("List read again", "Senarai dibaca semula"), Toast.LENGTH_SHORT).show() }, { Text(say("Refresh", "Segar semula")) }, leadingIcon = { LineIcon("restore", size = 16.dp) })
+                                GlassChip(say("Refresh", "Segar semula"), icon = "restore") { vm.refresh(); Toast.makeText(this@MainActivity, say("List read again", "Senarai dibaca semula"), Toast.LENGTH_SHORT).show() }
                             }
                         }
                         val hourNow = java.time.LocalTime.now().hour; val frequent = if (Helpers.now.often && group.isEmpty()) oftenNow(Helpers.often, hourNow).mapNotNull { p -> shown.find { it.pkg == p } } else emptyList()
@@ -597,7 +616,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         // The search bar takes the place of the dock while it is open
-        Passage(picker == "search", look.way("search")) { PanelTheme { SearchDock(shown, { picker = ""; open(it) }) { picker = "" } } }
+        Passage(picker == "search", look.way("search")) { CompositionLocalProvider(LocalBehind provides soft, LocalSharp provides sharp, LocalAir provides (paperNow == null)) { PanelTheme { SearchDock(shown, { picker = ""; open(it) }) { picker = "" } } } }
         LaunchedEffect(tab) { if (tab != "Music") SongNow.full = false }
         AnimatedVisibility(SongNow.full && tab == "Music", enter = fadeIn(tween(420)), exit = fadeOut(tween(260))) { LyricsScreen { SongNow.full = false } }
         AnimatedVisibility(connect, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
@@ -728,10 +747,10 @@ class MainActivity : ComponentActivity() {
             }
         } }
         AnimatedVisibility(studio, enter = fadeIn(tween(260)), exit = fadeOut(tween(200))) { LockStudio(remember(prefs.lock) { LockConfig.decode(prefs.lock) }, prefs.city, { n -> vm.update(LOCK) { n.encode() } }) { studio = false } }
-        val lifted = controls || alerts || menu.isNotEmpty() || picker == "search"
+        val lifted = menu.isNotEmpty() || picker == "search"
         LaunchedEffect(lifted, calm) { if (calm) Depth.step.snapTo(0f) else if (vm.visible) Depth.step.animateTo(if (lifted) 1f else 0f, spring(.86f, 260f)) }
         LaunchedEffect(Depth.back) { if (Depth.back > 0 && !calm) { Depth.step.snapTo(1.4f); Depth.step.animateTo(if (lifted) 1f else 0f, spring(.84f, 150f)) } }
-        if (look.pop && !look.classic) MessageCard(look, lifted || studio || SongNow.full || connect || system || center || Diving.now != null || widget >= 0)
+        if (look.pop && !look.classic) MessageCard(look, controls || alerts || lifted || studio || SongNow.full || connect || system || center || Diving.now != null || widget >= 0)
         CompositionLocalProvider(LocalSharp provides sharp) { LiveIsland(if (look.pop && !look.classic) mods.copy(isles = mods.isles - Isle.NOTES) else mods, controls || alerts || studio || menu.isNotEmpty() && menu != "island" || gallery.isNotEmpty() || SongNow.full || connect || system || center || widget >= 0 || picker.isNotEmpty() || tab == "Music" || tab == "Kids", false) }
         if (ClimateLink.picking) PanelTheme { AircondPicker(apps, ::open) { menu = "climate" } }
         Beam(tab, !calm && perf.moving); SideArrow(sideBack); WaterDive()
@@ -743,13 +762,8 @@ class MainActivity : ComponentActivity() {
             detectVerticalDragGestures(onDragStart = { pull = 0f; pullX = it.x },
                 onDragEnd = { if (menu.isEmpty()) when (EdgeRule.side(edgeLevel, pullX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> swiped(true); Side.RIGHT -> swiped(false); null -> {} } }) { _, dy -> pull += dy }
         })
-        Passage(controls, look.way("control"), if (cc.grid) 0f else 1f, Offset(resources.displayMetrics.widthPixels * .85f, 0f)) {
-            PanelTheme { ControlCenter(cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true },
-                { openAlerts() }, { connect = true }, { timerOpen = true }) { controls = false } }
-        }
-        Passage(alerts, look.way("notes"), if (cc.grid) 0f else -1f, Offset(resources.displayMetrics.widthPixels * .15f, 0f)) {
-            PanelTheme { NotificationShade(cc, screen, { c -> vm.update(SYS) { c.encode() } }, { alerts = false; controls = true }, ::openSettings) { alerts = false } }
-        }
+        if (sheet.side != null) CompositionLocalProvider(LocalSharp provides sharp) { PanelTheme { if (sheet.side == Side.RIGHT) ControlCenter(sheet, soft, cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true }, { openAlerts() }, { connect = true }, { timerOpen = true }) { sheet.shut() }
+            else NotificationShade(sheet, soft, cc, screen, { c -> vm.update(SYS) { c.encode() } }, ::openSettings) { sheet.shut() } } }
         if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Stopwatch(true) } } } }
         Screensaver(if (SongNow.full && SongNow.playing) 0 else prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
         }
@@ -758,11 +772,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun AddButton(label: String, icon: String = "plus", click: () -> Unit) = FilledTonalButton(click) {
-        LineIcon(icon, size = 18.dp)
-        Spacer(Modifier.width(8.dp))
-        Text(label)
-    }
+    private fun AddButton(label: String, icon: String = "plus", click: () -> Unit) = GlassChip(label, icon = icon, press = click)
 
     @OptIn(ExperimentalFoundationApi::class)
     @Composable

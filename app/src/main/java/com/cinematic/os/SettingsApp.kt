@@ -33,8 +33,20 @@ import androidx.compose.ui.unit.dp
 
 /** One entry of the sidebar. */
 class SetCategory(val id: String, val icon: String, val color: Color, private val en: String, private val ms: String, private val noteEn: String, private val noteMs: String) { val name get() = say(en, ms); val note get() = say(noteEn, noteMs) }
-/** Headings of the sidebar and what stands below each. */
-private val FAMILIES = listOf(listOf("studio", "helpers") to ("CinematicOS" to "CinematicOS"), listOf("climate", "programs", "alerts") to ("Home" to "Utama"), listOf("appearance", "motion", "look", "wallpapers", "lockscreen", "cc", "island", "personal") to ("Look" to "Rupa"), listOf("net", "links", "audio") to ("Connections" to "Sambungan"), listOf("screen", "battery", "perf", "storage", "safe", "system", "about") to ("Tablet" to "Tablet"))
+/** The eleven groups of the sidebar and the pages in each. A group of one page is that page. */
+class SetFamily(val main: SetCategory, val pages: List<String>) { val start get() = if (pages.size == 1) pages[0] else main.id }
+val FAMILIES = listOf(
+    SetFamily(SetCategory("g_pers", "brush", Color(0xFF5B7FD6), "Personalization", "Personalisasi", "", ""), listOf("appearance", "wallpapers", "look", "lockscreen", "island", "motion", "personal", "studio")),
+    SetFamily(SetCategory("g_disp", "sun", Color(0xFF4B8FC9), "Display", "Paparan", "", ""), listOf("screen")),
+    SetFamily(SetCategory("g_snd", "volume", Color(0xFFC96A5A), "Sound & Haptics", "Bunyi & getaran", "", ""), listOf("audio")),
+    SetFamily(SetCategory("g_bell", "bell", Color(0xFFC98A4A), "Notifications", "Notifikasi", "", ""), listOf("alerts")),
+    SetFamily(SetCategory("g_cc", "sliders", Color(0xFF7886A8), "Control Center", "Control Center", "", ""), listOf("cc")),
+    SetFamily(SetCategory("g_conn", "wifi", Color(0xFF4B7FD0), "Connectivity", "Sambungan", "", ""), listOf("net", "links", "climate")),
+    SetFamily(SetCategory("g_media", "music", Color(0xFFC2607E), "Media", "Media", "", ""), listOf("media", "stream")),
+    SetFamily(SetCategory("g_apps", "icons", Color(0xFF4F9A72), "Apps", "Aplikasi", "", ""), listOf("programs", "helpers")),
+    SetFamily(SetCategory("g_perf", "gauge", Color(0xFFB0764F), "Performance", "Prestasi", "", ""), listOf("perf", "battery", "storage")),
+    SetFamily(SetCategory("g_priv", "lock", Color(0xFF5F9A6A), "Privacy", "Privasi", "", ""), listOf("safe")),
+    SetFamily(SetCategory("g_about", "info", Color(0xFF7D8593), "About CinematicOS", "Tentang CinematicOS", "", ""), listOf("about", "system")))
 val SET_CATEGORIES = listOf(
     SetCategory("studio", "brush", Color(0xFFC23B7E), "Studio", "Studio", "Everything at a glance", "Semua sekali pandang"),
     SetCategory("helpers", "star4", Color(0xFF3F8F8A), "Smart helpers", "Pembantu pintar", "Scenes, app lock, system check", "Scene, kunci app, semakan sistem"),
@@ -61,11 +73,12 @@ val SET_CATEGORIES = listOf(
     SetCategory("about", "info", Color(0xFF7A7F8A), "About CinematicOS", "Tentang CinematicOS", "Version, device, diagnostics", "Versi, peranti, diagnostik"))
 
 /** Pages below a category, with the page they belong to. */
-private val PARENT = mapOf("modtheme" to "personal", "widgets" to "personal", "saver" to "personal", "display" to "screen", "sound" to "audio", "touch" to "audio", "eq" to "audio", "media" to "audio", "senders" to "alerts", "past" to "alerts", "tiles" to "cc",
-    "connect" to "links", "bt" to "links", "stream" to "programs", "kids" to "programs", "virtual" to "programs", "compat" to "virtual", "anim" to "perf", "perfram" to "perf", "perfbat" to "perf", "perfhz" to "perf", "perfmode" to "perf", "perflog" to "perf", "backup" to "system")
+private val PARENT = mapOf("modtheme" to "personal", "widgets" to "personal", "saver" to "personal", "display" to "screen", "sound" to "audio", "touch" to "audio", "eq" to "audio", "senders" to "alerts", "past" to "alerts", "tiles" to "cc",
+    "connect" to "links", "bt" to "links", "kids" to "programs", "virtual" to "programs", "compat" to "virtual", "anim" to "perf", "perfram" to "perf", "perfbat" to "perf", "perfhz" to "perf", "perfmode" to "perf", "perflog" to "perf", "backup" to "system") + FAMILIES.filter { it.pages.size > 1 }.flatMap { f -> f.pages.map { it to f.main.id } }
 fun parentPage(page: String): String? = PARENT[page]
+fun familyOf(page: String): SetFamily { val top = categoryOf(page); return FAMILIES.first { it.main.id == top || top in it.pages } }
 fun categoryOf(page: String): String { var p = page; while (PARENT[p] != null) p = PARENT.getValue(p); return p }
-fun pageName(page: String): String = SET_CATEGORIES.find { it.id == page }?.name ?: when (page) {
+fun pageName(page: String): String = SET_CATEGORIES.find { it.id == page }?.name ?: FAMILIES.find { it.main.id == page }?.main?.name ?: when (page) {
     "modtheme" -> say("Theme of modules", "Tema modul"); "anim" -> say("Animation and speed", "Animasi dan prestasi"); "widgets" -> "Widget"; "stream" -> say("Movie posters", "Poster filem"); "kids" -> say("Kids tab", "Tab Kids")
     "virtual" -> say("GBox and GSpace apps", "App GBox dan GSpace"); "compat" -> say("Compatibility test", "Ujian keserasian"); "media" -> say("Music", "Muzik"); "connect" -> say("Connection tools", "Alat sambungan"); "sound" -> say("Volume and sound mode", "Kelantangan dan mod bunyi")
     "eq" -> "Equalizer"; "display" -> say("Tablet screen", "Skrin tablet"); "bt" -> "Bluetooth"; "touch" -> say("Touch and voice", "Sentuhan dan suara"); "saver" -> "Screensaver"; "backup" -> say("Backup and language", "Sandaran dan bahasa")
@@ -153,13 +166,13 @@ fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () ->
             val two = maxWidth >= 720.dp
             val barWidth = if (maxWidth > 1000.dp) 372.dp else 300.dp
             // On a wide screen the first category is open from the start
-            val shown = if (two && page == "main") "studio" else page
+            val shown = if (two && page == "main") "g_pers" else page
             fun back() { val up = if (page == first) null else parentPage(page); if (query.isNotEmpty()) query = "" else if (up != null) go(up) else if (!two && page != "main" && page != first) go("main") else close() }
             BackHandler { back() }
             // The keyboard leaves with the search, so the page found is in full view
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
             Row(Modifier.fillMaxSize()) {
-                if (two || page == "main") SideBar(categoryOf(shown), two, query, { query = it }, close, if (two) Modifier.width(barWidth).padding(start = 14.dp, top = 14.dp, bottom = 14.dp).crystal(34.dp) else Modifier.weight(1f)) { focus.clearFocus(); query = ""; go(it) }
+                if (two || page == "main") SideBar(familyOf(if (shown == "main") "g_pers" else shown).main.id, two, query, { query = it }, { back() }, close, if (two) Modifier.width(barWidth).padding(start = 14.dp, top = 14.dp, bottom = 14.dp).crystal(34.dp) else Modifier.weight(1f)) { focus.clearFocus(); query = ""; go(it) }
                 if (two || page != "main") Column(Modifier.weight(1f).fillMaxHeight().padding(start = if (two) 30.dp else 20.dp, end = if (two) 30.dp else 20.dp, top = 20.dp)) {
                     val searching = query.isNotBlank(); val fold = remember(shown) { androidx.compose.foundation.ScrollState(0) }
                     Row(Modifier.fillMaxWidth().widthIn(max = 820.dp).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -169,7 +182,7 @@ fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () ->
                     }
                     if (searching) Results(query.trim(), true) { focus.clearFocus(); query = ""; go(it) }
                     else AnimatedContent(shown, Modifier.fillMaxSize(), transitionSpec = { moves.page(parentPage(targetState) == initialState || parentPage(initialState) == null) }, label = "settings page") { p ->
-                        Column(Modifier.fillMaxSize().smoothScroll(if (p == shown) fold else null).widthIn(max = 820.dp).padding(bottom = 72.dp)) { content(p) }
+                        Column(Modifier.fillMaxSize().smoothScroll(if (p == shown) fold else null).widthIn(max = 820.dp).padding(bottom = 72.dp)) { val f = FAMILIES.find { it.main.id == p }; if (f == null) content(p) else SetGroup { f.pages.forEach { id -> PageLink(id) { go(id) } } } }
                     }
                 }
             }
@@ -179,10 +192,11 @@ fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () ->
 }
 
 @Composable
-private fun SideBar(chosen: String, two: Boolean, query: String, search: (String) -> Unit, close: () -> Unit, modifier: Modifier, go: (String) -> Unit) = Column(modifier.fillMaxHeight().padding(start = 16.dp, end = 12.dp, top = 20.dp)) {
+private fun SideBar(chosen: String, two: Boolean, query: String, search: (String) -> Unit, back: () -> Unit, close: () -> Unit, modifier: Modifier, go: (String) -> Unit) = Column(modifier.fillMaxHeight().padding(start = 16.dp, end = 12.dp, top = 20.dp)) {
     val ink = MaterialTheme.colorScheme.onBackground
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(tr("Settings"), style = MaterialTheme.typography.headlineLarge)
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(46.dp).crystal(23.dp).clickable(onClick = back).semantics { contentDescription = say("Back", "Kembali") }, Alignment.Center) { LineIcon("left") }
+        Text(tr("Settings"), Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.headlineMedium)
         if (!two) IconButton(close, Modifier.semantics { contentDescription = tr("Close") }) { LineIcon("close") }
     }
     Row(Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(ink.copy(alpha = .08f)).padding(horizontal = 18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -196,13 +210,13 @@ private fun SideBar(chosen: String, two: Boolean, query: String, search: (String
     Column(Modifier.weight(1f).smoothScroll().padding(top = 8.dp, bottom = 72.dp)) {
         if (!two && query.isNotBlank()) Results(query.trim(), false, go) else {
             DeviceRow { go("about") }
-            FAMILIES.forEach { (ids, name) -> Text(say(name.first, name.second), Modifier.padding(start = 12.dp, top = 14.dp, bottom = 5.dp), color = ink.copy(alpha = .7f), style = MaterialTheme.typography.labelLarge); ids.map { id -> SET_CATEGORIES.first { it.id == id } }.forEach { c ->
+            FAMILIES.forEach { f -> val c = f.main
                 val on = two && c.id == chosen && query.isBlank()
                 val back by animateColorAsState(if (on) ink.copy(alpha = .16f) else Color.Transparent, LocalMoves.current.quick(), label = "chosen")
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(back).clickable { go(c.id) }.heightIn(min = 50.dp * (LocalSys.current.space / 100f)).padding(horizontal = 12.dp, vertical = 5.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(back).clickable { go(f.start) }.heightIn(min = 52.dp * (LocalSys.current.space / 100f)).padding(horizontal = 12.dp, vertical = 5.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(Brush.verticalGradient(listOf(lerp(c.color, Color.White, .16f), c.color))), Alignment.Center) { ModIcon(when (c.id) { "climate" -> "snow"; "island" -> "isle"; else -> c.icon }, 20.dp, Color.White) }
                     Text(c.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge); LineIcon("right", ink.copy(alpha = .5f), 15.dp)
-                } } }
+                } }
         }
     }
 }
@@ -225,6 +239,13 @@ private fun Results(query: String, scroll: Boolean, go: (String) -> Unit) {
     val found = remember(query, malay) { INDEX.filter { it.fits(query) } }
     Column(if (scroll) Modifier.widthIn(max = 820.dp).smoothScroll() else Modifier) {
         if (found.isEmpty()) Text(say("No setting matches \"$query\".", "Tiada tetapan sepadan dengan \"$query\"."), Modifier.padding(14.dp))
-        else SetGroup { found.forEach { f -> val c = SET_CATEGORIES.first { it.id == categoryOf(f.page) }; PanelRow(f.name, c.name + if (c.id == f.page) "" else " · " + pageName(f.page), c.icon, c.color) { go(f.page) } } }
+        else SetGroup { found.forEach { f -> val c = familyOf(f.page).main; PanelRow(f.name, c.name + if (c.name == pageName(f.page)) "" else " · " + pageName(f.page), c.icon, c.color) { go(f.page) } } }
     }
 }
+
+/** One page of a group, with what is found there. */
+@Composable
+private fun PageLink(id: String, open: () -> Unit) { val c = SET_CATEGORIES.find { it.id == id }; val ink = MaterialTheme.colorScheme.onBackground
+    Row(Modifier.fillMaxWidth().rowLine().clickable(onClick = open).heightIn(min = 66.dp).padding(vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { val color = c?.color ?: Color(0xFFC2607E)
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(lerp(color, Color.White, .16f), color))), Alignment.Center) { ModIcon(when (id) { "climate" -> "snow"; "island" -> "isle"; "media" -> "music"; "stream" -> "film"; else -> c?.icon ?: "info" }, 21.dp, Color.White) }
+        Column(Modifier.weight(1f)) { Text(pageName(id), style = MaterialTheme.typography.bodyLarge); val note = c?.note ?: if (id == "media") say("App, controls, lyrics", "App, kawalan, lirik") else say("Moving posters, quality", "Poster bergerak, kualiti"); Text(note, color = ink.copy(alpha = .68f), style = MaterialTheme.typography.bodySmall) }; LineIcon("right", ink.copy(alpha = .5f), 16.dp) } }

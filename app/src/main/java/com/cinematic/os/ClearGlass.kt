@@ -2,6 +2,20 @@ package com.cinematic.os
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -92,3 +106,13 @@ fun ClearIcon(app: App, width: Dp, height: Dp, radius: Dp, modifier: Modifier = 
 private val SHADE = listOf(Triple(0f, 2f, .16f), Triple(0f, 1f, .22f), Triple(.6f, 0f, .16f), Triple(-.6f, 0f, .16f))
 private val INKED = ColorFilter.tint(Color(0xFF2B2F3D))
 private val BLACK = ColorFilter.tint(Color.Black)
+
+// ---- Thin glass over moving pictures ----
+
+/** Glass over a film, a song or the Kids page. Nothing known lies behind that could be blurred, so it stays thin and is shaped by its light alone. */
+fun Modifier.thinGlass(radius: Dp, on: Boolean = false): Modifier = clip(RoundedCornerShape(radius)).drawWithCache { val r = minOf(radius.toPx(), size.minDimension / 2); val fill = Brush.linearGradient(if (on) listOf(Color(0x80FFFFFF), Color(0x52FFFFFF)) else listOf(Color(0x3DFFFFFF), Color(0x1FFFFFFF)))
+    onDrawWithContent { drawRect(Color(0x240F1220)); drawRect(fill); drawContent(); clearRim(r, false, .8f) } }
+/** A choice or an action on glass, for pages with a wallpaper or a film behind. */
+@Composable
+fun GlassChip(text: String, on: Boolean = false, icon: String? = null, press: () -> Unit) { val t = tintOf(Tone.FOLLOW); val classic = LocalLook.current.classic; val main = MaterialTheme.colorScheme.primary
+    Row(Modifier.height(44.dp).crystal(22.dp).drawBehind { if (on) drawRect(if (classic) main.copy(alpha = .3f) else if (t.light) Color(0xB3FFFFFF) else Color(0x4DFFFFFF)) }.clickable(onClick = press).semantics { selected = on; role = Role.Button }.padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (icon != null) LineIcon(icon, t.ink, 17.dp); Say(text, 15, t.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium) } }
