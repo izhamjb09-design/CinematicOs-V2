@@ -9,6 +9,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -106,7 +107,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(Modifier.height(46.dp).frost(t, 23.dp).clickable { ClimateLink.picking = true }.padding(horizontal = 17.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("home", t.ink, 19.dp); Say(say("Bedroom", "Bilik tidur"), 15, t.ink); LineIcon("hide", t.soft, 16.dp) }
-            Box(Modifier.size(52.dp).frost(t, 26.dp).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Tutup aircond") else say("Turn the aircond on", "Hidupkan aircond"); role = Role.Button }, Alignment.Center) { if (s.on) Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(t.strong, t.deep)))); ModIcon("power", 26.dp, if (s.on) Color.White else t.ink, 2.2f) }
+            Box(contentAlignment = Alignment.Center) { PowerRing(s.on, t.accent, Modifier.size(52.dp)); Box(Modifier.size(52.dp).frost(t, 26.dp).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Tutup aircond") else say("Turn the aircond on", "Hidupkan aircond"); role = Role.Button }, Alignment.Center) { if (s.on) Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(t.strong, t.deep)))); ModIcon("power", 26.dp, if (s.on) Color.White else t.ink, 2.2f) } }
         }
         // The temperature
         val px = LocalDensity.current.density
@@ -118,7 +119,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
             Row(Modifier.offset(76.dp, 46.dp).goes(-34f, 184f, .4f, true).alpha(dim).pointerInput(s.on, s.lock) { if (s.on && !s.lock) { var way = 0f; var from = 0
                 detectHorizontalDragGestures(onDragStart = { way = 0f; from = now.degrees; Climate.held = from }, onDragEnd = { Climate.held?.let { v -> Climate.change(c, now.warmth(v)) }; Climate.held = null; touched++ }, onDragCancel = { Climate.held = null }) { p, d -> p.consume(); way += d; Climate.held = (from + (way / (26 * px)).roundToInt()).coerceIn(now.low, now.high) } } }
                 .semantics(mergeDescendants = true) { contentDescription = say("Temperature", "Suhu"); progressBarRangeInfo = ProgressBarRangeInfo((Climate.held ?: s.degrees).toFloat(), s.low.toFloat()..s.high.toFloat()); setProgress { v -> Climate.change(c, now.warmth(v.roundToInt())); true } }) {
-                Lit("${Climate.held ?: s.degrees}", 136, FontWeight(450), tight = -.04f); Lit("°C", 40, FontWeight.Normal, Modifier.padding(start = 10.dp, top = 16.dp)) }
+                val roll = LocalMoves.current.travels; androidx.compose.animation.AnimatedContent(Climate.held ?: s.degrees, transitionSpec = { val up = if (targetState > initialState) 1 else -1; if (!roll) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None else (androidx.compose.animation.slideInVertically(spring(.8f, 420f)) { it * up / 2 } + fadeIn(tween(170))) togetherWith (androidx.compose.animation.slideOutVertically(tween(190)) { -it * up / 2 } + fadeOut(tween(130))) }, label = "degrees") { d -> Lit("$d", 136, FontWeight(450), tight = -.04f) }; Lit("°C", 40, FontWeight.Normal, Modifier.padding(start = 10.dp, top = 16.dp)) }
             Row(Modifier.offset(41.dp, 186.dp).size(248.dp, 58.dp).graphicsLayer { val r = rest.value; alpha = (1f - r * 2.4f).coerceIn(0f, 1f); translationX = -90 * px * r; translationY = 40 * px * r; scaleX = 1f - .6f * r; scaleY = scaleX }.frost(t, 29.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(Triple("minus", -1, say("Cooler", "Lebih sejuk")), Triple("plus", 1, say("Warmer", "Lebih panas"))).forEachIndexed { i, (icon, by, name) -> if (i == 1) Box(Modifier.size(1.5.dp, 28.dp).background(t.faint))
                     Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).clickable(!small) { touched++; Climate.step(c, by) }.semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 26.dp, t.ink, 2.4f) } } }

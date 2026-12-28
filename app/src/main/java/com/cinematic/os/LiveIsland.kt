@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -82,7 +83,7 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean) {
     if (big) { androidx.activity.compose.BackHandler { big = false }; Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { big = false }) }
     LaunchedEffect(big, at.id, song?.playing) { if (big && cfg.closes > 0) { delay(cfg.closes * 1000L); big = false } }
     val t = tintOf(if (cfg.look == 0) Tone.DARK else cfg.island); val ink = if (cfg.look == 1) t.ink else Color.White; val accent = if (cfg.look == 1) t.accent else tintOf(Tone.DARK).accent
-    val face = when (cfg.look) { 1 -> if (t.light) Brush.linearGradient(listOf(Color(0xF5FFFFFF), Color(0xEBF3EDE5))) else Brush.linearGradient(listOf(Color(0xF26D6A7A), Color(0xF52A2833))); 2 -> Brush.linearGradient(listOf(lerp(t.deep, Color(0xFF05070D), .35f), lerp(t.deep, Color(0xFF05070D), .7f))); else -> SolidColor(Color(0xF5050609)) }
+    val face = when (cfg.look) { 1 -> if (t.light) Brush.linearGradient(listOf(Color(if (big) 0xF0FFFFFF else 0xB3FFFFFF), Color(if (big) 0xE6F3EDE5 else 0x8CF3EDE5))) else Brush.linearGradient(listOf(Color(if (big) 0xE06D6A7A else 0x806D6A7A), Color(if (big) 0xE82A2833 else 0x8C1E1C26))); 2 -> Brush.linearGradient(listOf(lerp(t.deep, Color(0xFF05070D), .35f), lerp(t.deep, Color(0xFF05070D), .7f))); else -> SolidColor(Color(0xF5050609)) }
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
         val wide = maxWidth > maxHeight
         // Between the tabs and the clock on a wide screen, below the tabs on an upright one
@@ -92,7 +93,7 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean) {
         // The music may come back once it was stopped
         LaunchedEffect(song?.playing) { if (song?.playing != true) gone.remove("m") }
         Row(Modifier.align(place).padding(top = (cfg.top + if (wide && !bar) 0 else 62).dp).padding(horizontal = 20.dp).padding(start = if (wide && cfg.side == 0) 500.dp else 0.dp, end = if (wide && cfg.side == 2) 270.dp else 0.dp).graphicsLayer { val s = cfg.size / 100f; scaleX = s; scaleY = s; transformOrigin = TransformOrigin(cfg.side / 2f, 0f) }, Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.graphicsLayer { translationX = drag.value.x; translationY = drag.value.y; alpha = (1f - drag.value.getDistance() / 500f).coerceIn(.2f, 1f) }.shadow(12.dp, RoundedCornerShape(if (big) 36.dp else 30.dp)).clip(RoundedCornerShape(if (big) 36.dp else 30.dp)).background(face).border(1.dp, ink.copy(alpha = .16f), RoundedCornerShape(if (big) 36.dp else 30.dp))
+            Box(Modifier.graphicsLayer { translationX = drag.value.x; translationY = drag.value.y; alpha = (1f - drag.value.getDistance() / 500f).coerceIn(.2f, 1f) }.then(if (cfg.look == 1) Modifier.softShadow(40, if (big) 36.dp else 30.dp) else Modifier.shadow(12.dp, RoundedCornerShape(if (big) 36.dp else 30.dp))).clip(RoundedCornerShape(if (big) 36.dp else 30.dp)).then(if (cfg.look == 1 && !big) Modifier.lens(30.dp, 9.dp) else Modifier).background(face).then(if (cfg.look == 1) Modifier.drawWithContent { drawContent(); clearRim((if (big) 36 else 30).dp.toPx(), t.light) } else Modifier).border(1.dp, ink.copy(alpha = .16f), RoundedCornerShape(if (big) 36.dp else 30.dp))
                 .pointerInput(at.id) { detectDragGestures(onDragEnd = { val o = drag.value; if (o.y < -9.dp.toPx() || kotlin.math.abs(o.x) > 80.dp.toPx()) away() else scope.launch { drag.animateTo(Offset.Zero, spring()) } }, onDragCancel = { scope.launch { drag.snapTo(Offset.Zero) } }) { p, d -> p.consume(); scope.launch { drag.snapTo(Offset(drag.value.x + d.x, (drag.value.y + d.y).coerceAtMost(12.dp.toPx()))) } } }
                 .clickable(remember { MutableInteractionSource() }, null, enabled = !big) { held = at.kind; big = true }.semantics { contentDescription = "Live Island" }.animateContentSize(spring(.8f, 420f))) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) { if (big) Whole(at, song, device?.first, sent, load, now, ink, accent, t, hide, ::away) else Short(at, song, device?.first, sent, load, now, ink, accent, hide) }

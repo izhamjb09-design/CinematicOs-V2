@@ -201,7 +201,7 @@ private fun NoteItem(n: StatusBarNotification, sys: SysConfig, locked: Boolean, 
                 }
                 if (!hidden && !open) remember(n.key, n.postTime) { runCatching { n.notification.getLargeIcon()?.loadDrawable(context)?.let { d -> android.graphics.Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { b -> d.setBounds(0, 0, 96, 96); d.draw(android.graphics.Canvas(b)) }.asImageBitmap() } }.getOrNull() }?.let { Image(it, null, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop) }
                 if (!hidden) SmallKey("hide", if (open) say("Show less", "Tutup kandungan") else say("Show more", "Buka kandungan"), arrow, toggle)
-                if (n.isClearable) SmallKey("close", tr("Remove")) { MediaListener.service?.cancelNotification(n.key) }
+                if (n.isClearable) SmallKey("close", tr("Remove")) { scope.launch { if (moves.travels) shift.animateTo(900.dp.value * context.resources.displayMetrics.density * .6f, tween(210)); MediaListener.service?.cancelNotification(n.key); delay(900); shift.snapTo(0f) } }
             }
             if (open && !hidden) {
                 picture?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop) }

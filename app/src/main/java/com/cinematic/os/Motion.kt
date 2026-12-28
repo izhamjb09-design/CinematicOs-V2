@@ -82,8 +82,8 @@ fun QuietWhile(moving: () -> Boolean) {
     DisposableEffect(Unit) { onDispose { scrolling = false } }
 }
 
-fun Modifier.smoothScroll(): Modifier = composed {
-    val state = rememberScrollState()
+fun Modifier.smoothScroll(given: androidx.compose.foundation.ScrollState? = null): Modifier = composed {
+    val own = rememberScrollState(); val state = given ?: own
     QuietWhile { state.isScrollInProgress }
     fadeEdges({ state.value.toFloat() }, { (state.maxValue - state.value).toFloat() }).verticalScroll(state, flingBehavior = rememberGlide())
 }

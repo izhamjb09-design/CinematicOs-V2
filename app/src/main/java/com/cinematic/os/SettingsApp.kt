@@ -158,15 +158,15 @@ fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () ->
             Row(Modifier.fillMaxSize()) {
                 if (two || page == "main") SideBar(categoryOf(shown), two, query, { query = it }, close, if (two) Modifier.width(barWidth).padding(start = 14.dp, top = 14.dp, bottom = 14.dp).crystal(34.dp) else Modifier.weight(1f)) { focus.clearFocus(); query = ""; go(it) }
                 if (two || page != "main") Column(Modifier.weight(1f).fillMaxHeight().padding(start = if (two) 30.dp else 20.dp, end = if (two) 30.dp else 20.dp, top = 20.dp)) {
-                    val searching = query.isNotBlank()
+                    val searching = query.isNotBlank(); val fold = remember(shown) { androidx.compose.foundation.ScrollState(0) }
                     Row(Modifier.fillMaxWidth().widthIn(max = 820.dp).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         if (!searching && (parentPage(shown) != null || !two)) IconButton({ back() }, Modifier.semantics { contentDescription = say("Back", "Kembali") }) { LineIcon("left") }
-                        Text(if (searching) say("Search results", "Hasil carian") else pageName(shown), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium)
+                        FoldingTitle(if (searching) say("Search results", "Hasil carian") else pageName(shown), { if (searching) 0f else fold.value / 260f }, Modifier.weight(1f))
                         IconButton(close, Modifier.semantics { contentDescription = tr("Close") }) { LineIcon("close") }
                     }
                     if (searching) Results(query.trim(), true) { focus.clearFocus(); query = ""; go(it) }
                     else AnimatedContent(shown, Modifier.fillMaxSize(), transitionSpec = { moves.page(parentPage(targetState) == initialState || parentPage(initialState) == null) }, label = "settings page") { p ->
-                        Column(Modifier.fillMaxSize().smoothScroll().widthIn(max = 820.dp).padding(bottom = 72.dp)) { content(p) }
+                        Column(Modifier.fillMaxSize().smoothScroll(if (p == shown) fold else null).widthIn(max = 820.dp).padding(bottom = 72.dp)) { content(p) }
                     }
                 }
             }

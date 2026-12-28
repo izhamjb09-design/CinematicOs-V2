@@ -108,14 +108,14 @@ data class ModConfig(
     val climate: Tone = Tone.FOLLOW, val widgets: Tone = Tone.FOLLOW, val island: Tone = Tone.FOLLOW, val lock: Tone = Tone.FOLLOW,
     /** The bedroom behind the Home tab; without it the launcher's own wallpaper shows. */
     val room: Boolean = true,
-    val isle: Boolean = true, val isles: Set<Isle> = Isle.entries.toSet(), /** 0 left, 1 centre, 2 right */ val side: Int = 1, val top: Int = 9, val size: Int = 100, /** 0 dark, 1 glass, 2 theme */ val look: Int = 0, val closes: Int = 0
+    val isle: Boolean = true, val isles: Set<Isle> = Isle.entries.toSet(), /** 0 left, 1 centre, 2 right */ val side: Int = 1, val top: Int = 9, val size: Int = 100, /** 0 dark, 1 glass, 2 theme */ val look: Int = 1, val closes: Int = 0
 ) {
-    fun encode() = join("climate" to climate, "widgets" to widgets, "island" to island, "lock" to lock, "room" to room, "isle" to isle, "isles" to isles.sorted().joinToString(",").ifEmpty { "-" }, "side" to side, "top" to top, "size" to size, "look" to look, "closes" to closes)
+    fun encode() = join("climate" to climate, "widgets" to widgets, "island" to island, "lock" to lock, "room" to room, "isle" to isle, "isles" to isles.sorted().joinToString(",").ifEmpty { "-" }, "side" to side, "top" to top, "size" to size, "look" to look, "closes" to closes, "glassy" to 1)
     companion object {
         fun decode(text: String): ModConfig {
             val v = fields(text); val d = ModConfig()
             return ModConfig(v.one("climate", d.climate), v.one("widgets", d.widgets), v.one("island", d.island), v.one("lock", d.lock), v.on("room", d.room), v.on("isle", d.isle),
-                v["isles"]?.split(",")?.mapNotNull { n -> Isle.entries.find { it.name == n } }?.toSet() ?: d.isles, v.num("side", d.side, 0..2), v.num("top", d.top, 2..60), v.num("size", d.size, 80..130), v.num("look", d.look, 0..2), v.num("closes", d.closes, 0..30))
+                v["isles"]?.split(",")?.mapNotNull { n -> Isle.entries.find { it.name == n } }?.toSet() ?: d.isles, v.num("side", d.side, 0..2), v.num("top", d.top, 2..60), v.num("size", d.size, 80..130), if (v["glassy"] == null) d.look else v.num("look", d.look, 0..2), v.num("closes", d.closes, 0..30))
         }
     }
 }

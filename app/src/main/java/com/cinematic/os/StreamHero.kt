@@ -291,12 +291,15 @@ fun PosterTitle(reel: Reel, before: Words?, now: Words, after: Words?) {
 @Composable
 private fun TitleBlock(w: Words, seen: Boolean) {
     val shade = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = .55f), androidx.compose.ui.geometry.Offset(0f, 2f), 18f)
+    // Title, line and story come up one after the other
+    val calm = !LocalMoves.current.travels; val k = remember { Animatable(if (seen && !calm) 0f else 1f) }; LaunchedEffect(Unit) { if (k.value < 1f) k.animateTo(1f, tween(620)) }
+    fun Modifier.late(i: Int) = graphicsLayer { val p = ((k.value - i * .2f) / .6f).coerceIn(0f, 1f); alpha = p; translationY = (1f - p) * 22.dp.toPx() }
     // The words outside the screen are not read out
     Column(if (seen) Modifier else Modifier.clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val size = when { w.title.length <= 18 -> MaterialTheme.typography.displayLarge; w.title.length <= 30 -> MaterialTheme.typography.displayMedium; w.title.length <= 52 -> MaterialTheme.typography.displaySmall; else -> MaterialTheme.typography.headlineMedium }
-        Text(w.title, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = size.copy(shadow = shade))
-        if (w.line.isNotEmpty()) Text(w.line, color = Color.White.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(shadow = shade))
-        if (w.about.isNotEmpty()) Text(w.about, color = Color.White.copy(alpha = .86f), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(shadow = shade))
+        Text(w.title, Modifier.late(0), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 3, overflow = TextOverflow.Ellipsis, style = size.copy(shadow = shade))
+        if (w.line.isNotEmpty()) Text(w.line, Modifier.late(1), color = Color.White.copy(alpha = .9f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge.copy(shadow = shade))
+        if (w.about.isNotEmpty()) Text(w.about, Modifier.late(2), color = Color.White.copy(alpha = .86f), maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(shadow = shade))
     }
 }
 

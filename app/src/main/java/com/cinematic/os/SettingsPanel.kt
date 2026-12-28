@@ -141,7 +141,7 @@ fun PanelRow(title: String, note: String = "", icon: String? = null, color: Colo
 }
 
 @Composable
-fun PanelSwitch(title: String, note: String = "", on: Boolean, change: (Boolean) -> Unit) = PanelRow(title, note, end = { Switch(on, null) }) { change(!on) }
+fun PanelSwitch(title: String, note: String = "", on: Boolean, change: (Boolean) -> Unit) = PanelRow(title, note, end = { SquashSwitch(on) }) { change(!on) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -150,6 +150,10 @@ fun PanelChoice(title: String, names: List<String>, chosen: Int, pick: (Int) -> 
     val ink = MaterialTheme.colorScheme.onBackground
     // Three and more choices stand in one pill, so that a page stays easy to take in
     if (names.size > 2) { Row(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = 9.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium); PillChoice(title, names, chosen, pick) }; return }
+    // On or off is a switch; two other choices share one pill
+    val yes = setOf("On", "Hidup", "Yes", "Ya"); val no = setOf("Off", "Mati", "Tutup", "No", "Tidak")
+    if (names.size == 2 && names.any { it in no }) { val off = names.indexOfFirst { it in no }; return PanelSwitch(if (names[1 - off] in yes) title else title + ": " + names[1 - off], "", chosen != off) { pick(if (it) 1 - off else off) } }
+    if (names.size == 2 && names.all { it.length < 22 }) { Row(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = 9.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium); GlideChoice(names, chosen, Modifier.width(300.dp), ink, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, pick) }; return }
     Column(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = if (plain) 13.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (plain) 11.dp else 8.dp)) {
         Text(title, style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

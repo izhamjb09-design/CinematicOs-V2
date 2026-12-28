@@ -221,7 +221,7 @@ fun SendersPage(h: SetHost) {
         @Composable fun row(p: String, name: String, icon: androidx.compose.ui.graphics.ImageBitmap?) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { turn(p) }.padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (icon != null) Image(icon, null, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)))
             Text(name, Modifier.weight(1f), maxLines = 1)
-            Switch(p !in sys.muted, { turn(p) })
+            SquashSwitch(p !in sys.muted) { turn(p) }
             IconButton({ runCatching { context.startActivity(appNoteSettings(p)) } }, Modifier.semantics { contentDescription = say("Android settings of ", "Tetapan Android untuk ") + name }) { LineIcon("right", size = 18.dp) }
         }
         other.forEach { p -> val s = senderOf(context, p); row(p, s.name, s.icon) }
@@ -267,7 +267,7 @@ fun TilesPage(h: SetHost) {
                     IconButton({ h.cc(c.move(id, at - 1)) }, Modifier.semantics { contentDescription = say("Move up ", "Naikkan ") + tileName(id) }, enabled = at > 0) { LineIcon("show", size = 18.dp) }
                     IconButton({ h.cc(c.move(id, at + 1)) }, Modifier.semantics { contentDescription = say("Move down ", "Turunkan ") + tileName(id) }, enabled = at < c.visible.size - 1) { LineIcon("hide", size = 18.dp) }
                 }
-                Switch(on, { h.cc(c.toggle(id)) }, Modifier.semantics { contentDescription = tileName(id) })
+                SquashSwitch(on, Modifier.semantics { contentDescription = tileName(id) }) { h.cc(c.toggle(id)) }
             }
         }
     }
