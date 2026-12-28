@@ -1,10 +1,6 @@
 package com.cinematic.os
 
-import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.gestures.FlingBehavior
-import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -18,27 +14,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
-/** A long, soft glide after the finger lets go. */
-private class Glide : FlingBehavior {
-    private val decay = exponentialDecay<Float>(frictionMultiplier = .62f, absVelocityThreshold = 4f)
-    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-        if (abs(initialVelocity) < 1f) return initialVelocity
-        var left = initialVelocity
-        var last = 0f
-        AnimationState(0f, initialVelocity).animateDecay(decay) {
-            val step = value - last
-            val used = scrollBy(step)
-            last = value
-            left = velocity
-            // The end of the list was reached
-            if (abs(step - used) > .5f) cancelAnimation()
-        }
-        return left
-    }
-}
-
+/** Lists run on after the finger lets go exactly as everywhere else in Android. */
 @Composable
-fun rememberGlide(): FlingBehavior = remember { Glide() }
+fun rememberGlide(): FlingBehavior = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
 
 /** True while a page scrolls. Moving scenery behind it waits, so every frame goes to the list. */
 var scrolling by mutableStateOf(false)
@@ -72,7 +50,9 @@ fun rememberSlowLoop(millis: Int, on: Boolean): State<Float>? {
     if (!on) return null
     val perf = LocalPerf.current
     val value = remember { mutableFloatStateOf(0f) }
-    WhileVisible(millis) { while (true) { beat(perf.pause()); value.floatValue = (android.os.SystemClock.uptimeMillis() % millis) / millis.toFloat() } }
+    // It waits while a page scrolls and then goes on from where it stood
+    WhileVisible(millis) { var last = android.os.SystemClock.uptimeMillis(); var at = (value.floatValue * millis).toLong(); if (at == 0L) at = last % millis
+        while (true) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (!scrolling) { at = (at + (now - last).coerceAtMost(400)) % millis; value.floatValue = at / millis.toFloat() }; last = now } }
     return value
 }
 
@@ -102,6 +82,8 @@ fun Modifier.reveal(): Modifier = composed {
         val p = ((me.findRootCoordinates().size.height - top) / minOf(travel, me.size.height * .8f + travel * .4f)).coerceIn(0f, 1f)
         if (abs(p - part.floatValue) > .002f || p == 1f || p == 0f) part.floatValue = p
     }.graphicsLayer {
+        // Faded piece by piece, without a picture in between for the whole item
+        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
         val p = part.floatValue
         val eased = 1f - (1f - p) * (1f - p)
         alpha = eased

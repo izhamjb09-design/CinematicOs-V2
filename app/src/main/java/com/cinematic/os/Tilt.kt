@@ -15,7 +15,8 @@ import kotlin.math.exp
 
 /**
  * How far the tablet is tilted away from the way it is usually held, from -1 to 1 in each direction. Only the pictures behind the pages follow it. The sensor
- * runs only while the launcher is in front, and what is drawn changes only while the tablet really moves.
+ * runs only while the launcher is in front, and what is drawn changes only while the tablet really moves. It stands
+ * still while a page scrolls: every pane of glass would have to be drawn again for it.
  */
 object Tilt {
     var x by mutableFloatStateOf(0f); internal set
@@ -45,8 +46,8 @@ fun TiltKeeper() { val c = LocalContext.current; val look = LocalLook.current; v
                 aim.feel(gx, gy, e.values[2])?.let { wanted.value = it } }
         }
         sensors.registerListener(ear, gravity, SensorManager.SENSOR_DELAY_UI)
-        try { snapshotFlow { wanted.value }.collect { var last = 0L
-            while (true) { val (tx, ty) = wanted.value; if (abs(tx - Tilt.x) + abs(ty - Tilt.y) < .004f) break
+        try { snapshotFlow { if (scrolling) null else wanted.value }.collect { if (it == null) return@collect; var last = 0L
+            while (!scrolling) { val (tx, ty) = wanted.value; if (abs(tx - Tilt.x) + abs(ty - Tilt.y) < .004f) break
                 withFrameMillis { now -> val dt = if (last == 0L) 16f else (now - last).coerceAtMost(50).toFloat(); last = now; val k = 1f - exp(-dt / 140f); Tilt.x += (tx - Tilt.x) * k; Tilt.y += (ty - Tilt.y) * k } } } }
         finally { sensors.unregisterListener(ear) }
     } }

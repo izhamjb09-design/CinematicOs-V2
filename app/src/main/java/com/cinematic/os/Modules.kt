@@ -204,7 +204,7 @@ fun Modifier.frost(tint: Tint, radius: Dp, fixed: Boolean = false): Modifier = c
     var where by remember { mutableStateOf(Offset.Zero) }
     val ground = MaterialTheme.colorScheme.background
     val clear = look.kind == GlassKind.CLEAR; val room = if (clear && Room.on && !fixed) roomPicture() else null; val sharp = remember(room) { room?.let { Behind(it, true) } }
-    onGloballyPositioned { where = it.positionInRoot() }.softShadow(look.shadow, radius).clip(shape).drawBehind {
+    onGloballyPositioned { val p = it.positionInRoot(); if (!scrolling || (p - where).getDistanceSquared() > GLASS_STEP) where = p }.softShadow(look.shadow, radius).clip(shape).drawBehind {
         val w = screen.width.toFloat(); val h = screen.height.toFloat()
         if (Room.on && !pane.blurred) { drawRect(if (tint.light) Color(0x59FFFFFF) else Color(0x3D141212)); drawRect(brush) }
         else if (!Room.on && !fixed && behind != null) { if (pane.blurred) screenPicture(behind, where, w, h); drawRect(brush) }

@@ -8,7 +8,7 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "com.cinematic.os"
-        minSdk = 29; targetSdk = 34; versionCode = 89; versionName = "8.7.1-v87"
+        minSdk = 29; targetSdk = 34; versionCode = 90; versionName = "8.7.2-v87"
     }
     // One fixed test key, so a new build installs over the old one
     signingConfigs.getByName("debug") {
@@ -31,6 +31,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.core:core-ktx:1.13.1")
+    // Has Android compile the launcher ahead of time, so that lists do not have to be translated while they scroll
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")

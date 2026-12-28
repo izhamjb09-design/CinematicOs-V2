@@ -128,9 +128,9 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
                 val slim = look.form == 1; val side = if (slim) size * (.075f + look.round * .0007f) else size * (.12f + look.round * .0012f); val nook = if (slim) .42f else .5f; val gap = if (slim) .06f else .1f
                 val word = app.name.split(' ').maxOf { it.length }.coerceAtLeast(1)
                 val wish = minOf(size.value / 5.4f, (width - side * 2 - size * (nook + gap)).value / (word * .5f)).coerceAtLeast(size.value / 9)
-                val measure = androidx.compose.ui.text.rememberTextMeasurer(64); val dense = LocalDensity.current; val font = androidx.compose.material3.LocalTextStyle.current
+                val dense = LocalDensity.current; val font = androidx.compose.material3.LocalTextStyle.current
                 // The longest word is measured in the tablet's own font, and the letters shrink until it stands on one line
-                val letter = remember(app.name, wish, width, side, font, dense) { val longest = app.name.split(' ').maxByOrNull { it.length }.orEmpty(); val w = measure.measure(longest, font.copy(fontSize = wish.sp, fontWeight = FontWeight.Medium), softWrap = false, maxLines = 1).size.width; val room = with(dense) { (width - side * 2 - size * (nook + gap)).toPx() } - 2f; if (w <= room || w == 0) wish else maxOf(wish * room / w, 5.5f) }
+                val fonts = androidx.compose.ui.platform.LocalFontFamilyResolver.current; val letter = remember(app.name, wish, width, side, font, dense) { NameSizes.getOrPut(listOf(app.name, wish, width, side, dense.density, dense.fontScale, font.fontFamily)) { val measure = androidx.compose.ui.text.TextMeasurer(fonts, dense, androidx.compose.ui.unit.LayoutDirection.Ltr, 0); val longest = app.name.split(' ').maxByOrNull { it.length }.orEmpty(); val w = measure.measure(longest, font.copy(fontSize = wish.sp, fontWeight = FontWeight.Medium), softWrap = false, maxLines = 1).size.width; val room = with(dense) { (width - side * 2 - size * (nook + gap)).toPx() } - 2f; if (w <= room || w == 0) wish else maxOf(wish * room / w, 5.5f) } }
                 Row(Modifier.fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(size * gap), Alignment.CenterVertically) {
                     Box(Modifier.width(size * nook), Alignment.Center) { logo(if (slim) .38f else .42f, size * nook) }
                     Text(app.name, Modifier.weight(1f), color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -170,3 +170,6 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
 /** Light on the rim of a drop of glass: strong at the top left, fainter at the bottom right. */
 private fun DrawScope.glassEdge(round: Float) { val r = size.height / 2 * round.coerceIn(0f, 1f); val w = 1.6.dp.toPx(); drawRect(Brush.radialGradient(listOf(Color(0x59FFFFFF), Color.Transparent), Offset(size.width * .2f, 0f), size.width * .7f))
     drawRoundRect(Brush.linearGradient(0f to Color(0xD9FFFFFF), .4f to Color(0x1FFFFFFF), .7f to Color(0x14FFFFFF), 1f to Color(0x80FFFFFF)), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius((r - w / 2).coerceAtLeast(0f)), style = Stroke(w)) }
+
+/** Letter sizes already worked out, so that an icon that scrolls into view again is not measured again. */
+private val NameSizes = HashMap<List<Any?>, Float>()

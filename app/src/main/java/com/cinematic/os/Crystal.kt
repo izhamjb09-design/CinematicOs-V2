@@ -192,15 +192,16 @@ fun DrawScope.screenPicture(b: ImageBitmap, where: Offset, w: Float, h: Float, a
 /** The Classic theme: a plain card with a quiet edge. */
 fun Modifier.plainCard(look: GlassLook, light: Boolean, radius: Dp): Modifier { val c = SCHEMES[look.scheme].of(light); val shape = RoundedCornerShape(minOf(radius, 20.dp)); return softShadow(look.shadow / 2, radius).clip(shape).background(Color(c[1] or (0xFF shl 24))).border(1.dp, Color(c[2] or (0xFF shl 24)), shape) }
 /** Falls below the pane only: glass would show a shadow under itself. */
-fun Modifier.softShadow(percent: Int, radius: Dp): Modifier = if (percent == 0) this else drawBehind { val a = percent / 100f * .3f; val n = 4; val r = radius.toPx()
-    clipPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }, ClipOp.Difference) { for (i in 1..n) { val g = i * 3.dp.toPx(); drawRoundRect(Color.Black.copy(alpha = a / n), Offset(-g * .55f, g * .25f), Size(size.width + g * 1.1f, size.height + g * .85f), CornerRadius(r + g)) } } }
+fun Modifier.softShadow(percent: Int, radius: Dp): Modifier = if (percent == 0) this else drawBehind { val a = percent / 100f * .3f; val r = radius.toPx(); val w = 3.dp.toPx()
+    // Rings that begin at the edge, so that nothing has to be cut out below the glass
+    for (i in 0 until 4) { val g = w * i + w / 2; drawRoundRect(Color.Black.copy(alpha = a * (1f - i / 4f) * .8f), Offset(-g * .6f, -g * .1f), Size(size.width + g * 1.2f, size.height + g * 1.1f), CornerRadius(r + g), Stroke(w)) } }
 /** A pane of the chosen glass over the wallpaper of the page. [sheen]: the passing light crosses it. */
 fun Modifier.crystal(size: Dp, tone: Tone = Tone.FOLLOW, kind: GlassKind? = null, sheen: Boolean = false): Modifier = composed {
     val radius = size * Radius.part; val look = LocalLook.current; val t = tintOf(tone)
     if (look.classic) return@composed plainCard(look, t.light, radius)
     val ground = MaterialTheme.colorScheme.background; val p = rememberPane(t, kind ?: LocalLook.current.kind); val soft = LocalBehind.current; val screen = LocalView.current.rootView
     var where by remember { mutableStateOf(Offset.Zero) }; val shape = RoundedCornerShape(radius); val brush = remember(p) { p.brush() }; val show = p.blurred && soft != null; val clear = (kind ?: look.kind) == GlassKind.CLEAR; val air = LocalAir.current
-    (if (show || sheen) Modifier.onGloballyPositioned { where = it.positionInRoot() } else Modifier).softShadow(look.shadow, radius).clip(shape).drawBehind {
+    (if (show || sheen) Modifier.onGloballyPositioned { val p = it.positionInRoot(); if (!scrolling || (p - where).getDistanceSquared() > GLASS_STEP) where = p } else Modifier).softShadow(look.shadow, radius).clip(shape).drawBehind {
         if (show) { screenPicture(soft!!, where, screen.width.toFloat(), screen.height.toFloat()); if (look.through < 100) drawRect(ground.copy(alpha = 1f - look.through / 100f)) } else if (clear) drawRect(if (t.light) Color(0x2EFFFFFF) else if (sheen) Color(0x6612121E) else Color(0x38121018)) else if (soft == null && air) drawRect(if (t.light) Color(0x59F4F1EE) else Color(0x4D141722)) else if (soft == null) drawRect(if (t.light) Color(0xB8F4F1EE) else Color(0xB81B1E2C))
         drawRect(brush)
     }.then(if (clear) Modifier.lens(radius) else Modifier).drawWithContent { drawContent(); if (clear) clearRim(radius.toPx(), t.light, p.shine) else rim(p, radius.toPx())
@@ -288,3 +289,6 @@ fun WallChoice(now: String, own: (() -> Unit)?, list: List<Paper> = PAPERS, pick
         androidx.compose.foundation.layout.Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { if (p == null) own?.invoke() else pick(p.id) }, androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp), androidx.compose.ui.Alignment.CenterHorizontally) {
             Box(Modifier.size(124.dp, 78.dp).clip(RoundedCornerShape(16.dp)).then(if (on) line else Modifier), androidx.compose.ui.Alignment.Center) { if (p != null) PaperPicture(p.id, small = true) else { if (on) PaperPicture(now, small = true) else Box(Modifier.fillMaxSize().background(LocalContentColor.current.copy(alpha = .1f))); LineIcon("plus") } }
             androidx.compose.material3.Text(p?.name ?: say("Your picture", "Gambar awak"), style = MaterialTheme.typography.labelSmall) } } }
+
+/** While a page scrolls, glass follows its blurred ground in steps of 16 pixels, squared here. The ground is so soft that they are not seen, and most panes need no new drawing. */
+internal const val GLASS_STEP = 256f
