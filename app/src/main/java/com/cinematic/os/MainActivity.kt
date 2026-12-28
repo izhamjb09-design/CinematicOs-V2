@@ -215,8 +215,9 @@ class MainActivity : ComponentActivity() {
         lastMode = resources.configuration.uiMode
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // The gesture line lies on the launcher's own picture
-        @Suppress("DEPRECATION") run { window.navigationBarColor = android.graphics.Color.TRANSPARENT }
-        window.isNavigationBarContrastEnforced = false
+        @Suppress("DEPRECATION") run { window.navigationBarColor = android.graphics.Color.TRANSPARENT; window.statusBarColor = android.graphics.Color.TRANSPARENT }
+        // The bar at the top is asked for and hidden again when it is pulled; without this the window would paint it black for that moment
+        window.isNavigationBarContrastEnforced = false; window.isStatusBarContrastEnforced = false
         hideBars()
         // Android 10 drops the request by itself, for one when the screen turns. It reports that here, so it is asked again.
         @Suppress("DEPRECATION")

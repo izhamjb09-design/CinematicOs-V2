@@ -45,9 +45,11 @@ class EdgeGuard : AccessibilityService() {
     }
     private val handler = Handler(Looper.getMainLooper())
     private val uncover = Runnable { bare() }
-    private fun bare() { remove(cover); cover = null; mirror = null; turn++ }
+    private fun bare() { remove(cover); cover = null; mirror = null; other = null; turn++ }
     /** The upper edge of the launcher, copied from its window. */
     private var mirror: android.graphics.Bitmap? = null
+    /** Two pictures take turns: one is shown while the other is written. */
+    private var other: android.graphics.Bitmap? = null
     private var turn = 0
     private var strip: View? = null
     private var cover: View? = null
@@ -75,7 +77,7 @@ class EdgeGuard : AccessibilityService() {
         var done = false
         view.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { start = e.rawY; side = e.x; done = false }
+                MotionEvent.ACTION_DOWN -> { start = e.rawY; side = e.x; done = false; coverBar() }
                 MotionEvent.ACTION_MOVE -> {
                     if (e.rawY - start > 6 * density) coverBar()
                     if (!done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount)?.let { done = true; swipe?.invoke(it == Side.LEFT) }
@@ -104,14 +106,16 @@ class EdgeGuard : AccessibilityService() {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         val height = maxOf(if (id > 0) resources.getDimensionPixelSize(id) else 0, (24 * resources.displayMetrics.density).toInt())
         val wide = window?.get()?.decorView?.width ?: return; if (wide < 8) return
-        mirror = android.graphics.Bitmap.createBitmap(wide, height, android.graphics.Bitmap.Config.ARGB_8888); turn++; renew(turn, height)
+        fun empty() = android.graphics.Bitmap.createBitmap(wide, height, android.graphics.Bitmap.Config.ARGB_8888)
+        mirror = empty(); other = empty(); turn++; renew(turn, height)
     }
     /** Copies the edge again and again while the strip is there. The strip only appears once it has a picture, and never without one. */
     private fun renew(mine: Int, height: Int) {
         val from = window?.get(); val b = mirror; if (mine != turn) return; if (from == null || b == null || !from.decorView.isAttachedToWindow) return bare()
         runCatching { android.view.PixelCopy.request(from, android.graphics.Rect(0, 0, b.width, height), b, { ok ->
             if (mine == turn) { if (ok != android.view.PixelCopy.SUCCESS) bare() else {
-                val c = cover; if (c != null) c.invalidate() else { val v = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_XY; setImageBitmap(b) }; if (add(v, height, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)) cover = v }
+                val c = cover; if (c != null) (c as android.widget.ImageView).setImageBitmap(b) else { val v = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_XY; setImageBitmap(b) }; if (add(v, height, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)) cover = v }
+                mirror = other; other = b
                 handler.postDelayed({ renew(mine, height) }, 24) } } }, handler) }.onFailure { bare() }
     }
 
