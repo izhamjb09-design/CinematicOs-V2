@@ -1,5 +1,6 @@
 package com.cinematic.os
 
+import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -10,9 +11,12 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,45 +68,59 @@ import kotlin.math.sin
  * HarmonyOS stay as they are. Everything is drawn from the colours of the theme that is on, with the same times as in the approved film.
  */
 
-enum class Act { NONE, /** The round button waits */ READY, LONG, /** The lock face of the launcher waits for a swipe */ FACE, BACK }
+enum class Act { NONE, /** The start page covers Home until the tablet is ready, or until its button is pressed */ READY, LONG, BACK }
 object Opening {
     var act by mutableStateOf(Act.NONE); private set
-    /** Seconds since the button was pressed or the lock was opened. Read only while drawing. */
+    /** Seconds since the film began. Read only while drawing. */
     var t by mutableFloatStateOf(0f)
     var config by mutableStateOf(OpenConfig()); private set
-    private var offAt = 0L; private var onAt = 0L; private var guarded = false; private var ear: BroadcastReceiver? = null; private var player: MediaPlayer? = null
-    /** The screen has been dark long enough for a greeting. Asked by the lock screen of the launcher, which then leaves its clock where it is. */
+    private var offAt = 0L; private var onAt = 0L; private var freeAt = 0L; private var ear: BroadcastReceiver? = null; private var player: MediaPlayer? = null
+    private val hand = Handler(Looper.getMainLooper())
+    /** Ground, accent and brightness of the page in front, so that the lock screen of the launcher can show the very first picture of the greeting. */
+    var paint: Triple<Color, Color, Boolean>? = null
+    /** Set by the launcher: whether it may lie in front of the tablet's own lock. Only used on a tablet without PIN, pattern or password. */
+    var over: ((Boolean) -> Unit)? = null
+    /** Set by the launcher: the screen woke while it was in front already. */
+    var woke: (() -> Unit)? = null
+    /** The screen has been dark long enough for a greeting. */
     fun greets() = config.lock && offAt > 0L && (if (onAt > offAt) onAt else SystemClock.elapsedRealtime()) - offAt >= config.minutes * 60_000L
-    /** When the launcher's own lock screen was swiped away. */
-    var swipedAt = 0L
     private fun kept(c: Context) = c.applicationContext.getSharedPreferences("opening", Context.MODE_PRIVATE)
     fun save(c: Context, next: OpenConfig) { config = next; kept(c).edit().putString("config", next.encode()).apply() }
     private fun boots(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
+    private val due = AlarmManager.OnAlarmListener { if (config.lock && offAt > 0L) over?.invoke(true) }
 
-    /** Called once when the launcher is made. A start of the tablet that has not been greeted yet brings the button. */
+    /** Called once when the launcher is made. A start of the tablet that has not been greeted yet brings the opening. */
     fun start(c: Context) { val app = c.applicationContext; config = OpenConfig.decode(kept(c).getString("config", "").orEmpty()); offAt = kept(c).getLong("off", 0L).takeIf { it <= SystemClock.elapsedRealtime() } ?: 0L
         if (config.boot && kept(c).getInt("boots", -1) != boots(c)) { offAt = 0L; act = Act.READY }
-        if (ear == null) { ear = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { val now = SystemClock.elapsedRealtime()
-            if (i.action == Intent.ACTION_SCREEN_OFF) { offAt = now; onAt = 0L; guarded = false; kept(app).edit().putLong("off", now).apply(); if (act == Act.LONG || act == Act.BACK) end() }
-            else { if (i.action == Intent.ACTION_SCREEN_ON) guarded = app.getSystemService(KeyguardManager::class.java).isKeyguardLocked; onAt = now } } }
+        if (ear == null) { ear = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { val now = SystemClock.elapsedRealtime(); val alarm = app.getSystemService(AlarmManager::class.java)
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> { offAt = now; onAt = 0L; freeAt = 0L; kept(app).edit().putLong("off", now).apply(); if (act == Act.LONG || act == Act.BACK) end(); over?.invoke(false)
+                    // One alarm for each time the screen goes dark; nothing runs while it waits
+                    if (config.lock) runCatching { alarm.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + config.minutes * 60_000L, "opening", due, hand) } }
+                Intent.ACTION_SCREEN_ON -> { onAt = now; freeAt = now; runCatching { alarm.cancel(due) }; woke?.invoke() }
+                else -> freeAt = now } } }
             app.registerReceiver(ear, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }) } }
     /** The launcher is in front again. Only the moment after the screen woke counts, not a later return from an app. */
-    fun back(c: Context) { val off = offAt; if (off == 0L || act != Act.NONE || !c.getSystemService(PowerManager::class.java).isInteractive) return; val now = SystemClock.elapsedRealtime(); val swiped = now - swipedAt < 8000
-        val fresh = onAt == 0L || now - onAt < 20_000 || swiped; val dark = (if (onAt > off) onAt else now) - off; offAt = 0L; kept(c).edit().putLong("off", 0L).apply()
-        if (config.lock && fresh && dark >= config.minutes * 60_000L) if (swiped || guarded) play(c, Act.BACK) else act = Act.FACE }
+    fun back(c: Context) { val off = offAt; if (off == 0L || act != Act.NONE || !c.getSystemService(PowerManager::class.java).isInteractive) return; val now = SystemClock.elapsedRealtime()
+        val fresh = freeAt == 0L || now - freeAt < 20_000; val long = greets(); offAt = 0L; kept(c).edit().putLong("off", 0L).apply()
+        if (long && fresh) { play(c, Act.BACK); Snapshot.sendApplyNotifications() } }
     fun play(c: Context, next: Act) { if (next == Act.LONG) kept(c).edit().putInt("boots", boots(c)).apply(); t = 0f; act = next; if (next == Act.LONG || next == Act.BACK) sound(c, next == Act.LONG) }
-    fun wait(next: Act) { t = 0f; act = next }
+    fun wait() { t = 0f; act = Act.READY }
     fun end() { act = Act.NONE; hush() }
     /** In without the film, for the Home key and Back. */
     fun leave(c: Context) { if (act == Act.READY) kept(c).edit().putInt("boots", boots(c)).apply(); end() }
-    private fun hush() { player?.let { runCatching { it.stop() }; it.release() }; player = null }
-    /** Quiet while the tablet is silent, does not disturb, or plays music. It never takes the sound away from another app. */
-    private fun sound(c: Context, long: Boolean) { hush(); val audio = c.getSystemService(AudioManager::class.java)
-        if (!config.sound || audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || audio.isMusicActive || c.getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return
-        val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(); val own = if (long) config.own else config.ownBack
-        fun made(file: Boolean) = runCatching { MediaPlayer().apply { setAudioAttributes(how); if (file) setDataSource(c, Uri.parse(own)) else c.resources.openRawResourceFd(if (long) R.raw.opening else R.raw.welcome).use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }; setOnCompletionListener { if (player === it) player = null; it.release() }; prepare(); start() } }.getOrNull()
-        // A file that has gone or cannot be played gives way to the built-in sound
-        player = (if (own.isNotEmpty()) made(true) else null) ?: made(false) }
+    fun hush() { player?.let { runCatching { it.stop() }; it.release() }; player = null }
+    /** Whether the tablet plays media at no volume at all, which no app may talk over. */
+    fun mute(c: Context) = c.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+    /**
+     * Played as media, so it is heard with the volume that films and songs have. As a system sound it was silent on a tablet whose ring volume is off.
+     * It stays quiet while another app plays. False when the chosen file cannot be played; the built-in sound is heard then.
+     */
+    fun sound(c: Context, long: Boolean, test: Boolean = false): Boolean { hush(); if (!test && (!config.sound || c.getSystemService(AudioManager::class.java).isMusicActive)) return true
+        val how = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(); val own = if (long) config.own else config.ownBack; val v = config.loud / 100f
+        fun made(file: Boolean): MediaPlayer? { val p = MediaPlayer(); return runCatching { p.setAudioAttributes(how); if (file) p.setDataSource(c.applicationContext, Uri.parse(own)) else c.resources.openRawResourceFd(if (long) R.raw.opening else R.raw.welcome).use { p.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+            p.setOnCompletionListener { if (player === it) player = null; it.release() }; p.prepare(); p.setVolume(v * v, v * v); p.start(); p }.onFailure { android.util.Log.w("CineOpening", "sound: $it"); p.release() }.getOrNull() }
+        val mine = if (own.isNotEmpty()) made(true) else null; player = mine ?: made(false); android.util.Log.i("CineOpening", "sound long=$long own=${mine != null} playing=${player?.isPlaying} volume=${config.loud}"); return own.isEmpty() || mine != null }
 }
 
 /** The colours of one moment, taken from the theme that is on. */
@@ -115,7 +134,7 @@ private fun rememberHues(): Hues { val s = MaterialTheme.colorScheme; val top = 
 
 /** Runs the clock of the film, and gives up at once when movement is not wanted. */
 @Composable
-fun OpeningClock(calm: Boolean) { val act = Opening.act; val c = LocalContext.current
+fun OpeningClock(calm: Boolean) { val act = Opening.act; val c = LocalContext.current; val top = LocalThemeTop.current; val s = MaterialTheme.colorScheme; SideEffect { Opening.paint = Triple(top, s.primary, s.background.luminance() > .5f) }
     LaunchedEffect(act) { if (act == Act.LONG || act == Act.BACK) { if (calm) { Opening.end(); return@LaunchedEffect }; var last = 0L; var k = 0f; val end = if (act == Act.LONG) Curve.LONG else Curve.SHORT
         // A picture that takes long, such as the first one of Home, makes the film wait for it instead of jumping past what follows
         while (true) { withFrameNanos { n -> if (last > 0L) k += ((n - last) / 1e9f).coerceAtMost(.05f); last = n }; if (k >= end) break; Opening.t = k }; Opening.end() } }
@@ -123,7 +142,7 @@ fun OpeningClock(calm: Boolean) { val act = Opening.act; val c = LocalContext.cu
 
 /** Home itself: it comes out of the depth at the end of the long film. */
 fun Modifier.openingHome(): Modifier = graphicsLayer { when (Opening.act) { // Drawn already while the start page covers it, so that everything is loaded when it has to appear
-    Act.NONE, Act.BACK, Act.READY, Act.FACE -> {}
+    Act.NONE, Act.BACK, Act.READY -> {}
     Act.LONG -> { val h = Curve.part(Opening.t - .35f, 6.15f, 7.15f); val e = Curve.inOut(h); if (h <= 0f) alpha = 0f else { val s = Curve.mix(.1f, 1f, e); scaleX = s; scaleY = s; translationY = Curve.mix(size.height * .1f, 0f, e); alpha = Curve.part(h, 0f, .18f); if (e < 1f) { clip = true; shape = RoundedCornerShape((40 * (1f - e) / maxOf(s, .3f)).dp) } } } } }
 
 /** Everything that lies behind Home. */
@@ -138,7 +157,7 @@ fun OpeningScene() { val act = Opening.act; if (act != Act.LONG) return; val hue
         Pages(u)
         // The start page opens like a pupil
         Canvas(Modifier.fillMaxSize()) { val k = Curve.part(Opening.t, .08f, .62f); if (k >= 1f) return@Canvas; val far = maxOf(size.width, size.height) * .62f; val r = far * k * k * (.35f + .65f * k) + (if (k > 0f) 60 * u * minOf(1f, k * 8f) else 0f)
-            val rest = Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addOval(Rect(center, r)) }; clipPath(rest) { themePaper(hues.ground, hues.accent, hues.light); startButton(hues, 1f - .13f * (1f - Curve.part(Opening.t, .04f, .16f)), 0f, 0f) }
+            val rest = Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addOval(Rect(center, r)) }; clipPath(rest) { themePaper(hues.ground, hues.accent, hues.light); if (Opening.config.tap) startButton(hues, 1f - .13f * (1f - Curve.part(Opening.t, .04f, .16f)), 0f, 0f) }
             if (k > 0f) drawCircle(hues.accent.copy(alpha = .8f * (1f - k)), r, style = Stroke(5 * u)) }
     } }
 
@@ -222,11 +241,13 @@ private fun DrawScope.startButton(c: Hues, scale: Float, turn: Float, pulse: Flo
 @Composable
 fun OpeningOver(lock: LockConfig, city: String) { val act = Opening.act; if (act == Act.NONE) return; val context = LocalContext.current; val hues = rememberHues(); val quiet = remember { MutableInteractionSource() }
     when (act) {
-        Act.READY -> { val down by quiet.collectIsPressedAsState(); val press by animateFloatAsState(if (down) 1f else 0f, spring(.6f, 700f), label = "start"); val loop = rememberInfiniteTransition(label = "start"); val turn by loop.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "turn"); val pulse by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "pulse")
+        // The film begins by itself as soon as the launcher is in front, awake and unlocked
+        Act.READY -> if (!Opening.config.tap) { val front = androidx.compose.ui.platform.LocalWindowInfo.current; Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) { themePaper(hues.ground, hues.accent, hues.light) }
+            LaunchedEffect(Unit) { val guard = context.getSystemService(KeyguardManager::class.java); val power = context.getSystemService(PowerManager::class.java); while (!front.isWindowFocused || guard.isKeyguardLocked || !power.isInteractive) kotlinx.coroutines.delay(60); repeat(3) { withFrameNanos { } }; Opening.play(context, Act.LONG) } }
+          else { val down by quiet.collectIsPressedAsState(); val press by animateFloatAsState(if (down) 1f else 0f, spring(.6f, 700f), label = "start"); val loop = rememberInfiniteTransition(label = "start"); val turn by loop.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "turn"); val pulse by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "pulse")
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Canvas(Modifier.fillMaxSize()) { themePaper(hues.ground, hues.accent, hues.light); startButton(hues, 1f - .13f * press, turn, pulse) }
                 Box(Modifier.size(150.dp).clip(CircleShape).clickable(quiet, null) { Opening.play(context, Act.LONG) }.semantics { contentDescription = say("Start CinematicOS", "Mulakan CinematicOS"); role = Role.Button }) } }
         Act.LONG -> Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { Opening.end() } }.semantics { contentDescription = say("Opening. Touch to skip", "Pembukaan. Sentuh untuk langkau") }) { Capsule() }
-        Act.FACE -> LockFace(lock, city, { cut -> if (cut == LockCut.CAMERA) runCatching { context.startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) } else if (cut == LockCut.CLIMATE) Climate.power(context) }, greets = true) { Opening.play(context, Act.BACK) }
         else -> Welcome(lock, hues) } }
 
 /** The clock of the lock screen stays, the greeting stands below it, and Home becomes clear behind them. */
@@ -250,14 +271,18 @@ private fun Welcome(lock: LockConfig, c: Hues) { val look = LocalLook.current; v
 @Composable
 fun OpeningPage(h: SetHost) { val c = LocalContext.current; val k = Opening.config; fun save(n: OpenConfig) = Opening.save(c, n)
     @Composable fun pick(done: (String) -> Unit) = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { runCatching { c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }; done(uri.toString()) } }
-    val long = pick { save(Opening.config.copy(own = it)) }; val short = pick { save(Opening.config.copy(ownBack = it)) }; val types = arrayOf("audio/*", "application/ogg")
-    SetGroup(say("When it plays", "Bila ia main"), SetKind.OWN, say("Part of CinematicOS. The start picture and the lock of HarmonyOS come first and stay as they are.", "Sebahagian daripada CinematicOS. Gambar permulaan dan kunci HarmonyOS keluar dahulu dan kekal seperti biasa.")) {
-        PanelSwitch(say("After the tablet starts", "Selepas tablet dihidupkan"), say("A round button, then the opening", "Butang bulat, kemudian pembukaan"), k.boot) { save(k.copy(boot = it)) }
+    fun heard(first: Boolean) { val good = Opening.sound(c, first, true); val text = if (!good) say("That file cannot be played. Choose an mp3, ogg, wav or m4a.", "Fail itu tidak boleh dimainkan. Pilih mp3, ogg, wav atau m4a.") else if (Opening.mute(c)) say("The media volume of the tablet is 0", "Volume media tablet ialah 0") else return; Toast.makeText(c, text, Toast.LENGTH_LONG).show(); if (!good) save(if (first) Opening.config.copy(own = "") else Opening.config.copy(ownBack = "")) }
+    val long = pick { save(Opening.config.copy(own = it)); heard(true) }; val short = pick { save(Opening.config.copy(ownBack = it)); heard(false) }; val types = arrayOf("*/*") // Some file apps give mp3 files a type of their own, and would show them greyed out
+    SetGroup(say("When it plays", "Bila ia main"), SetKind.OWN, say("It begins at once, without a lock screen before it. With a PIN, pattern or password the tablet asks for that first; no app may go past it.", "Ia terus bermula, tanpa skrin kunci sebelumnya. Jika ada PIN, corak atau kata laluan, tablet minta itu dahulu; app tidak boleh melangkauinya.")) {
+        PanelSwitch(say("After the tablet starts", "Selepas tablet dihidupkan"), say("The opening begins by itself", "Pembukaan terus bermula"), k.boot) { save(k.copy(boot = it)) }
+        if (k.boot) PanelSwitch(say("Wait for the round button", "Tunggu butang bulat"), say("Begins only when it is pressed", "Hanya bermula bila ditekan"), k.tap) { save(k.copy(tap = it)) }
         PanelSwitch(say("After a long lock", "Selepas kunci lama"), say("Welcome back, with the clock of the lock screen", "Welcome back, dengan jam skrin kunci"), k.lock) { save(k.copy(lock = it)) }
         if (k.lock) { val all = listOf(1, 5, 10, 30); PanelChoice(say("Screen off for at least", "Skrin mati sekurang-kurangnya"), all.map { say("$it min", "$it minit") }, all.indexOf(k.minutes)) { save(k.copy(minutes = all[it])) } } }
-    SetGroup(say("Sound", "Bunyi"), SetKind.OWN, say("Quiet in silent mode, Do Not Disturb and while music plays.", "Senyap semasa mod senyap, Jangan Ganggu dan ketika muzik dimainkan.")) {
+    SetGroup(say("Sound", "Bunyi"), SetKind.OWN, say("Follows the media volume of the tablet. Quiet while music plays.", "Ikut volume media tablet. Senyap ketika muzik dimainkan.")) {
         PanelSwitch(say("Sound of the opening", "Bunyi pembukaan"), "", k.sound) { save(k.copy(sound = it)) }
-        if (k.sound) { PanelRow(say("Your own sound: opening", "Bunyi sendiri: pembukaan"), if (k.own.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { long.launch(types) } }; PanelRow(say("Your own sound: welcome back", "Bunyi sendiri: welcome back"), if (k.ownBack.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { short.launch(types) } }
+        if (k.sound) { SetSlider(say("Volume of the opening", "Volume pembukaan"), k.loud, 0..100) { save(k.copy(loud = it)); heard(false) }
+            PanelRow(say("Listen: opening", "Dengar: pembukaan"), "", "play") { heard(true) }; PanelRow(say("Listen: welcome back", "Dengar: welcome back"), "", "play") { heard(false) }
+            PanelRow(say("Your own sound: opening", "Bunyi sendiri: pembukaan"), if (k.own.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { long.launch(types) } }; PanelRow(say("Your own sound: welcome back", "Bunyi sendiri: welcome back"), if (k.ownBack.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { short.launch(types) } }
             if (k.own.isNotEmpty() || k.ownBack.isNotEmpty()) PanelRow(say("Back to the built-in sounds", "Kembali ke bunyi terbina dalam"), "", "restore") { save(k.copy(own = "", ownBack = "")) } } }
-    SetGroup(say("Look at it now", "Lihat sekarang"), SetKind.OWN) { PanelRow(say("Play the opening", "Main pembukaan"), say("Begins with the round button", "Bermula dengan butang bulat")) { h.go(""); Opening.wait(Act.READY) }; PanelRow(say("Play welcome back", "Main welcome back"), say("Begins with the swipe", "Bermula dengan leret")) { h.go(""); Opening.wait(Act.FACE) } }
+    SetGroup(say("Look at it now", "Lihat sekarang"), SetKind.OWN) { PanelRow(say("Play the opening", "Main pembukaan"), "") { h.go(""); Opening.wait() }; PanelRow(say("Play welcome back", "Main welcome back"), "") { h.go(""); Opening.play(c, Act.BACK) } }
     SetGroup { PanelRow(say("Clock of the lock screen", "Jam skrin kunci"), say("The greeting uses the same clock", "Ucapan guna jam yang sama")) { h.go("lockscreen") }; PanelRow(say("OS theme", "Tema OS"), LocalLook.current.skin.title) { h.go("ostheme") } } }

@@ -229,8 +229,15 @@ class MainActivity : ComponentActivity() {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
         ClimateLink.start(this); AcClock.start(this); Helpers.start(this); Opening.start(this)
+        val open = getSystemService(android.app.KeyguardManager::class.java)
+        // Without a PIN the greeting needs no swipe on the tablet's lock first
+        Opening.over = { on -> setShowWhenLocked(on && !open.isDeviceSecure) }; Opening.woke = { if (vm.visible) greet() }
+        if (Opening.act == Act.READY) setShowWhenLocked(!open.isDeviceSecure)
+        // The first picture is drawn when the saved choices are known, so no other theme flashes up before it
+        val made = android.os.SystemClock.uptimeMillis(); val root = window.decorView
+        root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener { override fun onPreDraw(): Boolean { val go = vm.prefs.value !== Prefs.FIRST || android.os.SystemClock.uptimeMillis() - made > 1500; if (go) root.viewTreeObserver.removeOnPreDrawListener(this) else root.postInvalidateDelayed(16); return go } })
         setContent(window.decorView.speedRecomposer(this)) {
-            val prefs by vm.prefs.collectAsState()
+            val prefs by vm.prefs.collectAsState(); if (prefs === Prefs.FIRST) return@setContent
             SideEffect { malay = prefs.english == 0 }
             // A new theme or wallpaper waits a moment, until a picture of the old one lies on top; that one then opens from the finger
             val want = prefs.glass to prefs.theme; var worn by remember { mutableStateOf<Pair<String, Int>?>(null) }; var spread by remember { mutableStateOf<Spread?>(null) }
@@ -240,11 +247,11 @@ class MainActivity : ComponentActivity() {
             if (plain) SideEffect { if (prefs !== Prefs.FIRST) worn = want } else LaunchedEffect(want) { shot(this@MainActivity, .6f) { b -> if (b != null && vm.visible) spread = Spread(b, if (pressedAt == Offset.Zero) Offset(window.decorView.width / 2f, window.decorView.height / 2f) else pressedAt); worn = want }; delay(400); worn = want }
             val theme = themes.getOrElse(dress.second) { themes[0] }
             val sys = remember(prefs.sys) { SysConfig.decode(prefs.sys) }
-            SideEffect { Radius.part = sys.radius / 100f * CinematicThemeEngine.round; MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
+            SideEffect { MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
             // A bedroom that was chosen follows the hour; any other wallpaper stays
-            val bedNow by produceState("", Helpers.now.room) { while (Helpers.now.room) { val n = java.time.LocalTime.now(); val m = n.hour * 60 + n.minute; value = roomAt(m); delay(roomLeft(m) * 60_000L - n.second * 1000L + 500) }; value = "" }
+            val bedNow by produceState(if (Helpers.now.room) java.time.LocalTime.now().let { roomAt(it.hour * 60 + it.minute) } else "", Helpers.now.room) { while (Helpers.now.room) { val n = java.time.LocalTime.now(); val m = n.hour * 60 + n.minute; value = roomAt(m); delay(roomLeft(m) * 60_000L - n.second * 1000L + 500) }; value = "" }
             val look = remember(dress.first, bedNow) { GlassLook.decode(dress.first).worn().let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it } }
-            val skin = look.skin; remember(skin) { CinematicThemeEngine.wear(this@MainActivity, skin); skin }
+            val skin = look.skin; remember(skin) { CinematicThemeEngine.wear(this@MainActivity, skin); skin }; remember(skin, sys.radius) { Radius.part = sys.radius / 100f * CinematicThemeEngine.round; skin }
             val hour by produceState(java.time.LocalTime.now().hour, look.shade) { while (look.shade == Shade.TIME) { value = java.time.LocalTime.now().hour; delay(60_000) } }
             val bright = look.light(theme.light, hour, !androidx.compose.foundation.isSystemInDarkTheme())
             SideEffect { SpeedScale.scaleFactor = 100f / look.speed }
@@ -264,7 +271,9 @@ class MainActivity : ComponentActivity() {
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
     override fun onResume() { super.onResume(); if (goneAt > 0L) Diving.back++; lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); if (goneAt > 0L && leaving) Depth.back++; PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
-        android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard(); Opening.back(this) }
+        android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard(); greet() }
+    /** The opening or the greeting, at once. The tablet's own lock is asked to go; Android shows its PIN when there is one. */
+    private fun greet() { Opening.back(this); val lock = getSystemService(android.app.KeyguardManager::class.java); if (Opening.act != Act.NONE && lock.isKeyguardLocked && !lock.isDeviceSecure) lock.requestDismissKeyguard(this, null) }
     @Deprecated("Every way of opening something from this screen ends here") override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { leave(); @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }
     override fun onPause() { if (!leaving && !getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure) shot(this, .5f) { LockGate.behind = it; LockGate.behindAt = android.os.SystemClock.elapsedRealtime() } else LockGate.behind = null; vm.visible = false; goneAt = android.os.SystemClock.uptimeMillis(); EdgeGuard.detach(); PerfStats.unwatch(window); super.onPause() }
     /** When the launcher last stopped being in front; 0 while it is. */
@@ -291,7 +300,7 @@ class MainActivity : ComponentActivity() {
             backFromApp = 0L; if (Opening.act != Act.NONE && Opening.act != Act.READY) Opening.leave(this)
             vm.homes.intValue++ }
     }
-    override fun onStart() { super.onStart(); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
+    override fun onStart() { super.onStart(); Opening.back(this); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
     override fun onStop() { SmartPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =

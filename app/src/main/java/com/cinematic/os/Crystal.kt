@@ -120,7 +120,8 @@ object Walls {
 }
 @Composable
 fun rememberPaper(id: String, part: Part): ImageBitmap? { val c = LocalContext.current; val first = remember(id, part) { Walls.peek("$id|$part") }
-    return produceState(first, id, part) { value = Walls.peek("$id|$part") ?: withContext(Dispatchers.IO) { Walls.read(c.applicationContext, id, part) } }.value }
+    val now = first ?: if (part == Part.SMALL && !id.startsWith("own:")) remember(id) { Walls.read(c.applicationContext, id, part) } else null // Small ones are read at once: a page never begins with an empty wall
+    return produceState(now, id, part) { value = Walls.peek("$id|$part") ?: withContext(Dispatchers.IO) { Walls.read(c.applicationContext, id, part) } }.value }
 /** Wallpapers that are drawn from colours, so they follow the theme at once. */
 val DRAWN = setOf("theme", "oneui", "dots", "liquid")
 /** What a drawn wallpaper is drawn with. The one in the colours of the theme is always deep, because the clock of the lock screen stands on it in white. */
@@ -135,7 +136,7 @@ fun rememberSoft(id: String, veil: Color): ImageBitmap? { if (id in DRAWN) { val
     return softOf(id, veil) }
 @Composable
 private fun softOf(id: String, veil: Color): ImageBitmap? { val c = LocalContext.current; val blur = LocalLook.current.blur; val v = veil.toArgb()
-    return produceState(remember(id, blur, v) { Walls.peek("$id|soft|$blur|$v") }, id, blur, v) { value = withContext(Dispatchers.Default) { Walls.soft(c.applicationContext, id, blur, v) } }.value }
+    return produceState(remember(id, blur, v) { Walls.peek("$id|soft|$blur|$v") ?: if (id.startsWith("own:")) null else Walls.soft(c.applicationContext, id, blur, v) }, id, blur, v) { value = withContext(Dispatchers.Default) { Walls.soft(c.applicationContext, id, blur, v) } }.value }
 
 /** One wallpaper, filling its frame. [small] for the choices, where a small picture is enough. */
 @Composable

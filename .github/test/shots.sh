@@ -278,6 +278,26 @@ dr(){ adb shell input swipe 700 620 700 200 1500; sleep 1; adb shell input swipe
 tab Aplikasi; sleep 3; shot k_a1 0; fl; for r in 1 2; do gfx "apps fling" fl; gfx "apps drag" dr; done; adb shell input swipe 700 620 700 300 250; shot k_a2 1
 tab Utama; sleep 2; fl; gfx "home fling" fl; tab Filem; sleep 8; fl; gfx "movies fling" fl; press Tetapan 0 3; press Notifikasi 0 2; fl; gfx "settings fling" fl; gfx "settings drag" dr; adb shell input swipe 700 620 700 400 250; shot k_s 1
 adb shell cmd package compile -m speed-profile -f $P | tail -1; adb shell dumpsys package $P | grep -A3 "Dexopt state" | tail -2 | sed 's/^/LQ note /'; adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v91 ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 960x600 --bit-rate 3000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 900 1000 900 500 450; sleep 2; done; echo "LQ MISSING $1"; }
+snd(){ adb logcat -d -s CineOpening:* | tail -${1:-1} | sed 's/^/LQ note sound /'; }
+fresh(){ adb shell am force-stop $P; adb shell run-as $P rm -f shared_prefs/opening.xml; }
+echo "LQ 320 after a start"; adb logcat -c; fresh; film fa 14; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4; look; hasnt "no button" "Mulakan CinematicOS"; wait; film2 fa; snd; look; has "Home after it" "Utama"; shot home 0
+echo "LQ 321 silent mode still sounds"; adb shell cmd notification set_dnd off 2>/dev/null; adb shell media volume --stream 2 --set 0 >/dev/null 2>&1; adb shell media volume --stream 5 --set 0 >/dev/null 2>&1
+press Tetapan 0 3; press Personalisasi 0 2; press "Pembukaan" 0 3; shot op1 0; adb shell input swipe 1000 1000 1000 300 500; sleep 2; shot op2 0; seek3 "Dengar: pembukaan"; snd; adb shell dumpsys media.audio_flinger | grep -iE "Standby: no|active tracks" | head -5 | sed 's/^/LQ note /'
+adb shell input swipe 1000 300 1000 1100 300; adb shell input swipe 1000 300 1000 1100 300; sleep 2; seek3 "Skrin mati sekurang-kurangnya, .*"; press "1 minit" 0 2; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done
+adb shell svc power stayon false; echo "LQ 322 tablet lock only"; adb shell locksettings set-disabled false; adb shell input keyevent 223; sleep 75; film fb 9; adb shell input keyevent 224; wait; film2 fb; snd; adb shell dumpsys window | grep -m2 -E "mCurrentFocus|isStatusBarKeyguard|mShowingLockscreen" | sed 's/^/LQ note /'; look; has "Home by itself" "Utama"; shot fb_end 0
+adb shell input keyevent 223; sleep 8; adb shell input keyevent 224; sleep 2; shot short1 0; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note short /'; adb shell wm dismiss-keyguard; sleep 2
+echo "LQ 323 launcher lock on"; press Tetapan 0 3; press "Skrin kunci" 0 3; shot lk 0; press "Skrin kunci CinematicOS.*" 0 2; shot lk2 0; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done
+adb shell input keyevent 223; sleep 6; adb shell input keyevent 224; sleep 3; look; has "short lock keeps the lock face" "Skrin kunci CinematicOS"; shot short2 0; adb shell input swipe 1000 1100 1000 200 250; sleep 3
+adb shell input keyevent 223; sleep 75; film fc 9; adb shell input keyevent 224; wait; film2 fc; snd; look; hasnt "no lock face after a long lock" "Skrin kunci CinematicOS"; has "Home by itself 2" "Utama"; shot fc_end 0
+echo "LQ 324 with a PIN"; adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 75; adb shell input keyevent 224; sleep 3; shot pin 0; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note pin /'; adb shell input text 1234; adb shell input keyevent 66; sleep 1; shot pin2 0; sleep 4; look; has "Home after the PIN" "Utama"; adb shell locksettings clear --old 1234; adb shell svc power stayon true
+echo "LQ 325 flicker"; wearT(){ press Tetapan 0 3; look; if grep -q 'text="Personalisasi"' /tmp/u.xml; then press Personalisasi 0 2; press "Tema OS" 0 3; else seek3 "Tema OS"; fi; press "$1" 0 4; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done; }
+round(){ film $1a 24; for t in Aplikasi Muzik Filem Permainan Kids Utama; do tap $t; sleep 1; done; wait; film2 $1a; film $1b 20; adb shell input swipe 1800 5 1800 500 400; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input swipe 200 5 200 500 400; sleep 2; adb shell input keyevent BACK; sleep 1; tap Tetapan; sleep 3; adb shell input keyevent BACK; wait; film2 $1b; }
+round ro; wearT "iOS 27"; round ri; adb shell am force-stop $P; film rc 9; adb shell am start -n $P/.MainActivity >/dev/null; wait; film2 rc
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v90 ] || [ "$FOCUS" = v90b ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 1280x800 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }

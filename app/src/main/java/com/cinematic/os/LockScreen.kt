@@ -72,6 +72,12 @@ object LockGate {
 }
 
 class LockActivity : ComponentActivity() {
+    /** The screen was dark long enough for the greeting: no lock face, only the ground on which the greeting begins. */
+    private var passes by mutableStateOf(false)
+    override fun onStart() { passes = Opening.greets(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); super.onStart() }
+    override fun onResume() { super.onResume(); through(0) }
+    /** Goes on to the launcher by itself. A PIN, pattern or password is still asked for by Android. */
+    private fun through(turn: Int) { if (!passes || isFinishing || turn > 40) return; if (getSystemService(android.os.PowerManager::class.java).isInteractive) open { } else window.decorView.postDelayed({ through(turn + 1) }, 50) }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         setShowWhenLocked(true)
@@ -82,11 +88,11 @@ class LockActivity : ComponentActivity() {
         val cfg = LockConfig.decode(first?.get(LOCK).orEmpty()); val mods = ModConfig.decode(first?.get(MODS).orEmpty()); val sys = SysConfig.decode(first?.get(SYS).orEmpty())
         malay = first?.get(ENGLISH) ?: 0 == 0
         val glass = GlassLook.decode(first?.get(GLASS).orEmpty()).worn(); CinematicThemeEngine.wear(this, glass.skin); val theme = themes.getOrElse(first?.get(THEME) ?: 0) { themes[0] }; val city = first?.get(WX_CITY).orEmpty(); val player = first?.get(PLAYER).orEmpty()
-        val secure = getSystemService(KeyguardManager::class.java).isDeviceSecure; val greets = Opening.greets(); val under = if (secure || greets) null else LockGate.under(); seamless = under != null || greets
+        val secure = getSystemService(KeyguardManager::class.java).isDeviceSecure; val under = if (secure) null else LockGate.under(); seamless = under != null; passes = Opening.greets()
         setContent {
             BackHandler { }
             MaterialTheme(if (glass.skin != Skin.ORIGINAL) CinematicThemeEngine.scheme(glass.skin, false) else theme.scheme().calm(theme.top).let { if (sys.accent == 0) it else it.copy(primary = Color(ACCENTS[sys.accent - 1])) }, AppShapes, AppType) {
-                CompositionLocalProvider(LocalMods provides mods, LocalSys provides sys, LocalLook provides glass, LocalThemeTop provides if (glass.skin != Skin.ORIGINAL) CinematicThemeEngine.ground(glass.skin, false) else theme.top) { LockFace(cfg, city, ::cut, under = under, greets = greets) { open { Opening.swipedAt = android.os.SystemClock.elapsedRealtime() } } }
+                CompositionLocalProvider(LocalMods provides mods, LocalSys provides sys, LocalLook provides glass, LocalThemeTop provides if (glass.skin != Skin.ORIGINAL) CinematicThemeEngine.ground(glass.skin, false) else theme.top) { if (passes) { val p = Opening.paint; val top = LocalThemeTop.current; val main = MaterialTheme.colorScheme.primary; androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { themePaper(p?.first ?: top, p?.second ?: main, p?.third ?: false) } } else LockFace(cfg, city, ::cut, under = under) { open { } } }
             }
         }
     }
@@ -95,8 +101,8 @@ class LockActivity : ComponentActivity() {
     /** Android opens its own lock; [then] follows only when it was opened. */
     private fun open(then: () -> Unit) {
         val guard = getSystemService(KeyguardManager::class.java)
-        if (!guard.isKeyguardLocked) { then(); finish(); overridePendingTransition(0, if (seamless) 0 else android.R.anim.fade_out); return }
-        guard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { then(); finish() } })
+        if (!guard.isKeyguardLocked) { then(); finish(); overridePendingTransition(0, if (seamless || passes) 0 else android.R.anim.fade_out); return }
+        guard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { then(); finish(); if (passes) overridePendingTransition(0, 0) }; override fun onDismissCancelled() { passes = false } })
     }
     private fun cut(k: LockCut) { when (k) {
         // Android has a camera for the lock screen, which shows no pictures from before
@@ -135,7 +141,7 @@ fun LockMini(look: LockLook, picture: String, modifier: Modifier) = Box(modifier
 
 /** The whole lock screen, the same in the editor and in front of the lock. */
 @Composable
-fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() -> Unit)? = null, /** Room taken by the editor at the right */ inset: androidx.compose.ui.unit.Dp = 0.dp, /** The tab that waits behind */ under: ImageBitmap? = null, /** The greeting follows: wallpaper and clock wait on their place for it */ greets: Boolean = false, open: () -> Unit) {
+fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() -> Unit)? = null, /** Room taken by the editor at the right */ inset: androidx.compose.ui.unit.Dp = 0.dp, /** The tab that waits behind */ under: ImageBitmap? = null, open: () -> Unit) {
     val look = cfg.look; val t = tintOf(LocalMods.current.lock.let { if (it == Tone.LIGHT) it else Tone.DARK }); val accent = Color(look.accent).let { if (it.alpha == 0f) tintOf(Tone.DARK).accent else it }
     val now = rememberTime(); val x = look.place % 3
     WeatherUpdates(city)
@@ -143,17 +149,17 @@ fun LockFace(cfg: LockConfig, city: String, cut: (LockCut) -> Unit, hold: (() ->
     val speed = remember { androidx.compose.ui.input.pointer.util.VelocityTracker() }
     Box(Modifier.fillMaxSize().background(Color.Black).semantics { contentDescription = say("CinematicOS lock screen", "Skrin kunci CinematicOS") }
         .pointerInput(Unit) { detectTapGestures(onLongPress = { held?.invoke() }) }
-        .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { val v = speed.calculateVelocity().y; scope.launch { if (pull.value < -110.dp.toPx() || v < -900.dp.toPx() && pull.value < -20.dp.toPx()) { if (!greets) pull.animateTo(-size.height.toFloat(), spring(.92f, 300f), v); go(); kotlinx.coroutines.delay(1200) }; pull.animateTo(0f, spring(.72f, 260f)) } }, onDragCancel = { scope.launch { pull.animateTo(0f) } }) { c, d -> c.consume(); speed.addPosition(c.uptimeMillis, c.position); scope.launch { pull.snapTo((pull.value + d).coerceIn(-size.height.toFloat(), 0f)) } } }) {
+        .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { val v = speed.calculateVelocity().y; scope.launch { if (pull.value < -110.dp.toPx() || v < -900.dp.toPx() && pull.value < -20.dp.toPx()) { pull.animateTo(-size.height.toFloat(), spring(.92f, 300f), v); go(); kotlinx.coroutines.delay(1200) }; pull.animateTo(0f, spring(.72f, 260f)) } }, onDragCancel = { scope.launch { pull.animateTo(0f) } }) { c, d -> c.consume(); speed.addPosition(c.uptimeMillis, c.position); scope.launch { pull.snapTo((pull.value + d).coerceIn(-size.height.toFloat(), 0f)) } } }) {
         // The tab behind comes nearer while the face is lifted off it
         if (under != null) Image(under, null, Modifier.fillMaxSize().graphicsLayer { val p = (-pull.value / size.height).coerceIn(0f, 1f); val s = .84f + .16f * p; scaleX = s; scaleY = s; alpha = .35f + .65f * p; rotationX = 9f * (1f - p); cameraDistance = 14f }, contentScale = ContentScale.FillBounds)
         Box(Modifier.fillMaxSize().then(if (under == null) Modifier else Modifier.graphicsLayer { translationY = pull.value; val p = (-pull.value / size.height).coerceIn(0f, 1f); if (p > 0f) { clip = true; shape = RoundedCornerShape((44 * minOf(1f, p * 5f)).dp) } })) { LockWall(look.paper, cfg.picture, cfg.moves); Box(Modifier.fillMaxSize().background(lockShade)) }
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(end = inset).graphicsLayer { val p = if (greets) 0f else (-pull.value / size.height).coerceIn(0f, 1f); val e = 1f - (1f - p) * (1f - p); transformOrigin = TransformOrigin(1f, 0f); val s = 1f - .88f * e; scaleX = s; scaleY = s; translationY = 10.dp.toPx() * e; alpha = if (p > .8f) (1f - p) * 5f else 1f }) { val wide = maxWidth + inset > maxHeight
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(end = inset).graphicsLayer { val p = (-pull.value / size.height).coerceIn(0f, 1f); val e = 1f - (1f - p) * (1f - p); transformOrigin = TransformOrigin(1f, 0f); val s = 1f - .88f * e; scaleX = s; scaleY = s; translationY = 10.dp.toPx() * e; alpha = if (p > .8f) (1f - p) * 5f else 1f }) { val wide = maxWidth + inset > maxHeight
             LockTime(cfg, wide, Modifier.fillMaxSize().padding(horizontal = if (wide) 56.dp else 36.dp).padding(top = 60.dp, bottom = 190.dp)) }
         if (look.depth) Box(Modifier.fillMaxSize().graphicsLayer { translationY = if (under != null) pull.value else 0f; alpha = (1f + pull.value / size.height * 3f).coerceIn(0f, 1f) }) { LockFront(look.paper, cfg.moves) }
         // The panes take the glass of the launcher, or one of their own
         val shared = LocalLook.current; val own = if (cfg.glass == 0) shared.copy(style = Style.GLASS) else shared.copy(style = Style.GLASS, kind = GlassKind.entries[cfg.glass - 1])
         CompositionLocalProvider(LocalLook provides own, LocalBehind provides rememberSoft(if (look.paper == "own") (if (cfg.picture.isEmpty()) "room" else "own:" + cfg.picture) else look.paper, Color(0x33000000))) {
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(end = inset).graphicsLayer { translationY = pull.value * .4f; alpha = 1f + pull.value / size.height * (if (greets) 4f else 1.4f) }) {
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(end = inset).graphicsLayer { translationY = pull.value * .4f; alpha = 1f + pull.value / size.height * 1.4f }) {
             val wide = maxWidth + inset > maxHeight; val edge = if (wide) 56.dp else 36.dp
             Row(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 22.dp), Arrangement.SpaceBetween) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ModIcon("locked", 17.dp, Color.White.copy(alpha = .8f)); Say(say("CinematicOS lock screen", "Skrin kunci CinematicOS"), 14, Color.White.copy(alpha = .8f)) }; StatusMarks(now.format(DateTimeFormatter.ofPattern("HH:mm")), Color.White) }
             if (cfg.notes > 0 && inset == 0.dp) { val hide = LocalSys.current.hide; val c = LocalContext.current; val muted = LocalSys.current.muted
