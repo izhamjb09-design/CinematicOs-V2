@@ -271,6 +271,13 @@ elif [ "$FOCUS" = v87b ]; then
 for s in Ikon "Tulisan besar" Neon; do press Tetapan 0 3; press Personalisasi 0 2; press "Personalisasi.*" 2 2; seek "Gaya tab, .*"; press "$s" 0 2; shot "s_$(echo $s | tr -dc a-zA-Z)" 0; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan" /tmp/u.xml || break; done; press Filem 0 6; shot "c_$(echo $s | tr -dc a-zA-Z)" 1; done
 press "App seterusnya" 0 4; shot c_nx 0; press Muzik 0 3; press Utama 0 2; shot c_home 0
 press Tetapan 0 3; press Personalisasi 0 2; press "Utama dan ikon" 0 2; press "Nama app, .*" 0 2; press "Dalam kad" 0 2; press "Bentuk kad, .*" 0 2; shot d_form 0; look; grep -o 'text="[^"]*4:3[^"]*"' /tmp/u.xml | head -2 | sed 's/^/LQ note /'; press ".*4:3.*" 0 2; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan" /tmp/u.xml || break; done; press Aplikasi 0 4; shot d_43 0
+elif [ "$FOCUS" = v88 ]; then
+gfx(){ adb shell dumpsys gfxinfo $P reset >/dev/null; eval "$2"; sleep 1; echo "LQ note scroll $1: $(adb shell dumpsys gfxinfo $P | grep -E 'Total frames|50th|90th|95th|99th' | grep -v gpu | tr -d '\r' | sed 's/^ *//; s/ percentile//; s/Total frames rendered/frames/' | tr '\n' ' ')"; }
+fl(){ for i in 1 2 3; do adb shell input swipe 700 620 700 260 180; sleep 1; done; for i in 1 2 3; do adb shell input swipe 700 260 700 620 180; sleep 1; done; }
+dr(){ adb shell input swipe 700 620 700 200 1500; sleep 1; adb shell input swipe 700 200 700 620 1500; sleep 1; }
+tab Aplikasi; sleep 3; shot k_a1 0; fl; for r in 1 2; do gfx "apps fling" fl; gfx "apps drag" dr; done; adb shell input swipe 700 620 700 300 250; shot k_a2 1
+tab Utama; sleep 2; fl; gfx "home fling" fl; tab Filem; sleep 8; fl; gfx "movies fling" fl; press Tetapan 0 3; press Notifikasi 0 2; fl; gfx "settings fling" fl; gfx "settings drag" dr; adb shell input swipe 700 620 700 400 250; shot k_s 1
+adb shell cmd package compile -m speed-profile -f $P | tail -1; adb shell dumpsys package $P | grep -A3 "Dexopt state" | tail -2 | sed 's/^/LQ note /'; adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v86 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 640x400 --bit-rate 2500000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
