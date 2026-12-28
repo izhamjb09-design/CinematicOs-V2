@@ -112,7 +112,7 @@ fun lockQuestion(c: Context, name: String): Intent? { val k = c.getSystemService
 
 private class Fixable(val name: String, val why: String, val ok: Boolean, val fix: Intent)
 @Composable
-fun HelpersPage(h: SetHost) { val c = LocalContext.current; val x = Helpers.now; fun save(n: HelpConfig) = Helpers.save(c, n); val t = tintOf(Tone.FOLLOW); var tick by remember { mutableIntStateOf(0) }; WhileVisible(Unit) { while (true) { delay(1500); tick++ } }
+fun HelpersPage(h: SetHost) { val c = LocalContext.current; val x = Helpers.now; fun save(n: HelpConfig) { Helpers.save(c, n) }; var tick by remember { mutableIntStateOf(0) }; WhileVisible(Unit) { while (true) { delay(1500); tick++ } }
     SetGroup(say("On Home and in Apps", "Di Utama dan Apps"), SetKind.OWN) {
         PanelSwitch(say("Card of the day", "Kad harian"), say("Date, weather, aircond, messages, alarm", "Tarikh, cuaca, aircond, mesej, penggera"), x.daily) { save(x.copy(daily = it)) }
         PanelSwitch(say("The bedroom follows the time of day", "Bilik ikut masa"), say("Day, sunset 18:30, night 19:45, lights low 22:30", "Siang, senja 18:30, malam 19:45, lampu malap 22:30"), x.room) { save(x.copy(room = it)) }
@@ -129,7 +129,7 @@ fun HelpersPage(h: SetHost) { val c = LocalContext.current; val x = Helpers.now;
         val safe = remember(tick) { c.getSystemService(KeyguardManager::class.java).isDeviceSecure }; var more by remember { mutableStateOf(false) }
         if (!safe) PanelRow(say("Set a screen lock first", "Tetapkan kunci skrin dahulu"), say("Without a PIN there is nothing to ask for", "Tanpa PIN, tiada apa untuk disahkan")) { runCatching { c.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) } }
         else { h.apps.filter { more || it.pkg in x.locked }.forEach { a -> PanelSwitch(a.name, "", a.pkg in x.locked) { save(x.copy(locked = if (it) x.locked + a.pkg else x.locked - a.pkg)) } }; PanelRow(if (more) say("Show only the locked ones", "Tunjuk yang dikunci sahaja") else say("Choose apps", "Pilih app"), "${x.locked.size}") { more = !more } } }
-    val checks = remember(tick) { fun own(a: String) = Intent(a, android.net.Uri.parse("package:" + c.packageName)); listOf(
+    val checks = remember(tick) { val own = { a: String -> Intent(a, android.net.Uri.parse("package:" + c.packageName)) }; listOf(
         Fixable(say("Notifications", "Notifikasi"), say("Panel, music, message card", "Panel, muzik, kad mesej"), MediaListener.service != null, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)), Fixable(say("Change settings", "Ubah tetapan"), say("Brightness and rotation", "Kecerahan dan pusingan"), Settings.System.canWrite(c), own(Settings.ACTION_MANAGE_WRITE_SETTINGS)),
         Fixable(say("Do Not Disturb", "Jangan Ganggu"), say("Silent mode and scenes", "Mod senyap dan scene"), c.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)), Fixable(say("Accessibility", "Kebolehcapaian"), say("Swipes from the top, drop over apps", "Swipe dari atas, titisan atas app"), EdgeGuard.enabled(c), Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
         Fixable(say("Use of apps", "Penggunaan app"), say("Most used today", "Paling kerap hari ini"), hasUsageAccess(c), Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)), Fixable(say("Default launcher", "Launcher utama"), say("Home button opens CinematicOS", "Butang Home buka CinematicOS"), VirtualAppBridge.home, Intent(Settings.ACTION_HOME_SETTINGS))) }
