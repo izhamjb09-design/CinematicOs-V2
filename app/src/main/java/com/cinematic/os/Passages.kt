@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import android.view.PixelCopy
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -43,23 +44,23 @@ import kotlinx.coroutines.launch
 
 /* Ways in and out: how pages, panels and tabs come and go. Only shifted, turned, scaled and clipped, so nothing is measured again on the way. */
 
-fun wayName(w: Way) = when (w) { Way.DOOR -> say("Door", "Pintu"); Way.SLIDE -> say("Slide", "Luncur"); Way.ZOOM -> "Zoom"; Way.DROP -> say("Water drop", "Titisan air"); Way.FLIP -> say("Flip", "Selak"); Way.BLUR -> say("Blur", "Kabur"); Way.CUBE -> say("Cube", "Kiub"); Way.STACK -> say("Stack", "Susun") }
+fun wayName(w: Pass) = when (w) { Pass.DOOR -> say("Door", "Pintu"); Pass.SLIDE -> say("Slide", "Luncur"); Pass.ZOOM -> "Zoom"; Pass.DROP -> say("Water drop", "Titisan air"); Pass.FLIP -> say("Flip", "Selak"); Pass.BLUR -> say("Blur", "Kabur"); Pass.CUBE -> say("Cube", "Kiub"); Pass.STACK -> say("Stack", "Susun") }
 
 /** The page while it is on its way. [k] runs from 0, away, to 1, there. [from]: -1 comes from the left, 1 from the right, 0 from above. */
-fun GraphicsLayerScope.travel(way: Way, k: Float, from: Float, start: Offset? = null) { val a = 1f - k; val part = k.coerceIn(0f, 1f); if (a == 0f) return; cameraDistance = 16f
+fun GraphicsLayerScope.travel(way: Pass, k: Float, from: Float, start: Offset? = null) { val a = 1f - k; val part = k.coerceIn(0f, 1f); if (a == 0f) return; cameraDistance = 16f
     when (way) {
-        Way.DOOR -> if (from == 0f) { transformOrigin = TransformOrigin(.5f, 0f); rotationX = -72f * a; val s = 1f - .08f * a; scaleX = s; scaleY = s; alpha = (part * 1.7f).coerceAtMost(1f) } else { transformOrigin = TransformOrigin(if (from < 0) 0f else 1f, .5f); rotationY = 58f * a * from; alpha = (part * 1.7f).coerceAtMost(1f) }
-        Way.SLIDE -> { translationX = size.width * .16f * a * from; if (from == 0f) translationY = -size.height * .14f * a; rotationY = -10f * a * from; val s = 1f - .07f * a; scaleX = s; scaleY = s; alpha = part }
-        Way.ZOOM -> { val s = 1f - .3f * a; scaleX = s; scaleY = s; alpha = part }
-        Way.DROP -> { val at = start ?: Offset(size.width / 2, 0f); val far = hypot(maxOf(at.x, size.width - at.x), maxOf(at.y, size.height - at.y)); clip = true; shape = GenericShape { _, _ -> addOval(Rect(at, far * k.coerceAtLeast(0f) + 1f)) } }
-        Way.FLIP -> { rotationY = 88f * a * if (from == 0f) 1f else from; val s = 1f - .12f * a; scaleX = s; scaleY = s; alpha = if (part < .04f) 0f else 1f }
-        Way.BLUR -> { val s = 1f + .1f * a; scaleX = s; scaleY = s; alpha = part; if (android.os.Build.VERSION.SDK_INT >= 31 && a > .02f) renderEffect = BlurEffect(38f * a + .1f, 38f * a + .1f, TileMode.Clamp) }
-        Way.CUBE -> { val f = if (from == 0f) 1f else from; transformOrigin = TransformOrigin(if (f < 0) 1f else 0f, .5f); translationX = size.width * a * f; rotationY = 74f * a * f; alpha = (part * 3f).coerceAtMost(1f) }
-        Way.STACK -> { translationY = size.height * .42f * a; val s = 1f - .1f * a; scaleX = s; scaleY = s; alpha = (part * 1.6f).coerceAtMost(1f) } } }
+        Pass.DOOR -> if (from == 0f) { transformOrigin = TransformOrigin(.5f, 0f); rotationX = -72f * a; val s = 1f - .08f * a; scaleX = s; scaleY = s; alpha = (part * 1.7f).coerceAtMost(1f) } else { transformOrigin = TransformOrigin(if (from < 0) 0f else 1f, .5f); rotationY = 58f * a * from; alpha = (part * 1.7f).coerceAtMost(1f) }
+        Pass.SLIDE -> { translationX = size.width * .16f * a * from; if (from == 0f) translationY = -size.height * .14f * a; rotationY = -10f * a * from; val s = 1f - .07f * a; scaleX = s; scaleY = s; alpha = part }
+        Pass.ZOOM -> { val s = 1f - .3f * a; scaleX = s; scaleY = s; alpha = part }
+        Pass.DROP -> { val at = start ?: Offset(size.width / 2, 0f); val far = hypot(maxOf(at.x, size.width - at.x), maxOf(at.y, size.height - at.y)); clip = true; shape = GenericShape { _, _ -> addOval(Rect(at, far * k.coerceAtLeast(0f) + 1f)) } }
+        Pass.FLIP -> { rotationY = 88f * a * if (from == 0f) 1f else from; val s = 1f - .12f * a; scaleX = s; scaleY = s; alpha = if (part < .04f) 0f else 1f }
+        Pass.BLUR -> { val s = 1f + .1f * a; scaleX = s; scaleY = s; alpha = part; if (android.os.Build.VERSION.SDK_INT >= 31 && a > .02f) renderEffect = BlurEffect(38f * a + .1f, 38f * a + .1f, TileMode.Clamp) }
+        Pass.CUBE -> { val f = if (from == 0f) 1f else from; transformOrigin = TransformOrigin(if (f < 0) 1f else 0f, .5f); translationX = size.width * a * f; rotationY = 74f * a * f; alpha = (part * 3f).coerceAtMost(1f) }
+        Pass.STACK -> { translationY = size.height * .42f * a; val s = 1f - .1f * a; scaleX = s; scaleY = s; alpha = (part * 1.6f).coerceAtMost(1f) } } }
 
 /** Shows [content] while [open], and lets it go the way it came. */
 @Composable
-fun Passage(open: Boolean, way: Way, from: Float = 0f, start: Offset? = null, content: @Composable () -> Unit) { val moves = LocalMoves.current; val k = remember { Animatable(if (open) 1f else 0f) }; var here by remember { mutableStateOf(open) }
+fun Passage(open: Boolean, way: Pass, from: Float = 0f, start: Offset? = null, content: @Composable () -> Unit) { val moves = LocalMoves.current; val k = remember { Animatable(if (open) 1f else 0f) }; var here by remember { mutableStateOf(open) }
     if (open && !here) here = true
     LaunchedEffect(open) { if (open) { if (moves.still) k.snapTo(1f) else k.animateTo(1f, if (moves.level == Moving.FULL) spring(.84f, 260f) else tween(170)) } else if (here) { if (moves.still) k.snapTo(0f) else k.animateTo(0f, tween(if (moves.level == Moving.FULL) 230 else 120, easing = FastOutLinearInEasing)); here = false } }
     if (here) Box(Modifier.fillMaxSize().graphicsLayer { if (moves.travels) travel(way, k.value, from, start) else alpha = k.value.coerceIn(0f, 1f) }) { content() } }
@@ -129,7 +130,7 @@ fun BoxScope.MessageCard(look: GlassLook, covered: Boolean) { val c = LocalConte
         if (whole) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { @Composable fun key(name: String, main: Boolean, run: () -> Unit) = Box(Modifier.weight(1f).height(46.dp).clip(CircleShape).background(if (main) accent else ink.copy(alpha = .12f)).clickable { run() }, Alignment.Center) { Say(name, 15, if (main) MaterialTheme.colorScheme.onPrimary else ink, weight = FontWeight.SemiBold) }
             if (n.isClearable) key(say("Dismiss", "Buang"), false) { MediaListener.service?.cancelNotification(n.key); leave() }; key(say("Open", "Buka"), true) { if (openNotification(c, n)) leave() } } }
 }
-private fun Modifier.animateContentSizeSoft() = this.then(androidx.compose.animation.run { Modifier.animateContentSize(spring(.82f, 380f)) })
+private fun Modifier.animateContentSizeSoft() = this.then(Modifier.animateContentSize(spring(.82f, 380f)))
 @Composable private fun LocalLifecycle(): Boolean { val o = androidx.lifecycle.compose.LocalLifecycleOwner.current; var on by remember { mutableStateOf(true) }; DisposableEffect(o) { val w = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) on = true else if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) on = false }; o.lifecycle.addObserver(w); onDispose { o.lifecycle.removeObserver(w) } }; return on }
 
 // ---- Settings of the ways ----
@@ -142,7 +143,7 @@ fun WaysGroup(l: GlassLook, save: (GlassLook) -> Unit) { val t = tintOf(Tone.FOL
     SetGroup(say("Transitions", "Peralihan"), SetKind.OWN, say("Cube, Flip and Blur ask the most of the tablet. Blur is a soft fade on Android 10 and 11.", "Kiub, Selak dan Kabur paling berat untuk tablet. Kabur jadi pudar lembut pada Android 10 dan 11.")) {
         GlideChoice(PARTS.map { it.second }, part, Modifier.padding(vertical = 8.dp), t.ink, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { part = it }
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(150.dp).clip(RoundedCornerShape(22.dp)).background(t.ink.copy(alpha = .08f)), Alignment.Center) { Box(Modifier.size(210.dp, 118.dp).graphicsLayer { travel(tried, k.value, if (key == "tab") 1f else 0f) }.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, t.deep))), Alignment.Center) { Say(wayName(tried), 17, Color.White, weight = FontWeight.SemiBold) } }
-        Way.entries.chunked(4).forEach { row -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(10.dp)) { row.forEach { w -> val on = w == now
+        Pass.entries.chunked(4).forEach { row -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(10.dp)) { row.forEach { w -> val on = w == now
             Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .34f) else t.ink.copy(alpha = .08f)).then(if (on) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier).clickable { save(l.with(key, w)); tried = w; tries++ }.semantics { selected = on }.padding(horizontal = 12.dp), Arrangement.Center, Alignment.CenterVertically) { Say(wayName(w), 14, t.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium) } } } } }
     SetGroup(say("Card for new messages", "Kad mesej baharu"), SetKind.OWN, say("Shows only while CinematicOS is in front. Android and HarmonyOS keep their own cards over other apps.", "Hanya keluar semasa CinematicOS di hadapan. Dalam app lain, Android dan HarmonyOS guna kad sendiri.")) {
         PanelSwitch(say("Show the card", "Tunjuk kad"), "", l.pop) { save(l.copy(pop = it)) }

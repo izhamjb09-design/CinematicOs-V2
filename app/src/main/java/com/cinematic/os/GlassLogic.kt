@@ -7,7 +7,7 @@ package com.cinematic.os
 
 enum class GlassKind { FROST, CLEAR, TINT }
 /** How something comes and goes. */
-enum class Way { DOOR, SLIDE, ZOOM, DROP, FLIP, BLUR, CUBE, STACK }
+enum class Pass { DOOR, SLIDE, ZOOM, DROP, FLIP, BLUR, CUBE, STACK }
 enum class Shade { THEME, SYSTEM, DARK, LIGHT, TIME }
 /** Liquid glass or plain cards. Everything else, functions and places, is the same in both. */
 enum class Style { GLASS, CLASSIC }
@@ -37,9 +37,9 @@ data class GlassLook(val kind: GlassKind = GlassKind.CLEAR, /** All three in per
     val style: Style = Style.GLASS, val scheme: Int = 0, /** How much of the wallpaper comes through, in percent */ val through: Int = 100, val shadow: Int = 40,
     /** Percent of the usual speed of every movement */ val speed: Int = 100, /** Size of the words in percent */ val words: Int = 100, /** An accent colour of the person's own as ARGB, 0 none */ val accent: Int = 0,
     /** Water drop when an app opens; light while it loads: 0 never, 1 heavy apps, 2 all; water over the album for the next song */ val open: Boolean = true, val load: Int = 1, val song: Boolean = true, /** The pictures follow the tilt of the tablet: 0 off, 1 soft, 2 strong */ val tilt: Int = 1,
-    /** Ways chosen for tab, settings, control, notes and search */ val ways: Map<String, Way> = emptyMap(), /** A card for new messages, the page tipping back behind it, and how many seconds it stays */ val pop: Boolean = true, val popTip: Boolean = true, val popStay: Int = 5) {
-    fun way(part: String) = ways[part] ?: if (part == "tab") Way.SLIDE else Way.DOOR
-    fun with(part: String, way: Way) = copy(ways = ways + (part to way))
+    /** Ways chosen for tab, settings, control, notes and search */ val ways: Map<String, Pass> = emptyMap(), /** A card for new messages, the page tipping back behind it, and how many seconds it stays */ val pop: Boolean = true, val popTip: Boolean = true, val popStay: Int = 5) {
+    fun way(part: String) = ways[part] ?: if (part == "tab") Pass.SLIDE else Pass.DOOR
+    fun with(part: String, way: Pass) = copy(ways = ways + (part to way))
     val classic get() = style == Style.CLASSIC
     fun encode() = listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt, "ways" to ways.entries.joinToString(",") { it.key + ":" + it.value.name }, "pop" to bit(pop), "tip" to bit(popTip), "stay" to popStay, "clear" to 1).joinToString("\n") { "${it.first}=${it.second}" }
     fun light(theme: Boolean, hour: Int, system: Boolean = false) = when (shade) { Shade.THEME -> theme; Shade.SYSTEM -> system; Shade.DARK -> false; Shade.LIGHT -> true; Shade.TIME -> hour in 7..18 }
@@ -52,7 +52,7 @@ data class GlassLook(val kind: GlassKind = GlassKind.CLEAR, /** All three in per
             // Looks saved before the clear glass existed start with it once; the choice is free again after that
             return GlassLook(if (v["clear"] == null) d.kind else GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, num("blur", d.blur, 0..100), num("body", d.body, 0..100), num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
                 on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0, on("open", true), num("load", 1, 0..2), on("song", true), num("tilt", 1, 0..2),
-                v["ways"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); Way.entries.find { it.name == p.getOrNull(1) }?.let { p[0] to it } }.toMap(), on("pop", true), on("tip", true), num("stay", 5, 3..15))
+                v["ways"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); Pass.entries.find { it.name == p.getOrNull(1) }?.let { p[0] to it } }.toMap(), on("pop", true), on("tip", true), num("stay", 5, 3..15))
         }
     }
 }
