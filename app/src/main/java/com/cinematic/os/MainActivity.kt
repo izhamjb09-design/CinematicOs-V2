@@ -428,7 +428,7 @@ class MainActivity : ComponentActivity() {
         DepthWallpaper(vp, { touchAt }, prefs.wall)
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (sys.player == 8 && !look.classic) PosterBackdrop() else MusicTabWallpaper() }
-        AnimatedVisibility(tab == "Home" && mods.room, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (look.home == "room") { RoomBackdrop(); RoomLife() } else HomePaper(look.home) }
+        AnimatedVisibility(tab == "Home" && mods.room, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (isRoom(look.home)) { RoomBackdrop(); RoomLife() } else HomePaper(look.home) }
         AnimatedVisibility(tab == "Apps" || tab == "Gaming", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { WallPage(look.wall) {} }
         val streaming = remember(shown, prefs.videoAdd, prefs.videoRemove) { shown.filter(prefs::isVideo) }
         val streams = rememberStreams(this@MainActivity, tab == "Movies", prefs.movie, streaming)

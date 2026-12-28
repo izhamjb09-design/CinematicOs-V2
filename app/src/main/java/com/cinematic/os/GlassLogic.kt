@@ -16,11 +16,14 @@ val SCHEMES = listOf(Scheme("Graphite", "Grafit", listOf(0x16181C, 0x22252B, 0x3
 
 /** [front]: the picture has a part of its own that can stand before the clock of the lock screen. */
 class Paper(val id: String, private val en: String, private val ms: String, val front: Boolean, val painted: Boolean = true) { val name get() = say(en, ms) }
-val PAPERS = listOf(Paper("room", "Bedroom", "Bilik", false, false), Paper("silk", "Silk", "Sutera", true), Paper("ocean", "Lagoon", "Lagun", true), Paper("graphite", "Graphite", "Grafit", true), Paper("rose", "Rose", "Mawar", true),
+val PAPERS = listOf(Paper("room", "Bedroom", "Bilik tidur", false, false), Paper("r_kl", "KL at night", "KL waktu malam", false), Paper("r_dusk", "KL at sunset", "KL waktu senja", false), Paper("r_dim", "KL, lights low", "KL, lampu malap", false), Paper("r_cosy", "Bedroom, lights low", "Bilik tidur, lampu malap", false),
+    Paper("silk", "Silk", "Sutera", true), Paper("ocean", "Lagoon", "Lagun", true), Paper("graphite", "Graphite", "Grafit", true), Paper("rose", "Rose", "Mawar", true),
     Paper("peak", "Snow peak", "Puncak salji", true), Paper("dunes", "Dunes", "Bukit pasir", true), Paper("planet", "Planet", "Planet", true), Paper("forest", "Misty pines", "Pokok berkabus", true), Paper("orbs", "Drops", "Titisan", true),
     Paper("aurora", "Northern lights", "Aurora", true), Paper("moon", "Full moon", "Bulan penuh", true), Paper("palms", "Palms", "Pokok palma", true), Paper("city", "Blue hour", "Bandar senja", true), Paper("retro", "Retro sun", "Matahari retro", true), Paper("bloom", "Bloom", "Kelopak", true),
     Paper("ink", "Ink and gold", "Dakwat emas", false), Paper("contour", "Contours", "Kontur", false), Paper("haze", "Soft haze", "Warna lembut", false),
     Paper("night", "Moonlight", "Malam", false, false), Paper("mist", "Mist", "Kabus", false, false), Paper("theme", "Theme colours", "Warna tema", false, false))
+/** The bedrooms. They take on the light of the aircond's temperature. */
+fun isRoom(id: String) = id == "room" || id.startsWith("r_")
 fun paper(id: String) = PAPERS.find { it.id == id }
 /** "own:" and an address: a picture of the person. */
 fun paperOk(id: String) = id.startsWith("own:") || paper(id) != null

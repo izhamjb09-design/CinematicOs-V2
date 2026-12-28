@@ -85,7 +85,11 @@ object Walls {
                 id.startsWith("own:") -> if (part == Part.FRONT || part == Part.SMALLFRONT) null else ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, Uri.parse(id.drop(4)))) { d, info, _ ->
                     val s = c.resources.displayMetrics; val k = if (small) 400f / info.size.width else maxOf(s.widthPixels.toFloat() / info.size.width, s.heightPixels.toFloat() / info.size.height)
                     if (k < 1f) d.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1)); if (small) d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
-                id == "room" -> if (part == Part.FRONT || part == Part.SMALLFRONT) null else BitmapFactory.decodeResource(c.resources, R.drawable.room, hard(small).apply { if (small) inSampleSize = 4 })
+                isRoom(id) && !small -> if (part == Part.FRONT) null else { val from = if (id == "room") ImageDecoder.createSource(c.resources, R.drawable.room) else ImageDecoder.createSource(c.assets, "walls/$id.jpg")
+                    // The files are 3840 points wide. They are read as large as this screen shows them, with room for the tilt
+                    ImageDecoder.decodeBitmap(from) { d, info, _ -> val s = c.resources.displayMetrics; val k = maxOf(maxOf(s.widthPixels, s.heightPixels).toFloat() / info.size.width, minOf(s.widthPixels, s.heightPixels).toFloat() / info.size.height) * 1.08f
+                        if (k < 1f) d.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt()) } }
+                id == "room" -> if (part == Part.SMALLFRONT) null else BitmapFactory.decodeResource(c.resources, R.drawable.room, hard(small).apply { inSampleSize = 8 })
                 paper(id)?.painted != true || (part == Part.FRONT || part == Part.SMALLFRONT) && paper(id)?.front != true -> null
                 else -> c.assets.open("walls/" + when (part) { Part.FULL -> "$id.jpg"; Part.SMALL -> "s_$id.jpg"; Part.FRONT -> "${id}_f.webp"; Part.SMALLFRONT -> "s_${id}_f.webp" }).use { BitmapFactory.decodeStream(it, null, hard(small)) }
             }
@@ -241,16 +245,16 @@ fun Modifier.fadeEdges(before: () -> Float, after: () -> Float, zone: Dp = 40.dp
 private val motes = List(16) { val r = kotlin.random.Random(it * 17 + 3); floatArrayOf(r.nextFloat(), .3f + r.nextFloat() * .55f, .5f + r.nextFloat(), r.nextFloat(), 1f + r.nextFloat() * 1.4f) }
 /** The two lamps breathe and a little dust floats in their light. Stands still with everything else, and stops while the page is scrolled away. */
 @Composable
-fun RoomLife() { if (!alive()) return; val loop = rememberSlowLoop(24_000, true) ?: return
+fun RoomLife() { if (!alive()) return; val home = LocalLook.current.home; val loop = rememberSlowLoop(24_000, true) ?: return
     Canvas(Modifier.fillMaxSize()) { val p = Room.part(density); if (p >= 1f) return@Canvas; val at = Room.place(1920, 1205, size.width, size.height); val up = Room.scroll() * .3f; val v = loop.value; val k = (1f - p) * (if (Climate.state.on || Climate.chill == 0f) 1f else .6f)
-        listOf(.189f to 0f, .639f to .4f).forEach { (x, d) -> val o = Offset(at[0] + at[2] * x, at[1] + at[3] * .45f - up); val b = wave((v * 4 + d) % 1f); val r = at[2] * (.10f + .018f * b); val c = lerp(Color(0xFFFFCF8A), Color(0xFF9FD8FF), Climate.chill)
+        if (home == "room" || home == "r_cosy") listOf(.189f to 0f, .639f to .4f).forEach { (x, d) -> val o = Offset(at[0] + at[2] * x, at[1] + at[3] * .45f - up); val b = wave((v * 4 + d) % 1f); val r = at[2] * (.10f + .018f * b); val c = lerp(Color(0xFFFFCF8A), Color(0xFF9FD8FF), Climate.chill)
             drawCircle(Brush.radialGradient(listOf(c.copy(alpha = (.2f + .12f * b) * k), Color.Transparent), o, r), r, o, blendMode = BlendMode.Plus) }
         motes.forEach { m -> val q = (v * (if (m[2] > 1f) 2 else 1) + m[3]) % 1f; val a = sin(q * PI.toFloat()) * .55f * k; drawCircle(Color(0xFFFFF1D6).copy(alpha = a), m[4].dp.toPx(), Offset((m[0] + q * .05f) * size.width, (m[1] - q * .2f) * size.height - up)) } } }
 
 /** All wallpapers to choose from, and a picture of the person's own. */
 @Composable
-fun WallChoice(now: String, own: () -> Unit, pick: (String) -> Unit) = androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-    items(PAPERS.size + 1) { i -> val line = Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)); val p = PAPERS.getOrNull(i - 1); val on = if (p == null) now.startsWith("own:") && now.length > 4 else p.id == now
-        androidx.compose.foundation.layout.Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { if (p == null) own() else pick(p.id) }, androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp), androidx.compose.ui.Alignment.CenterHorizontally) {
+fun WallChoice(now: String, own: (() -> Unit)?, list: List<Paper> = PAPERS, pick: (String) -> Unit) = androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+    val o = if (own == null) 0 else 1; items(list.size + o) { i -> val line = Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)); val p = list.getOrNull(i - o); val on = if (p == null) now.startsWith("own:") && now.length > 4 else p.id == now
+        androidx.compose.foundation.layout.Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { if (p == null) own?.invoke() else pick(p.id) }, androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp), androidx.compose.ui.Alignment.CenterHorizontally) {
             Box(Modifier.size(124.dp, 78.dp).clip(RoundedCornerShape(16.dp)).then(if (on) line else Modifier), androidx.compose.ui.Alignment.Center) { if (p != null) PaperPicture(p.id, small = true) else { if (on) PaperPicture(now, small = true) else Box(Modifier.fillMaxSize().background(LocalContentColor.current.copy(alpha = .1f))); LineIcon("plus") } }
             androidx.compose.material3.Text(p?.name ?: say("Your picture", "Gambar awak"), style = MaterialTheme.typography.labelSmall) } } }

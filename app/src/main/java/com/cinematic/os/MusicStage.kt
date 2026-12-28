@@ -405,7 +405,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     val controls = track?.player?.transportControls
     val playing = track?.playing == true
     val shuffle = track?.custom("shuffle"); val repeat = track?.custom("repeat")
-    val play = { if (playing) MusicWake.pause(track?.player) else MusicWake.play(context, track?.player, app?.pkg) { app?.let(openApp) }; Unit }
+    val play = { if (playing) MusicWake.pause(track?.player) else MusicWake.play(context, track?.player, app?.pkg, app?.let { a -> { openApp(a) } }); Unit }
     val word = if (playing) tr("Pause") else tr("Play")
     @Composable fun key(icon: String, label: String, on: Boolean, size: Dp = 26.dp, click: () -> Unit) = IconButton(click, Modifier.size(if (wide) 52.dp else 46.dp).semantics { contentDescription = label }, enabled = on) { LineIcon(icon, if (on) ink else ink.copy(alpha = .35f), size) }
     @Composable fun before() = key("prev", tr("Previous"), controls != null) { SongNow.onward = false; controls?.skipToPrevious() }
