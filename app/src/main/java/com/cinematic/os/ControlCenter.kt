@@ -233,7 +233,7 @@ internal fun TileGrid(tiles: List<Pair<String, Tool>>, layout: CcLayout, full: D
                     }
                 }.semantics(mergeDescendants = true) { contentDescription = t.name + if (t.state.isEmpty()) "" else ", " + t.state; role = Role.Button; onClick { act(id); true }; onLongClick { hold(id); true } }) {
                 if (round != null) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-                    val lit = t.on != null; Box(Modifier.size(round).glassPane(round / 2).then(if (lit) Modifier.background(Brush.linearGradient(listOf(SKY, SIGNAL))) else Modifier), Alignment.Center) { GlassIcon(t.icon, round * .42f, if (t.able) Color.White else Color.White.copy(alpha = .45f)) }
+                    val lit = t.on != null; Box(Modifier.size(round).glassPane(round / 2).then(if (lit) Modifier.background(Color.White) else Modifier), Alignment.Center) { GlassIcon(t.icon, round * .42f, if (lit) Color(0xFF3D3633) else if (t.able) Color.White else Color.White.copy(alpha = .45f)) }
                     Text(t.name, color = Color.White.copy(alpha = if (t.able) 1f else .5f), fontSize = with(LocalDensity.current) { 13.dp.toSp() }, lineHeight = with(LocalDensity.current) { 15.dp.toSp() }, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 } else if (c.span > 1) Row(Modifier.fillMaxSize().padding(horizontal = u * .2f), Arrangement.spacedBy(u * .16f), Alignment.CenterVertically) {
                     GlassIcon(t.icon, u * .4f, ink)
@@ -301,7 +301,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
     var torch by remember { mutableStateOf(false) }
     // "" is the panel itself; otherwise the pane that is opened wide
     var page by rememberSaveable { mutableStateOf("") }
-    BackHandler { if (page.isEmpty()) close() else page = "" }
+    val minis = remember { Minis() }; BackHandler { if (minis.open != null) minis.open = null else if (page.isEmpty()) close() else page = "" }
     // Looks at the tablet away from the drawing thread, and draws again only when something on this panel changed
     WhileVisible(perf.updateFactor) {
         var last = ""
@@ -466,7 +466,7 @@ fun ControlCenter(layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitma
         }
     }
 
-    val minis = remember { Minis() }; var sheet by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var sheet by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
         // The large panel has sizes of its own and scrolls where there is no room
     val tall = 0f
     PanelSheet(Side.RIGHT, layout, screen, { if (minis.open != null) minis.open = null else if (page.isEmpty()) { if (!layout.grid) close() } else page = "" }, close, tall) { glass ->
