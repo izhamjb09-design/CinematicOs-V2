@@ -102,14 +102,12 @@ class LockActivity : ComponentActivity() {
     } }
 }
 
-/** The wallpaper of the lock screen. The bedroom has the light of the temperature here too. */
+/** The wallpaper of the lock screen. The bedroom keeps its own colours. */
 @Composable
 fun LockWall(id: String, picture: String, moves: Boolean, modifier: Modifier = Modifier, small: Boolean = false) {
     val m = if (small) modifier.fillMaxSize() else modifier.fillMaxSize().drift(moves && LocalPerf.current.moving, 52_000)
     if (id == "own" && picture.isNotEmpty()) AsyncImage(picture, null, m, contentScale = ContentScale.Crop)
-    else if (isRoom(id) || id == "own") { val room = if (id == "own") "room" else id; if (small) PaperPicture(room, m, true) else { val s = Climate.state; val on = s.on && s.tinted; val chill = if (on) roomChill(s.share()) else 0f; val warm = if (on) roomWarmth(s.share()) else 0f
-        Box(m) { val b = roomPicture(room); Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            listOf(ROOM_COLD to chill, ROOM_HOT to warm).forEach { (shade, k) -> if (k > 0f) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = k, colorFilter = shade) } } } }
+    else if (isRoom(id) || id == "own") { val room = if (id == "own") "room" else id; if (small) PaperPicture(room, m, true) else Image(roomPicture(room), null, m, contentScale = ContentScale.Crop) }
     else PaperPicture(id, m, small)
 }
 /** The nearest part of the picture once more, before the clock. It drifts together with the wallpaper, because both follow the same time. */

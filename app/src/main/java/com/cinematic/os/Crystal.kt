@@ -247,9 +247,36 @@ private val motes = List(16) { val r = kotlin.random.Random(it * 17 + 3); floatA
 @Composable
 fun RoomLife() { if (!alive()) return; val home = LocalLook.current.home; val loop = rememberSlowLoop(24_000, true) ?: return
     Canvas(Modifier.fillMaxSize()) { val p = Room.part(density); if (p >= 1f) return@Canvas; val at = Room.place(1920, 1205, size.width, size.height); val up = Room.scroll() * .3f; val v = loop.value; val k = (1f - p) * (if (Climate.state.on || Climate.chill == 0f) 1f else .6f)
-        if (home == "room" || home == "r_cosy") listOf(.189f to 0f, .639f to .4f).forEach { (x, d) -> val o = Offset(at[0] + at[2] * x, at[1] + at[3] * .45f - up); val b = wave((v * 4 + d) % 1f); val r = at[2] * (.10f + .018f * b); val c = lerp(Color(0xFFFFCF8A), Color(0xFF9FD8FF), Climate.chill)
+        if (home == "room" || home == "r_cosy") listOf(.189f to 0f, .639f to .4f).forEach { (x, d) -> val o = Offset(at[0] + at[2] * x, at[1] + at[3] * .45f - up); val b = wave((v * 4 + d) % 1f); val r = at[2] * (.10f + .018f * b); val c = Color(0xFFFFCF8A)
             drawCircle(Brush.radialGradient(listOf(c.copy(alpha = (.2f + .12f * b) * k), Color.Transparent), o, r), r, o, blendMode = BlendMode.Plus) }
         motes.forEach { m -> val q = (v * (if (m[2] > 1f) 2 else 1) + m[3]) % 1f; val a = sin(q * PI.toFloat()) * .55f * k; drawCircle(Color(0xFFFFF1D6).copy(alpha = a), m[4].dp.toPx(), Offset((m[0] + q * .05f) * size.width, (m[1] - q * .2f) * size.height - up)) } } }
+
+/** Ice ferns for one corner of 430 by 300: spines with shorter side branches. Made once. */
+private val FERN: Path by lazy { Path().apply { var s = 7L; fun r(): Float { s = s * 16807 % 2147483647; return s / 2147483647f }
+    fun go(x: Float, y: Float, a: Float, l: Float, n: Int) { val ex = x + kotlin.math.cos(a) * l; val ey = y + sin(a) * l; moveTo(x, y); lineTo(ex, ey)
+        if (n > 0) for (i in 1..8) { val p = i / 9f; val q = l * .36f * (1 - p * .75f) * (.8f + r() * .4f); for (e in intArrayOf(-1, 1)) go(x + (ex - x) * p, y + (ey - y) * p, a + e * (.92f + r() * .2f), q, n - 1) } }
+    listOf(floatArrayOf(0f, 0f, .62f, 250f), floatArrayOf(0f, 0f, .16f, 300f), floatArrayOf(0f, 0f, 1.3f, 190f), floatArrayOf(130f, 0f, .95f, 130f), floatArrayOf(260f, 0f, 1.15f, 90f), floatArrayOf(0f, 110f, .4f, 130f), floatArrayOf(0f, 205f, .25f, 80f)).forEach { go(it[0], it[1], it[2], it[3], 2) } } }
+/** The ferns drawn into one small picture, so that only a picture is drawn while they are in sight. */
+private fun frostCorner(d: Float): ImageBitmap { val w = (330 * d).toInt(); val h = (230 * d).toInt(); val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val k = w / 430f
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 1.1f; strokeCap = android.graphics.Paint.Cap.ROUND; color = 0xFFF4FBFF.toInt() }
+    c.save(); c.scale(k, k); c.drawPath(FERN.asAndroidPath(), p); c.restore()
+    // Fades away from the corner
+    val m = android.graphics.Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN); shader = android.graphics.RadialGradient(0f, 0f, 1f, intArrayOf(-1, -1, 0), floatArrayOf(0f, .12f, .92f), android.graphics.Shader.TileMode.CLAMP).apply { setLocalMatrix(android.graphics.Matrix().apply { setScale(w.toFloat(), h.toFloat()) }) } }
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), m); return b.asImageBitmap() }
+private val flakes = List(26) { val r = kotlin.random.Random(it * 13 + 5); floatArrayOf(r.nextFloat(), r.nextFloat(), 1f + r.nextFloat() * 1.7f, .4f + r.nextFloat() * .4f, 1f + r.nextInt(2)) }
+/** Cold and warmth of the aircond on a bedroom whose colours stay as they are: thin ice in the corners and a little snow, or light steam from below. */
+@Composable
+fun RoomAir() { val any by remember { androidx.compose.runtime.derivedStateOf { if (Climate.chill > .01f) 1 else if (Climate.warm > .01f) 2 else 0 } }; if (any == 0) return
+    val d = androidx.compose.ui.platform.LocalDensity.current.density
+    val ice = if (any == 1) produceState<ImageBitmap?>(null, d) { value = withContext(Dispatchers.Default) { frostCorner(d) } }.value else null
+    val loop = if (alive()) rememberSlowLoop(14_000, true) else null
+    Canvas(Modifier.fillMaxSize()) { val left = 1f - Room.part(density); if (left <= 0f) return@Canvas; val v = loop?.value; val w = size.width; val h = size.height
+        if (any == 1) { val k = Climate.chill * left
+            drawRect(Brush.radialGradient(.58f to Color.Transparent, 1f to Color(0xFFE9F6FF).copy(alpha = .26f * k), center = center, radius = maxOf(w, h) * .62f))
+            if (ice != null) for (i in 0..3) scale(if (i % 2 == 0) 1f else -1f, if (i < 2) 1f else -1f, center) { drawImage(ice, alpha = .42f * k) }
+            if (v != null) flakes.forEach { f -> val y = (f[1] + v * f[4]) % 1f; drawCircle(Color.White.copy(alpha = f[3] * k), f[2].dp.toPx(), Offset((f[0] + sin((y + f[0]) * 6.28f) * .012f) * w, y * (h + 20f) - 10f)) } }
+        else if (v != null) { val k = Climate.warm * left; for (i in 0..7) { val q = (v * 2 + i * .137f) % 1f; val a = sin(q * PI.toFloat()) * .2f * k; if (a <= .004f) continue; val r = h * (.17f + .1f * q); val o = Offset(w * (.05f + i * .13f + q * .03f), h * (1.12f - q * .46f))
+            scale(.5f, 1.35f, o) { drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = a), Color.Transparent), o, r), r, o) } } } } }
 
 /** All wallpapers to choose from, and a picture of the person's own. */
 @Composable

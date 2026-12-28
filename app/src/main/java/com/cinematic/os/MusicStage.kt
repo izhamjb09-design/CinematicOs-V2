@@ -114,7 +114,7 @@ fun MusicTab(apps: List<App>, selected: String, lyrics: Boolean, room: Dp, open:
     val base = MaterialTheme.colorScheme
     val bare = open && LocalSongWall.current > 0 && SongNow.key.isNotEmpty() && base.background.luminance() < .5f
     // With nothing playing, the first music app stands ready
-    val app = VirtualAppBridge.player(apps, track?.player?.packageName, selected) ?: if (track != null) null else MusicWake.entry(context)?.let { e -> apps.find { it.pkg == e } } ?: remember(apps) { musicApps(context, apps) }.firstOrNull()
+    val app = VirtualAppBridge.player(apps, track?.player?.packageName, selected) ?: if (track != null) null else MusicWake.entry(context)?.let { e -> apps.find { it.pkg == e } } ?: if (MusicWake.last(context)?.let(VirtualAppBridge::isHost) == true) null else remember(apps) { musicApps(context, apps) }.firstOrNull()
     LaunchedEffect(track?.playing == true, app?.pkg) { if (track?.playing == true && app != null) MusicWake.entry(context, app.pkg) }
     val title = track?.title; val artist = track?.artist.orEmpty()
     LaunchedEffect(track == null, track?.look, track?.art, track?.going, title, artist) { SongNow.key = if (track == null) "" else "art${track.look}"; SongNow.art = track?.art; SongNow.playing = track?.going == true; SongNow.title = title.orEmpty(); SongNow.artist = artist }
