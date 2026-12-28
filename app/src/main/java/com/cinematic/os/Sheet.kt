@@ -138,7 +138,7 @@ fun SheetGrip(sheet: Sheet, modifier: Modifier = Modifier) = Box(modifier.fillMa
 @Composable
 fun SheetPill(text: String, modifier: Modifier = Modifier, press: () -> Unit) = Box(modifier.height(44.dp).glassPane(22.dp).clickable(onClick = press).padding(horizontal = 20.dp), Alignment.Center) { SheetText(text, 15f, weight = FontWeight.SemiBold) }
 @Composable
-fun SheetRound(icon: String, name: String, on: Boolean = false, press: () -> Unit) = Box(Modifier.size(44.dp).glassPane(22.dp).then(if (on) Modifier.background(Color.White) else Modifier).clickable(onClick = press).semantics { contentDescription = name }, Alignment.Center) { LineIcon(icon, if (on) BLUE9 else Color.White, 19.dp) }
+fun SheetRound(icon: String, name: String, on: Boolean = false, press: () -> Unit) = Box(Modifier.size(44.dp).glassPane(22.dp).then(if (on) Modifier.background(Color.White) else Modifier).clickable(onClick = press).semantics { contentDescription = name }, Alignment.Center) { if (icon == "edit") GlassIcon(icon, 19.dp) else LineIcon(icon, if (on) BLUE9 else Color.White, 19.dp) }
 /** Only where it can be used: buttons that fade in with the larger panel do not take touches before. */
 @Composable
 fun WhenGrown(sheet: Sheet, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) { val here by remember { derivedStateOf { sheet.grown > .5f } }; if (here) Row(modifier.graphicsLayer { alpha = sheet.grown * 2f - 1f }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content) }
