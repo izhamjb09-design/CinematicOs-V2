@@ -170,7 +170,7 @@ object Room {
 }
 /** The bedroom of Home at full size; for the first moment a soft one. */
 @Composable
-fun roomPicture(id: String = LocalLook.current.home): ImageBitmap { val room = if (isRoom(id)) id else "room"; return rememberPaper(room, Part.FULL) ?: roomSoft(room) }
+fun roomPicture(id: String = LocalLook.current.bed): ImageBitmap { val room = if (isRoom(id)) id else "room"; return rememberPaper(room, Part.FULL) ?: roomSoft(room) }
 /** The bedroom small and blurred, for glass that shows what lies behind it. */
 @Composable
 fun roomSoft(id: String): ImageBitmap { val c = LocalContext.current; val first = ImageBitmap.imageResource(R.drawable.room_soft)

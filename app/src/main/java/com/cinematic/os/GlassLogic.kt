@@ -37,7 +37,9 @@ data class GlassLook(val kind: GlassKind = GlassKind.CLEAR, /** All three in per
     val style: Style = Style.GLASS, val scheme: Int = 0, /** How much of the wallpaper comes through, in percent */ val through: Int = 100, val shadow: Int = 40,
     /** Percent of the usual speed of every movement */ val speed: Int = 100, /** Size of the words in percent */ val words: Int = 100, /** An accent colour of the person's own as ARGB, 0 none */ val accent: Int = 0,
     /** Water drop when an app opens; light while it loads: 0 never, 1 heavy apps, 2 all; water over the album for the next song */ val open: Boolean = true, val load: Int = 1, val song: Boolean = true, /** The pictures follow the tilt of the tablet: 0 off, 1 soft, 2 strong */ val tilt: Int = 1,
-    /** Ways chosen for tab, settings, control, notes and search */ val ways: Map<String, Pass> = emptyMap(), /** A card for new messages, the page tipping back behind it, and how many seconds it stays */ val pop: Boolean = true, val popTip: Boolean = true, val popStay: Int = 5) {
+    /** Ways chosen for tab, settings, control, notes and search */ val ways: Map<String, Pass> = emptyMap(), /** A card for new messages, the page tipping back behind it, and how many seconds it stays */ val pop: Boolean = true, val popTip: Boolean = true, val popStay: Int = 5,
+    /** The bedroom of this hour; it stands in for [home] and is never written down */ val homeNow: String = "") {
+    val bed get() = homeNow.ifEmpty { home }
     fun way(part: String) = ways[part] ?: if (part == "tab") Pass.SLIDE else Pass.DOOR
     fun with(part: String, way: Pass) = copy(ways = ways + (part to way))
     val classic get() = style == Style.CLASSIC

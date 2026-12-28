@@ -206,7 +206,7 @@ class MainActivity : ComponentActivity() {
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
-        ClimateLink.start(this); AcClock.start(this)
+        ClimateLink.start(this); AcClock.start(this); Helpers.start(this)
         setContent(window.decorView.speedRecomposer(this)) {
             val prefs by vm.prefs.collectAsState()
             SideEffect { malay = prefs.english == 0 }
@@ -219,7 +219,9 @@ class MainActivity : ComponentActivity() {
             val theme = themes.getOrElse(dress.second) { themes[0] }
             val sys = remember(prefs.sys) { SysConfig.decode(prefs.sys) }
             SideEffect { Radius.part = sys.radius / 100f; MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
-            val look = remember(dress.first) { GlassLook.decode(dress.first) }
+            // A bedroom that was chosen follows the hour; any other wallpaper stays
+            val bedNow by produceState("", Helpers.now.room) { while (Helpers.now.room) { val n = java.time.LocalTime.now(); val m = n.hour * 60 + n.minute; value = roomAt(m); delay(roomLeft(m) * 60_000L - n.second * 1000L + 500) }; value = "" }
+            val look = remember(dress.first, bedNow) { GlassLook.decode(dress.first).let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it } }
             val hour by produceState(java.time.LocalTime.now().hour, look.shade) { while (look.shade == Shade.TIME) { value = java.time.LocalTime.now().hour; delay(60_000) } }
             val bright = look.light(theme.light, hour, !androidx.compose.foundation.isSystemInDarkTheme())
             SideEffect { SpeedScale.scaleFactor = 100f / look.speed }
@@ -276,7 +278,15 @@ class MainActivity : ComponentActivity() {
     private fun removable(pkg: String) = runCatching { packageManager.getApplicationInfo(pkg, 0).flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0 }.getOrDefault(false)
     /** Where the finger went down last, in pixels of the window. */
     private var pressedAt = Offset.Zero
+    private var asking: App? = null
+    private val confirm = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> val a = asking; asking = null; if (a != null && r.resultCode == RESULT_OK) go(a) }
+    /** A locked app opens only after Android confirmed the person. */
     private fun open(app: App) {
+        if (app.pkg !in Helpers.now.locked) return go(app)
+        val ask = lockQuestion(this, app.name); if (ask == null) { Toast.makeText(this, say("Set a screen lock on the tablet first", "Tetapkan kunci skrin tablet dahulu"), Toast.LENGTH_LONG).show(); return }
+        asking = app; start(ask, confirm)
+    }
+    private fun go(app: App) {
         val look = GlassLook.decode(vm.prefs.value.glass)
         if (Diving.now != null) return
         if (!look.open || still || !vm.visible) { launch(app); return }
@@ -285,7 +295,7 @@ class MainActivity : ComponentActivity() {
     }
     private fun launch(app: App): Boolean {
         // The app starts first; the list of recent apps is saved once its window is up
-        val ok = VirtualAppBridge.open(this, app.pkg, app.name); if (ok) { leave(); window.decorView.postDelayed({ vm.opened(app.pkg) }, 700) }; return ok
+        val ok = VirtualAppBridge.open(this, app.pkg, app.name); if (ok) { leave(); window.decorView.postDelayed({ vm.opened(app.pkg); Helpers.opened(this, app.pkg) }, 700) }; return ok
     }
 
     private fun pin(app: App) {
@@ -481,6 +491,7 @@ class MainActivity : ComponentActivity() {
             var high by remember { mutableIntStateOf((resources.displayMetrics.heightPixels * .91f).toInt()) }
             // Home goes to the top of the page as well
             LaunchedEffect(vm.homes.intValue) { if (vm.homes.intValue > 0 && tab == "Home") grid.scrollToItem(0) }
+            var group by rememberSaveable { mutableStateOf("") }
             // Room for the dock below the lists
             val foot = 28.dp
             if (tab == "Kids") KidsFront(KidsEntry(kidsApp, { kidsApp?.let(::open) }) { picker = "kidsapp" }, kids, foot, menu.isEmpty() && picker.isEmpty() && !perf.covered, { openSettings("kids") }, Modifier.fillMaxWidth().weight(1f).then(sliding))
@@ -498,6 +509,7 @@ class MainActivity : ComponentActivity() {
                     "Home" -> {
                         item(span = { GridItemSpan(maxLineSpan) }) { ClimatePanel(mods.climate, with(LocalDensity.current) { high.toDp() }) }
                         item(span = { GridItemSpan(maxLineSpan) }) { GuardHint(false) }
+                        if (Helpers.now.daily) item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { DailyCard { openAlerts() } } }
                         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "all" } } }
                         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeCards(look, { n -> vm.update(GLASS) { n.encode() } }, ::openAlerts) } }
                         val favourites = shown.filter { it.pkg in prefs.fav }; if (favourites.isNotEmpty()) section(say("Favourites", "Kegemaran"), favourites, "")
@@ -552,6 +564,13 @@ class MainActivity : ComponentActivity() {
                                 AssistChip({ vm.refresh(); Toast.makeText(this@MainActivity, say("List read again", "Senarai dibaca semula"), Toast.LENGTH_SHORT).show() }, { Text(say("Refresh", "Segar semula")) }, leadingIcon = { LineIcon("restore", size = 16.dp) })
                             }
                         }
+                        val hourNow = java.time.LocalTime.now().hour; val frequent = if (Helpers.now.often && group.isEmpty()) oftenNow(Helpers.often, hourNow).mapNotNull { p -> shown.find { it.pkg == p } } else emptyList()
+                        if (frequent.size > 1) section(say("Often used now", "Kerap guna waktu ini"), frequent, "")
+                        fun kind(a: App) = groupOf(a.category, prefs.isGame(a), prefs.isVideo(a), a.real in music)
+                        val kinds = shown.map(::kind).toSet()
+                        if (Helpers.now.groups && kinds.size > 1) item(span = { GridItemSpan(maxLineSpan) }) { val names = listOf("" to tr("All"), "video" to say("Movies", "Filem"), "music" to say("Music", "Muzik"), "game" to say("Games", "Permainan"), "social" to say("Social", "Sosial"), "photo" to say("Photos", "Gambar"), "work" to say("Work", "Kerja"), "news" to say("News", "Berita"), "maps" to say("Maps", "Peta"), "other" to say("Others", "Lain-lain")).filter { it.first.isEmpty() || it.first in kinds }
+                            val at = names.indexOfFirst { it.first == group }.coerceAtLeast(0); GlideChoice(names.map { it.second }, at, Modifier, tintOf(Tone.FOLLOW).ink, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { group = names[it].first } }
+                        val shown = if (group.isEmpty()) shown else shown.filter { kind(it) == group }
                         section("Apps", when (if (prefs.details == 1) prefs.appSort else 0) {
                             1 -> shown.sortedByDescending { facts.apps[it.pkg]?.installed ?: 0L }
                             2 -> shown.sortedByDescending { facts.apps[it.pkg]?.today ?: 0L }
@@ -646,7 +665,7 @@ class MainActivity : ComponentActivity() {
                 when (page) {
                     "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
                     "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
-                    "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
+                    "helpers" -> HelpersPage(host); "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
                     "cc" -> ControlPage(host); "tiles" -> TilesPage(host); "net" -> NetPage(host); "links" -> LinksPage(host); "media" -> MediaPage(host); "programs" -> ProgramsPage(host)
                     "battery" -> BatteryPage(host); "perf" -> PerfHome(host); "perfram" -> PerfMemory(host); "perfbat" -> PerfBattery(host); "perfhz" -> PerfRate(host); "perfmode" -> PerfProfiles(host); "perflog" -> PerfHistory(host); "storage" -> StoragePage(host); "system" -> SystemPage(host); "safe" -> SafePage(host); "about" -> AboutPage(host)
                     else -> SetGroup { when (page) {

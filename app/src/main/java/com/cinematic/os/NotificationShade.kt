@@ -129,16 +129,17 @@ private fun ShadeList(sys: SysConfig, past: Boolean, showPast: (Boolean) -> Unit
     val moves = LocalMoves.current
     val locked = remember { runCatching { context.getSystemService(KeyguardManager::class.java).isDeviceLocked }.getOrDefault(false) }
     var filter by remember { mutableStateOf("all") }
-    val all = MediaListener.active.filter { it.packageName !in sys.muted }
+    val all = MediaListener.active.filter { it.packageName !in sys.muted && it.key !in Cleared.keys }
     val list = all.filter { n -> filter == "all" || senderOf(context, n).system == (filter == "system") }
     val groups = remember(list, sys.group) { grouped(list, sys.group, { it.packageName }, { it.key }, { it.postTime }) }
     val open = remember { mutableStateMapOf<String, Boolean>() }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Text(if (past) say("Cleared earlier", "Yang sudah dibuang") else say("Notification Center", "Pusat Notifikasi"), Modifier.weight(1f).padding(start = 4.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium); RoundKey("settings", say("Notification settings", "Tetapan notifikasi")) { settings("alerts") }
-        if (!past && all.any { it.isClearable }) Pill(tr("Clear all"), false) { MediaListener.service?.cancelAllNotifications() }
+        if (!past && all.any { it.isClearable }) Pill(tr("Clear all"), false) { Cleared.clear(all.filter { it.isClearable }.map { it.key }) }
         Pill(if (past) say("Back", "Kembali") else say("History", "Sejarah"), past) { showPast(!past) }
     }
     if (past) return PastList(sys, settings)
+    UndoBar()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("all" to tr("All"), "apps" to tr("Apps"), "system" to say("System", "Sistem")).forEach { (key, name) -> Pill(name, filter == key) { filter = key } } }
     if (list.isEmpty()) Text(tr("No notifications."), Modifier.padding(vertical = 10.dp), color = SOFT)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,7 +151,7 @@ private fun ShadeList(sys: SysConfig, past: Boolean, showPast: (Boolean) -> Unit
                     from.icon?.let { Image(it, null, Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))) }
                     Text(from.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (whole) say("Fold", "Lipat") else say("${items.size} messages", "${items.size} mesej"), color = SOFT, style = MaterialTheme.typography.labelLarge)
-                    if (items.any { it.isClearable }) SmallKey("close", say("Clear this group", "Buang kumpulan ini")) { items.filter { it.isClearable }.forEach { MediaListener.service?.cancelNotification(it.key) } }
+                    if (items.any { it.isClearable }) SmallKey("close", say("Clear this group", "Buang kumpulan ini")) { Cleared.clear(items.filter { it.isClearable }.map { it.key }) }
                 }
             }
             items(if (whole) items else items.take(1), key = { it.key }) { n ->
@@ -187,7 +188,7 @@ private fun NoteItem(n: StatusBarNotification, sys: SysConfig, locked: Boolean, 
             .combinedClickable(onLongClick = { menu = true }) { if (hidden) toggle() else if (openNotification(context, n)) close() }
             .pointerInput(n.key, n.isClearable) {
                 if (n.isClearable) detectHorizontalDragGestures(onDragEnd = {
-                    if (abs(shift.value) > size.width * .32f) { MediaListener.service?.cancelNotification(n.key); scope.launch { delay(900); shift.snapTo(0f) } } else scope.launch { shift.animateTo(0f, moves.quick()) }
+                    if (abs(shift.value) > size.width * .32f) { Cleared.clear(listOf(n.key)); scope.launch { delay(900); shift.snapTo(0f) } } else scope.launch { shift.animateTo(0f, moves.quick()) }
                 }, onDragCancel = { scope.launch { shift.animateTo(0f, moves.quick()) } }) { c, d -> c.consume(); scope.launch { shift.snapTo(shift.value + d) } }
             }.then(if (moves.travels) Modifier.animateContentSize(moves.quick()) else Modifier).padding(horizontal = 18.dp, vertical = 15.dp), Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -202,7 +203,7 @@ private fun NoteItem(n: StatusBarNotification, sys: SysConfig, locked: Boolean, 
                 }
                 if (!hidden && !open) remember(n.key, n.postTime) { runCatching { n.notification.getLargeIcon()?.loadDrawable(context)?.let { d -> android.graphics.Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { b -> d.setBounds(0, 0, 96, 96); d.draw(android.graphics.Canvas(b)) }.asImageBitmap() } }.getOrNull() }?.let { Image(it, null, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop) }
                 if (!hidden) SmallKey("hide", if (open) say("Show less", "Tutup kandungan") else say("Show more", "Buka kandungan"), arrow, toggle)
-                if (n.isClearable) SmallKey("close", tr("Remove")) { scope.launch { if (moves.travels) shift.animateTo(900.dp.value * context.resources.displayMetrics.density * .6f, tween(210)); MediaListener.service?.cancelNotification(n.key); delay(900); shift.snapTo(0f) } }
+                if (n.isClearable) SmallKey("close", tr("Remove")) { scope.launch { if (moves.travels) shift.animateTo(900.dp.value * context.resources.displayMetrics.density * .6f, tween(210)); Cleared.clear(listOf(n.key)); delay(900); shift.snapTo(0f) } }
             }
             if (open && !hidden) {
                 picture?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop) }

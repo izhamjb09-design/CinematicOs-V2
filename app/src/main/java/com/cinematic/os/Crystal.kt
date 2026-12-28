@@ -246,7 +246,7 @@ fun Modifier.fadeEdges(before: () -> Float, after: () -> Float, zone: Dp = 40.dp
 private val motes = List(16) { val r = kotlin.random.Random(it * 17 + 3); floatArrayOf(r.nextFloat(), .3f + r.nextFloat() * .55f, .5f + r.nextFloat(), r.nextFloat(), 1f + r.nextFloat() * 1.4f) }
 /** The two lamps breathe and a little dust floats in their light. Stands still with everything else, and stops while the page is scrolled away. */
 @Composable
-fun RoomLife() { if (!alive()) return; val home = LocalLook.current.home; val loop = rememberSlowLoop(24_000, true) ?: return
+fun RoomLife() { if (!alive()) return; val home = LocalLook.current.bed; val loop = rememberSlowLoop(24_000, true) ?: return
     Canvas(Modifier.fillMaxSize()) { val p = Room.part(density); if (p >= 1f) return@Canvas; val at = Room.place(1920, 1205, size.width, size.height); val up = Room.scroll() * .3f; val v = loop.value; val k = (1f - p) * (if (Climate.state.on || Climate.chill == 0f) 1f else .6f)
         if (home == "room" || home == "r_cosy") listOf(.189f to 0f, .639f to .4f).forEach { (x, d) -> val o = Offset(at[0] + at[2] * x, at[1] + at[3] * .45f - up); val b = wave((v * 4 + d) % 1f); val r = at[2] * (.10f + .018f * b); val c = Color(0xFFFFCF8A)
             drawCircle(Brush.radialGradient(listOf(c.copy(alpha = (.2f + .12f * b) * k), Color.Transparent), o, r), r, o, blendMode = BlendMode.Plus) }

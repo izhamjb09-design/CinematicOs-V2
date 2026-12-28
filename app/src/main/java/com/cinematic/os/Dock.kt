@@ -61,6 +61,7 @@ fun SearchDock(apps: List<App>, open: (App) -> Unit, close: () -> Unit) {
         Surface(Modifier.padding(12.dp).widthIn(max = 664.dp).clickable(remember { MutableInteractionSource() }, null) {}, shape = RoundedCornerShape(Radius.large),
             color = MaterialTheme.colorScheme.surface.copy(alpha = .94f), contentColor = MaterialTheme.colorScheme.onBackground, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Column(Modifier.padding(12.dp)) {
+                ReplyRow(query, close)
                 AnimatedVisibility(query.isNotBlank(), enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom), exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)) {
                     if (found.isEmpty()) Text(tr("No matches."), Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 16.dp))
                     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
