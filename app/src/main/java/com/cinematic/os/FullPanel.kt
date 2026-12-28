@@ -123,19 +123,19 @@ fun BoxScope.MiniWindow(minis: Minis, root: Rect, tick: Int, go: (String) -> Uni
 }
 
 /** One press sets the aircond, the light, the sound and the bedroom together. Only what is allowed on this tablet is changed. */
-enum class Scene(val icon: String, private val en: String, private val ms: String) { FILM("film", "Movie night", "Malam filem"), SLEEP("moon", "Sleep", "Tidur"), MORNING("sun", "Morning", "Pagi"), AWAY("home", "Going out", "Keluar"); val title get() = say(en, ms) }
-object Scenes { var now by mutableStateOf<Scene?>(null)
-    suspend fun run(c: Context, s: Scene) { now = s; val a = Climate.state
-        if (!a.lock) Climate.change(c, when (s) { Scene.FILM -> a.copy(on = true, degrees = 23.coerceIn(a.low, a.high)); Scene.SLEEP -> a.copy(on = true, degrees = 25.coerceIn(a.low, a.high), sleep = true); Scene.MORNING -> a.copy(sleep = false); Scene.AWAY -> a.copy(on = false) })
-        val level = when (s) { Scene.FILM -> .28f; Scene.SLEEP -> .06f; Scene.MORNING -> .74f; Scene.AWAY -> null }
+enum class Mood(val icon: String, private val en: String, private val ms: String) { FILM("film", "Movie night", "Malam filem"), SLEEP("moon", "Sleep", "Tidur"), MORNING("sun", "Morning", "Pagi"), AWAY("home", "Going out", "Keluar"); val title get() = say(en, ms) }
+object Moods { var now by mutableStateOf<Mood?>(null)
+    suspend fun run(c: Context, s: Mood) { now = s; val a = Climate.state
+        if (!a.lock) Climate.change(c, when (s) { Mood.FILM -> a.copy(on = true, degrees = 23.coerceIn(a.low, a.high)); Mood.SLEEP -> a.copy(on = true, degrees = 25.coerceIn(a.low, a.high), sleep = true); Mood.MORNING -> a.copy(sleep = false); Mood.AWAY -> a.copy(on = false) })
+        val level = when (s) { Mood.FILM -> .28f; Mood.SLEEP -> .06f; Mood.MORNING -> .74f; Mood.AWAY -> null }
         if (level != null && Settings.System.canWrite(c)) runCatching { Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0); Settings.System.putInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (level * 255).roundToInt()) }
-        if (c.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) runCatching { c.getSystemService(AudioManager::class.java).ringerMode = if (s == Scene.MORNING) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_SILENT }
-        val room = when (s) { Scene.FILM, Scene.SLEEP -> "r_dim"; Scene.MORNING -> "room"; Scene.AWAY -> null }
+        if (c.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) runCatching { c.getSystemService(AudioManager::class.java).ringerMode = if (s == Mood.MORNING) AudioManager.RINGER_MODE_NORMAL else AudioManager.RINGER_MODE_SILENT }
+        val room = when (s) { Mood.FILM, Mood.SLEEP -> "r_dim"; Mood.MORNING -> "room"; Mood.AWAY -> null }
         if (room != null) c.applicationContext.store.edit { val l = GlassLook.decode(it[GLASS].orEmpty()); if (isRoom(l.home)) it[GLASS] = l.copy(home = room).encode() } } }
 @Composable
 fun SceneKeys(modifier: Modifier, tall: Dp, after: () -> Unit) { val c = LocalContext.current; val scope = rememberCoroutineScope()
-    Row(modifier, Arrangement.spacedBy(14.dp)) { Scene.entries.forEach { s -> val on = Scenes.now == s; val ink = if (on) EARTH else Color.White
-        Column(Modifier.weight(1f).height(tall).then(if (on) Modifier.clip(RoundedCornerShape(32.dp)).background(Color.White) else Modifier.glassPane(32.dp)).clickable { scope.launch { Scenes.run(c, s); after() } }.semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(9.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { ModIcon(s.icon, 25.dp, ink); Line(s.title, 14, color = ink) } } } }
+    Row(modifier, Arrangement.spacedBy(14.dp)) { Mood.entries.forEach { s -> val on = Moods.now == s; val ink = if (on) EARTH else Color.White
+        Column(Modifier.weight(1f).height(tall).then(if (on) Modifier.clip(RoundedCornerShape(32.dp)).background(Color.White) else Modifier.glassPane(32.dp)).clickable { scope.launch { Moods.run(c, s); after() } }.semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(9.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { ModIcon(s.icon, 25.dp, ink); Line(s.title, 14, color = ink) } } } }
 
 @Composable
 fun ClimateCard(modifier: Modifier) { val c = LocalContext.current; val s = Climate.state
