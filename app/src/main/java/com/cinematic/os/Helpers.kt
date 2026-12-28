@@ -62,7 +62,7 @@ object Helpers {
         val b = c.getSystemService(BatteryManager::class.java); val level = b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY); if (!b.isCharging) told = -1
         else if (now.charge > 0 && level >= now.charge && told != now.charge) { told = now.charge; tell(c, level) } }
     private fun tell(c: Context, level: Int) { val m = c.getSystemService(NotificationManager::class.java); m.createNotificationChannel(android.app.NotificationChannel("charge", say("Battery reminder", "Peringatan bateri"), NotificationManager.IMPORTANCE_HIGH))
-        runCatching { m.notify(83, android.app.Notification.Builder(c, "charge").setSmallIcon(R.drawable.ic_launcher).setContentTitle(say("Battery at $level%", "Bateri sudah $level%")).setContentText(say("The charger can be taken out", "Pengecas boleh dicabut")).setAutoCancel(true).build()) } }
+        runCatching { m.notify(83, android.app.Notification.Builder(c, "charge").setSmallIcon(R.drawable.ic_mark_plain).setContentTitle(say("Battery at $level%", "Bateri sudah $level%")).setContentText(say("The charger can be taken out", "Pengecas boleh dicabut")).setAutoCancel(true).build()) } }
 }
 /** Scenes at a fixed time. The tablet's alarm clock wakes the launcher for it. */
 object MoodClock {

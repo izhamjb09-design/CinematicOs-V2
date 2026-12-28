@@ -247,7 +247,7 @@ object VirtualAppBridge {
         selfAt = SystemClock.elapsedRealtime()
         return runCatching {
             val m = c.getSystemService(ShortcutManager::class.java)
-            m.isRequestPinShortcutSupported && m.requestPinShortcut(ShortcutInfo.Builder(c, SELF_ID).setShortLabel("CinematicOS").setIcon(Icon.createWithResource(c, R.drawable.ic_launcher)).setIntent(Intent(c, MainActivity::class.java).setAction(Intent.ACTION_VIEW)).build(), null)
+            m.isRequestPinShortcutSupported && m.requestPinShortcut(ShortcutInfo.Builder(c, SELF_ID).setShortLabel("CinematicOS").setIcon(Icon.createWithResource(c, R.mipmap.ic_launcher)).setIntent(Intent(c, MainActivity::class.java).setAction(Intent.ACTION_VIEW)).build(), null)
         }.getOrDefault(false)
     }
     fun selfPassed(c: Context) = file(c).edit().putString("self", "ok").apply()

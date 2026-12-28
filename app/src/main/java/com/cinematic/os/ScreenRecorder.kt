@@ -47,7 +47,7 @@ class ScreenRecorder : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("record", say("Screen recording", "Rakaman skrin"), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 1, Intent(this, ScreenRecorder::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        startForeground(7, Notification.Builder(this, "record").setSmallIcon(R.drawable.ic_launcher).setContentTitle(say("Recording the screen", "Sedang merakam skrin"))
+        startForeground(7, Notification.Builder(this, "record").setSmallIcon(R.drawable.ic_mark_plain).setContentTitle(say("Recording the screen", "Sedang merakam skrin"))
             .setContentText(say("Tap to stop and save", "Ketik untuk henti dan simpan")).setContentIntent(stop).setOngoing(true).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         if (running) return START_NOT_STICKY
         @Suppress("DEPRECATION") val data = intent.getParcelableExtra<Intent>("data")

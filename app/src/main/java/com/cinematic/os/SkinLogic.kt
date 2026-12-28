@@ -70,7 +70,7 @@ data class OpenConfig(val boot: Boolean = true, val lock: Boolean = true, val so
         return OpenConfig(on("boot"), on("lock"), on("sound"), v["min"]?.toIntOrNull()?.takeIf { it in listOf(1, 5, 10, 30) } ?: 5, v["own"].orEmpty(), v["back"].orEmpty()) } } }
 
 /** Curves of the opening, the same as in the approved film. */
-object Film {
+object Curve {
     fun part(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
     fun inOut(x: Float): Float { val c = x.coerceIn(0f, 1f); return if (c < .5f) 4 * c * c * c else 1f - (-2 * c + 2).let { it * it * it } / 2 }
     fun out(x: Float): Float { val c = 1f - x.coerceIn(0f, 1f); return 1f - c * c * c * c }

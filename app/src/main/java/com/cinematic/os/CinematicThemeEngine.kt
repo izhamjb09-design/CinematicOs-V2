@@ -77,7 +77,8 @@ object CinematicThemeEngine {
     // ---- Letters ----
 
     fun type(t: Typography): Typography { if (plain) return t; val w = words; val h = heads ?: words
-        fun TextStyle.body() = copy(fontFamily = w ?: fontFamily); fun TextStyle.head(weight: FontWeight, close: Float) = copy(fontFamily = h ?: fontFamily, fontWeight = weight, letterSpacing = close.sp)
+        fun TextStyle.body() = copy(fontFamily = w ?: fontFamily)
+        fun TextStyle.head(weight: FontWeight, close: Float) = copy(fontFamily = h ?: fontFamily, fontWeight = weight, letterSpacing = close.sp)
         val bold = if (now == Skin.ONEUI) FontWeight.Bold else FontWeight.SemiBold; val near = when (now) { Skin.NOTHING -> 0f; Skin.IOS -> -.5f; else -> -.2f }
         return t.copy(displayLarge = t.displayLarge.head(bold, near), displayMedium = t.displayMedium.head(bold, near), displaySmall = t.displaySmall.head(bold, near), headlineLarge = t.headlineLarge.head(bold, near), headlineMedium = t.headlineMedium.head(bold, near), headlineSmall = t.headlineSmall.head(bold, near), titleLarge = t.titleLarge.head(bold, near * .5f),
             titleMedium = t.titleMedium.body(), titleSmall = t.titleSmall.body(), bodyLarge = t.bodyLarge.body(), bodyMedium = t.bodyMedium.body(), bodySmall = t.bodySmall.body(), labelLarge = t.labelLarge.body(), labelMedium = t.labelMedium.body(), labelSmall = t.labelSmall.body()) }
