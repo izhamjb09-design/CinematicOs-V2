@@ -105,7 +105,7 @@ object Opening {
         val fresh = freeAt == 0L || now - freeAt < 20_000; val long = greets(); offAt = 0L; kept(c).edit().putLong("off", 0L).apply()
         if (long && fresh) { play(c, Act.BACK); Snapshot.sendApplyNotifications() } }
     fun play(c: Context, next: Act) { if (next == Act.LONG) kept(c).edit().putInt("boots", boots(c)).apply(); t = 0f; act = next; if (next == Act.LONG || next == Act.BACK) sound(c, next == Act.LONG) }
-    fun wait() { t = 0f; act = Act.READY }
+    fun ready() { t = 0f; act = Act.READY }
     fun end() { act = Act.NONE; hush() }
     /** In without the film, for the Home key and Back. */
     fun leave(c: Context) { if (act == Act.READY) kept(c).edit().putInt("boots", boots(c)).apply(); end() }
@@ -284,5 +284,5 @@ fun OpeningPage(h: SetHost) { val c = LocalContext.current; val k = Opening.conf
             PanelRow(say("Listen: opening", "Dengar: pembukaan"), "", "play") { heard(true) }; PanelRow(say("Listen: welcome back", "Dengar: welcome back"), "", "play") { heard(false) }
             PanelRow(say("Your own sound: opening", "Bunyi sendiri: pembukaan"), if (k.own.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { long.launch(types) } }; PanelRow(say("Your own sound: welcome back", "Bunyi sendiri: welcome back"), if (k.ownBack.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { short.launch(types) } }
             if (k.own.isNotEmpty() || k.ownBack.isNotEmpty()) PanelRow(say("Back to the built-in sounds", "Kembali ke bunyi terbina dalam"), "", "restore") { save(k.copy(own = "", ownBack = "")) } } }
-    SetGroup(say("Look at it now", "Lihat sekarang"), SetKind.OWN) { PanelRow(say("Play the opening", "Main pembukaan"), "") { h.go(""); Opening.wait() }; PanelRow(say("Play welcome back", "Main welcome back"), "") { h.go(""); Opening.play(c, Act.BACK) } }
+    SetGroup(say("Look at it now", "Lihat sekarang"), SetKind.OWN) { PanelRow(say("Play the opening", "Main pembukaan"), "") { h.go(""); Opening.ready() }; PanelRow(say("Play welcome back", "Main welcome back"), "") { h.go(""); Opening.play(c, Act.BACK) } }
     SetGroup { PanelRow(say("Clock of the lock screen", "Jam skrin kunci"), say("The greeting uses the same clock", "Ucapan guna jam yang sama")) { h.go("lockscreen") }; PanelRow(say("OS theme", "Tema OS"), LocalLook.current.skin.title) { h.go("ostheme") } } }
