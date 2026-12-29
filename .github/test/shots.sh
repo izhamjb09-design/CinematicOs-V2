@@ -416,6 +416,7 @@ gone(){ look; [ -z "$(pos "$1")" ]; say $? "$2"; }
 # Holds at the first name, moves to the second place and lets go there
 drag(){ adb shell "input motionevent DOWN $1 $2; sleep .7; for k in 1 2 3 4 5 6 7 8; do input motionevent MOVE \$(( $1 + ($3-$1)*k/8 )) \$(( $2 + ($4-$2)*k/8 )); done; sleep $5; input motionevent MOVE $(( $3 + 1 )) $4; sleep .3; input motionevent UP $(( $3 + 1 )) $4"; sleep 2; }
 adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3; adb shell appops set $P GET_USAGE_STATS allow
+adb root >/dev/null; sleep 4; adb wait-for-device; adb shell cmd role add-role-holder --user 0 android.app.role.HOME $P; adb shell cmd package set-home-activity $P/.MainActivity >/dev/null; sleep 2; adb shell am force-stop com.android.launcher3; sleep 4; adb shell input keyevent HOME; sleep 4
 press Tetapan 0 3; press Personalisasi 0 2; press "Skrin Utama" 0 3; shot page0 0; press "Home Normal" 0 7; shot page1 0; for z in 1 2 3 4; do look; grep -q "Pustaka App\|Cari app\|Siap" /tmp/u.xml && [ -z "$(pos 'Pilihan Home')" ] && break; adb shell input keyevent BACK; sleep 1; done; sleep 2; shot home1 0
 look; grep -o 'content-desc="[^"]*"' /tmp/u.xml | sort | uniq -c | head -60 | sed 's/^/LQ note seen /'
 for k in 1 2 3; do adb shell input swipe 1100 400 200 400 200; sleep 2; shot pg$k 0; done; look; xy=$(pos "Dari A hingga Z"); [ -n "$xy" ] && { adb shell input tap $xy; sleep 2; shot az 0; adb shell input keyevent BACK; sleep 1; }

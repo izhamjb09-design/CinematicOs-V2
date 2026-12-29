@@ -61,6 +61,7 @@ fun ColorScheme.calm(top: Color): ColorScheme {
 
 /** Line icons on a 24 x 24 grid with one stroke weight. The browser preview uses the same paths. */
 private val LINE_ICONS = mapOf(
+    "text" to "M4 6h16M4 12h16M4 18h10",
     "wifi" to "M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 19.5h.01",
     "bluetooth" to "M7 7l10 10-5 4V3l5 4L7 17",
     "plane" to "M12 3v7l9 5v2l-9-3v4l3 2v1l-3-1-3 1v-1l3-2v-4l-9 3v-2l9-5V3z",
@@ -115,7 +116,7 @@ private val LINE_ICONS = mapOf(
 
 @Composable
 fun LineIcon(name: String, tint: Color = LocalContentColor.current, size: Dp = 22.dp) {
-    val path = remember(name) { PathParser().parsePathString(LINE_ICONS.getValue(name)).toPath() }
+    val path = remember(name) { PathParser().parsePathString(LINE_ICONS[name] ?: LINE_ICONS.getValue("icons")).toPath() }
     Canvas(Modifier.size(size)) {
         scale(this.size.width / 24f, androidx.compose.ui.geometry.Offset.Zero) {
             drawPath(path, tint, style = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
