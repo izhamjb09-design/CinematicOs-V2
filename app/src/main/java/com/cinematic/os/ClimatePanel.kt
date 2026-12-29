@@ -108,9 +108,9 @@ fun ClimatePanel(tone: Tone, high: Dp) {
         // Name, connection, room and power
         Row(Modifier.align(Alignment.TopStart).padding(top = 2.dp).offset(x = (-14).dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = say("Change the aircond app", "Tukar app aircond")) { ClimateLink.picking = true }.padding(horizontal = 14.dp, vertical = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
             Column { Lit("coway", 29, FontWeight.Bold); Lit("Air Conditioner", 15) }
-            Box(Modifier.padding(horizontal = if (slim) 12.dp else 20.dp).size(1.5.dp, 46.dp).background(Color(0x80FFFFFF)))
+            if (!slim) Box(Modifier.padding(horizontal = 20.dp).size(1.5.dp, 46.dp).background(Color(0x80FFFFFF)))
             val fine = ClimateLink.now == LinkNow.READY
-            if (fine || ClimateLink.now == LinkNow.SYNC) Box(Modifier.size(9.dp).clip(CircleShape).background(if (fine) Color(0xFF6FE07F) else Color(0xB3FFFFFF))) else LitIcon(when (ClimateLink.now) { LinkNow.NOKEY, LinkNow.BADKEY -> "locked"; LinkNow.OPEN -> "open"; else -> "ban" }, 19.dp)
+            if (slim && !fine) Unit else if (fine || ClimateLink.now == LinkNow.SYNC) Box(Modifier.padding(start = if (slim) 10.dp else 0.dp).size(9.dp).clip(CircleShape).background(if (fine) Color(0xFF6FE07F) else Color(0xB3FFFFFF))) else LitIcon(when (ClimateLink.now) { LinkNow.NOKEY, LinkNow.BADKEY -> "locked"; LinkNow.OPEN -> "open"; else -> "ban" }, 19.dp)
             if (!slim) Lit(AcClock.missed.ifEmpty { if (fine && Climate.note.isEmpty()) "Online" else Climate.status }, 15, modifier = Modifier.padding(start = 10.dp))
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
