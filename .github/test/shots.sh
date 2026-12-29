@@ -298,6 +298,16 @@ echo "LQ 325 flicker"; wearT(){ press Tetapan 0 3; look; if grep -q 'text="Perso
 round(){ film $1a 24; for t in Aplikasi Muzik Filem Permainan Kids Utama; do tap $t; sleep 1; done; wait; film2 $1a; film $1b 20; adb shell input swipe 1100 5 1100 400 400; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input swipe 200 5 200 400 400; sleep 2; adb shell input keyevent BACK; sleep 1; tap Tetapan; sleep 3; adb shell input keyevent BACK; wait; film2 $1b; }
 round ro; wearT "iOS 27"; round ri; adb shell am force-stop $P; film rc 9; adb shell am start -n $P/.MainActivity >/dev/null; wait; film2 rc
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v92 ]; then
+seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 150 650 150 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+out(){ for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan\|Personalisasi" /tmp/u.xml || break; done; }
+wear(){ press Tetapan 0 3; if [ -z "$SKIN" ]; then press Personalisasi 0 2; press "Tema OS" 0 3; else seek3 "Tema OS"; fi; press "$1" 0 5; [ "$1" = "CinematicOS Original" ] && SKIN= || SKIN=1; out; }
+walk(){ tab Utama; adb shell input keyevent HOME; sleep 2; shot $1_home 0; adb shell input swipe 1000 650 1000 250 500; shot $1_home2 1; adb shell input keyevent HOME; sleep 1; tab Filem; shot $1_mv 6; tab Kids; shot $1_kd 3; tab Muzik; shot $1_mu 4; adb shell input swipe 1000 700 1000 250 500; shot $1_mu2 1; tab Permainan; shot $1_ga 3; tab Aplikasi; shot $1_ap 3
+ adb shell input swipe 1100 5 1100 430 700; sleep 2; shot $1_cc 0; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell input swipe 200 5 200 430 700; sleep 2; shot $1_no 0; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; press Tetapan 0 3; shot $1_set 0; out; }
+sleep 9; for i in 1 2; do adb shell "cmd notification post -S bigtext -t 'Hanif $i' n$i 'Jom tengok filem malam ni pukul sembilan di rumah.'"; done
+for k in "d:iOS 27" "c:Nothing OS" "b:One UI 8"; do n=${k%%:*}; echo "LQ 330 $n"; wear "${k#*:}"; walk $n; done
+tab Muzik; for i in 1 2 3 4 5 6 7 8; do press "Lebih gaya|Gaya bar ini: .*" 0 1; shot b_st$i 1; done; wear "Nothing OS"; tab Muzik; for i in 1 2 3 4 5 6 7 8; do press "Gaya bar ini: .*" 0 1; shot c_st$i 1; done
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v90 ] || [ "$FOCUS" = v90b ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 1280x800 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }

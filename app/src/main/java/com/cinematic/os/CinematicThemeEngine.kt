@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
@@ -64,14 +65,21 @@ object CinematicThemeEngine {
     val fillInk get() = if (now == Skin.ONEUI) Color(0xFF0E1E3D) else if (now == Skin.NOTHING) Color.Black else Color(0xFF5A606E)
     /** The mark of the chosen tab. Null keeps the launcher's own. */
     val mark get() = when (now) { Skin.ONEUI -> Color(0xFF3E7DF6); Skin.NOTHING -> Color(0xFFD81921); else -> null }
+    /** Something that is fine or charging. */
+    val good get() = when (now) { Skin.ONEUI -> Color(0xFF4C8DFF); Skin.NOTHING -> Color.White; else -> Color(0xFF34C759) }
+    /** The part of a line that has been passed: a song, the volume. */
+    val passed get() = when (now) { Skin.ONEUI -> Color(0xFF6BA2FF); Skin.NOTHING -> Color(0xFFFF3B40); else -> Color.White }
+    /** Mark on the round Play button. */
+    val playInk get() = if (now == Skin.ONEUI || now == Skin.NOTHING) Color.White else Color(0xFF15171C)
+    /** Ground of the player and of its control bar. Null keeps the launcher's own glass; iOS has clear glass there. */
+    val stage: Color? get() = when (now) { Skin.ONEUI -> Color(0xDB16233F); Skin.NOTHING -> Color(0xF00B0B0B); else -> null }
+    val stageLine get() = when (now) { Skin.ONEUI -> Color(0x17FFFFFF); Skin.NOTHING -> Color(0x57FFFFFF); else -> Color(0x57FFFFFF) }
+    /** Laid over the moving picture of a song, so that it takes the light of the identity. */
+    fun DrawScope.overSong() { when (now) { Skin.ONEUI -> drawRect(Brush.linearGradient(listOf(Color(0xB3204E9E), Color(0xC20C1C3D), Color(0xB31B4691)))); Skin.NOTHING -> { drawRect(Color(0xB3000000)); val s = 22.dp.toPx(); val all = ArrayList<Offset>(); var y = s / 2; while (y < size.height) { var x = s / 2; while (x < size.width) { all += Offset(x, y); x += s }; y += s }; drawPoints(all, PointMode.Points, Color(0x24FFFFFF), 2.2.dp.toPx(), StrokeCap.Round) }; else -> {} } }
     val switchOn get() = if (now == Skin.IOS) Color(0xFF34C759) else null
     /** Pictures and icons of other apps lose their colours in Nothing OS. */
     val grey: ColorFilter? get() = if (now == Skin.NOTHING) GREY else null
-    /** The bedroom behind Home stays the same picture in a light that goes with the identity. */
-    val room: ColorFilter? get() = when (now) { Skin.NOTHING -> DUSK; Skin.ONEUI -> BLUE; else -> null }
     private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-    private val DUSK = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(.19f, .37f, .07f, 0f, 0f, .19f, .37f, .07f, 0f, 0f, .19f, .37f, .07f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
-    private val BLUE = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(.80f, .06f, .02f, 0f, 0f, .02f, .90f, .04f, 0f, 2f, .04f, .08f, 1f, 0f, 14f, 0f, 0f, 0f, 1f, 0f)))
     /** Round corners as a part of the usual ones. */
     val round get() = when (now) { Skin.ONEUI -> 1.12f; Skin.IOS -> 1.1f; else -> 1f }
 
@@ -104,7 +112,12 @@ fun DrawScope.skinPaper(id: String, light: Boolean) { val w = size.width; val h 
         "oneui" -> { drawRect(if (light) Color(0xFFE6EEFC) else Color(0xFF0A1836)); spot(if (light) Color(0xFFB4D0FF) else Color(0xFF2E6BDD), .88f, .02f, .62f); spot(if (light) Color(0xFFCFE4FF) else Color(0xFF1C479C), .02f, .98f, .6f); spot(if (light) Color(0xFFF7FAFF) else Color(0xFF17397E), .42f, .38f, .34f)
             val p = Path().apply { moveTo(-w * .05f, h * .78f); cubicTo(w * .3f, h * .45f, w * .55f, h * 1.02f, w * 1.05f, h * .5f); lineTo(w * 1.05f, h * 1.1f); lineTo(-w * .05f, h * 1.1f); close() }; drawPath(p, Brush.linearGradient(listOf(Color(if (light) 0x66FFFFFF else 0x333F83F5), Color.Transparent), Offset(0f, h * .45f), Offset(w, h))) }
         "dots" -> { drawRect(if (light) Color(0xFFF0F0F0) else Color.Black); val s = 22.dp.toPx(); val r = 1.1.dp.toPx(); val c = if (light) Color(0x24000000) else Color(0x24FFFFFF); val all = ArrayList<Offset>(); var y = s / 2; while (y < h) { var x = s / 2; while (x < w) { all += Offset(x, y); x += s }; y += s }; drawPoints(all, PointMode.Points, c, r * 2, StrokeCap.Round); drawCircle(Color(0xFFD81921), r * 2.6f, Offset((w * .93f / s).toInt() * s + s / 2, (h * .1f / s).toInt() * s + s / 2)) }
-        else -> { drawRect(if (light) Color(0xFFE8EBFA) else Color(0xFF10132E)); spot(if (light) Color(0xFFBFD0FF) else Color(0xFF3D63E8), .12f, .1f, .55f); spot(if (light) Color(0xFFE3C6FA) else Color(0xFF8A4FD8), .92f, .3f, .5f); spot(if (light) Color(0xFFC9ECFA) else Color(0xFF1C8FB8), .5f, 1.05f, .5f); spot(if (light) Color(0xFFFBD9EC) else Color(0xFFB0529C), .98f, .98f, .34f) }
+        else -> { drawRect(if (light) Color(0xFFE8EBFA) else Color(0xFF10132E)); spot(if (light) Color(0xFFBFD0FF) else Color(0xFF3D63E8), .12f, .1f, .55f); spot(if (light) Color(0xFFE3C6FA) else Color(0xFF8A4FD8), .92f, .3f, .5f); spot(if (light) Color(0xFFC9ECFA) else Color(0xFF1C8FB8), .5f, 1.05f, .5f); spot(if (light) Color(0xFFFBD9EC) else Color(0xFFB0529C), .98f, .98f, .34f)
+            // Folds with a bright edge: clear glass shows itself by what it bends
+            fun fold(a: Float, b: Float, c: Float, d: Float, e: Float, deep: Float) { val edge = Path().apply { moveTo(-w * .04f, h * a); cubicTo(w * .26f, h * b, w * .5f, h * c, w * .74f, h * d); quadraticTo(w * .92f, h * (d + e) / 2, w * 1.04f, h * e) }
+                val area = Path().apply { addPath(edge); lineTo(w * 1.04f, h * 1.05f); lineTo(-w * .04f, h * 1.05f); close() }; drawPath(area, Brush.verticalGradient(listOf((if (light) Color.White else Color(0xFF05071A)).copy(alpha = deep), Color.Transparent), startY = h * minOf(a, e, d) - h * .04f, endY = h * (maxOf(a, e, d) + .3f)))
+                drawPath(edge, Brush.horizontalGradient(listOf(Color(0x40FFFFFF), Color(if (light) 0xF2FFFFFF else 0xA6DCE6FF), Color(0x4DFFFFFF))), style = Stroke(1.6.dp.toPx())) }
+            fold(.36f, -.06f, .52f, .2f, .02f, .34f); fold(.74f, .3f, .92f, .5f, .3f, .38f); fold(1.02f, .7f, 1.12f, .84f, .62f, .42f) }
     } }
 /** The person's theme as a wallpaper: its ground with two soft lights of its accent. The same on the start page, the opening and the lock screen. */
 fun DrawScope.themePaper(ground: Color, accent: Color, light: Boolean) { val w = size.width; val h = size.height; fun spot(c: Color, x: Float, y: Float, r: Float) = drawRect(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), Offset(w * x, h * y), maxOf(w, h) * r))

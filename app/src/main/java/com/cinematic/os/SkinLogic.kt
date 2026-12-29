@@ -17,7 +17,7 @@ fun GlassLook.worn(): GlassLook {
     if (skin == Skin.ORIGINAL || base != null) return this
     val shade = Shade.entries.find { it.name == kept("shade") } ?: Shade.DARK; val own = kept("wall") == "own"
     val moves = when (skin) { Skin.ONEUI -> mapOf("settings" to Pass.ZOOM, "control" to Pass.ZOOM, "notes" to Pass.ZOOM); Skin.NOTHING -> mapOf("tab" to Pass.SLIDE, "settings" to Pass.SLIDE, "search" to Pass.SLIDE); else -> mapOf("tab" to Pass.BLUR, "settings" to Pass.ZOOM, "search" to Pass.BLUR) }
-    return copy(kind = GlassKind.FROST, style = Style.GLASS, shade = shade, through = 100, accent = 0, ways = moves + ways, base = this,
+    return copy(kind = if (skin == Skin.IOS) GlassKind.CLEAR else GlassKind.FROST, style = Style.GLASS, shade = shade, through = 100, accent = 0, ways = moves + ways, base = this,
         body = if (skin == Skin.IOS) 24 else 60, shine = if (skin == Skin.IOS) 88 else 0, blur = if (skin == Skin.IOS) 34 else 60, shadow = when (skin) { Skin.IOS -> 34; Skin.ONEUI -> 16; else -> 0 },
         live = if (skin == Skin.NOTHING) 0 else live, wall = if (own) wall else when (skin) { Skin.ONEUI -> "oneui"; Skin.NOTHING -> "dots"; else -> "liquid" })
 }
@@ -40,8 +40,8 @@ fun skinPane(skin: Skin, light: Boolean): Pane? { fun c(rgb: Int, o: Float) = ((
     return when (skin) {
         Skin.ONEUI -> if (light) Pane(c(0xFFFFFF, .88f), c(0xF7FAFF, .84f), c(0xF1F6FF, .88f), true, .3f, 0f) else Pane(c(0x25324F, .80f), c(0x1C2640, .84f), c(0x172037, .88f), true, .09f, 0f)
         Skin.NOTHING -> if (light) Pane(c(0xFFFFFF, .97f), c(0xFFFFFF, .97f), c(0xFFFFFF, .97f), false, .3f, 0f, 0x000000) else Pane(c(0x0E0E0E, .95f), c(0x0E0E0E, .95f), c(0x0E0E0E, .95f), false, .42f, 0f)
-        // Deep enough under white words also over a bright wall
-        Skin.IOS -> if (light) null else Pane(c(0x46507A, .40f), c(0x2C3358, .36f), c(0x1B203E, .46f), true, .46f, .88f)
+        // Clear glass: a little shade under white words, and what lies behind stays sharp
+        Skin.IOS -> if (light) null else Pane(c(0x1A1720, .20f), c(0x16141C, .10f), c(0x16141C, .20f), false, .46f, .88f)
         else -> null } }
 
 /** The doors of a settings page of its own: which page they lead to and what they are called there. */

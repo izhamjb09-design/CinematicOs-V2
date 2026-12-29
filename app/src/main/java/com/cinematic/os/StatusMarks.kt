@@ -57,7 +57,7 @@ fun WifiMark(bars: Int, ink: Color, modifier: Modifier = Modifier) = Canvas(modi
 /** The charge as a filled pill with the number in it; green while charging, red when it is low. */
 @Composable
 fun BatteryPill(percent: Int, charging: Boolean, ink: Color, modifier: Modifier = Modifier) = Box(modifier.size(38.dp, 17.dp).semantics(mergeDescendants = true) { contentDescription = say("Battery $percent%", "Bateri $percent%") + if (charging) say(", charging", ", mengecas") else "" }) {
-    val full = if (charging) Color(0xFF34C759) else if (percent <= 20) Color(0xFFFF3B30) else ink
+    val full = if (charging) (if (CinematicThemeEngine.now == Skin.NOTHING) ink else CinematicThemeEngine.good) else if (percent <= 20) Color(0xFFFF3B30) else ink
     Canvas(Modifier.fillMaxSize()) {
         val w = 34.dp.toPx(); val body = Path().apply { addRoundRect(RoundRect(0f, 0f, w, size.height, CornerRadius(5.5.dp.toPx()))) }
         drawPath(body, ink.copy(alpha = .4f)); clipPath(body) { drawRect(full, size = Size(w * percent.coerceIn(0, 100) / 100f, size.height)) }
