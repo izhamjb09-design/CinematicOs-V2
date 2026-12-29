@@ -42,12 +42,15 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
     var startX by remember { mutableFloatStateOf(0f) }
     val level by rememberUpdatedState(LocalSys.current.edge)
     // Swiping down on the left half opens notifications, on the right half the Control Center
-    Row(Modifier.fillMaxWidth().pointerInput(Unit) {
+    // On a phone held upright the tabs get a line of their own
+    val slim = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    Column { Row(Modifier.fillMaxWidth().pointerInput(Unit) {
         detectVerticalDragGestures(onDragStart = { pull = 0f; startX = it.x }, onDragEnd = { when (EdgeRule.side(level, startX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> notifications(); Side.RIGHT -> controls(); null -> {} } }) { _, dy -> pull += dy }
-    }.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    }.padding(top = 12.dp, bottom = if (slim) 8.dp else 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            TabStrip(tabs, tab, select)
+            if (!slim) TabStrip(tabs, tab, select) else Row { StatusText(controls) }
         }
+        if (!slim)
         StatusText(controls)
         val names = mapOf("search" to tr("Search apps"), "settings" to tr("Settings"), "bell" to tr("Notifications"), "sliders" to tr("Control Center"))
         // Only when chosen in the settings: the other way in, for tablets that keep the swipe to themselves
@@ -55,6 +58,7 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
             Box(Modifier.size(46.dp).frost(tintOf(Tone.FOLLOW), 16.dp).clickable(onClick = click).semantics { contentDescription = names.getValue(icon); role = androidx.compose.ui.semantics.Role.Button }, Alignment.Center) { LineIcon(icon, colors.onBackground) }
         }
     }
+    if (slim) Box(Modifier.padding(bottom = 10.dp)) { TabStrip(tabs, tab, select) } }
 }
 
 @Composable

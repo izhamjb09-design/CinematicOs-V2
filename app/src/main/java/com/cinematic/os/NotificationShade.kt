@@ -92,8 +92,10 @@ fun NotificationShade(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, screen: 
                 Row(Modifier.falls(ctl, 0).fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { SheetText("%02d:%02d".format(time.hour, time.minute), 60f, weight = FontWeight.Light); SheetText(time.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH)), 16f, color = SHEET_SOFT) }
                     WhenGrown(ctl) {
-                        if (!past && connected && MediaListener.active.any { it.isClearable && it.packageName !in sys.muted && it.key !in Cleared.keys }) SheetPill(tr("Clear all")) { Cleared.clear(MediaListener.active.filter { it.isClearable && it.packageName !in sys.muted }.map { it.key }) }
-                        SheetRound("restore", say("History", "Sejarah"), past) { past = !past }; SheetRound("settings", say("Notification settings", "Tetapan notifikasi")) { settings("alerts") }
+                        val clear = @Composable { if (!past && connected && MediaListener.active.any { it.isClearable && it.packageName !in sys.muted && it.key !in Cleared.keys }) SheetPill(tr("Clear all")) { Cleared.clear(MediaListener.active.filter { it.isClearable && it.packageName !in sys.muted }.map { it.key }) } }
+                        val rounds = @Composable { SheetRound("restore", say("History", "Sejarah"), past) { past = !past }; SheetRound("settings", say("Notification settings", "Tetapan notifikasi")) { settings("alerts") } }
+                        // On a phone held upright the clock needs the room
+                        if (far < 480.dp) Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { rounds() }; clear() } else { clear(); rounds() }
                     }
                 }
                 if (sys.shadeMedia) Box(Modifier.falls(ctl, 1)) { ShadeMedia(u) }

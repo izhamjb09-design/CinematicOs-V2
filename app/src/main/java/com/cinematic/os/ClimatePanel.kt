@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,16 +99,19 @@ fun ClimatePanel(tone: Tone, high: Dp) {
     // Nobody has touched the temperature for five seconds: it rests small above Mode
     var touched by remember { mutableIntStateOf(0) }; var small by rememberSaveable { mutableStateOf(false) }; val holding = Climate.held != null
     LaunchedEffect(touched, holding, s.degrees) { if (touched > 0 || holding) small = false; if (!holding) { delay(5000); small = true } }
-    val rest = animateFloatAsState(if (small) 1f else 0f, spring(.82f, 170f), label = "rest"); val lift = animateFloatAsState(if (open == "air") 1f else 0f, spring(.85f, 320f), label = "lift")
+    val upright = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    val rest = animateFloatAsState(if (small) 1f else 0f, spring(.82f, 170f), label = "rest"); val lift = animateFloatAsState(if (open == "air" || open == "com" && upright) 1f else 0f, spring(.85f, 320f), label = "lift")
     BoxWithConstraints(Modifier.fillMaxWidth().height(high.coerceAtLeast(520.dp)).padding(bottom = 26.dp)) {
-        val w = maxWidth; val half = minOf(468.dp, w / 2 - 7.dp); val narrow = w < 880.dp
+        val w = maxWidth; val slim = w < 560.dp; val half = if (slim) w else minOf(468.dp, w / 2 - 7.dp); val narrow = w < 880.dp
+        // On a phone held upright the bars lie one above the other
+        val up = if (slim) 70.dp else 0.dp
         // Name, connection, room and power
         Row(Modifier.align(Alignment.TopStart).padding(top = 2.dp).offset(x = (-14).dp).clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = say("Change the aircond app", "Tukar app aircond")) { ClimateLink.picking = true }.padding(horizontal = 14.dp, vertical = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
             Column { Lit("coway", 29, FontWeight.Bold); Lit("Air Conditioner", 15) }
-            Box(Modifier.padding(horizontal = 20.dp).size(1.5.dp, 46.dp).background(Color(0x80FFFFFF)))
+            Box(Modifier.padding(horizontal = if (slim) 12.dp else 20.dp).size(1.5.dp, 46.dp).background(Color(0x80FFFFFF)))
             val fine = ClimateLink.now == LinkNow.READY
             if (fine || ClimateLink.now == LinkNow.SYNC) Box(Modifier.size(9.dp).clip(CircleShape).background(if (fine) Color(0xFF6FE07F) else Color(0xB3FFFFFF))) else LitIcon(when (ClimateLink.now) { LinkNow.NOKEY, LinkNow.BADKEY -> "locked"; LinkNow.OPEN -> "open"; else -> "ban" }, 19.dp)
-            Lit(AcClock.missed.ifEmpty { if (fine && Climate.note.isEmpty()) "Online" else Climate.status }, 15, modifier = Modifier.padding(start = 10.dp))
+            if (!slim) Lit(AcClock.missed.ifEmpty { if (fine && Climate.note.isEmpty()) "Online" else Climate.status }, 15, modifier = Modifier.padding(start = 10.dp))
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(Modifier.height(46.dp).frost(t, 23.dp).clickable { ClimateLink.picking = true }.padding(horizontal = 17.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("home", t.ink, 19.dp); Say(say("Bedroom", "Bilik tidur"), 15, t.ink); LineIcon("hide", t.soft, 16.dp) }
@@ -117,7 +121,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
         val px = LocalDensity.current.density
         fun Modifier.goes(x: Float, y: Float, k: Float = 1f, fromCorner: Boolean = false) = graphicsLayer { val r = rest.value; translationX = x * px * r; translationY = y * px * r; val z = 1f + (k - 1f) * r; scaleX = z; scaleY = z; if (fromCorner) transformOrigin = TransformOrigin(0f, 0f) }
         val middle = (w.value / 2 - 165) * px
-        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 150.dp).size(330.dp, 280.dp).graphicsLayer { val r = rest.value; translationX = middle * (1f - r); translationY = -84 * px * (1f - r) - 232 * px * lift.value * r }) {
+        Box(Modifier.align(Alignment.BottomStart).padding(bottom = 150.dp + up).size(330.dp, 280.dp).graphicsLayer { val r = rest.value; translationX = middle * (1f - r); translationY = -84 * px * (1f - r) - 232 * px * lift.value * r }) {
             Box(Modifier.offset(142.dp, 0.dp).goes(-142f, 229f, .72f)) { LitIcon(if (s.on) modeIcon(s.mode) else "power", 46.dp, 1.7f) }
             val now by rememberUpdatedState(s)
             Row(Modifier.offset(76.dp, 46.dp).goes(-34f, 184f, .4f, true).alpha(dim).pointerInput(s.on, s.lock) { if (s.on && !s.lock) { var way = 0f; var from = 0
@@ -134,8 +138,8 @@ fun ClimatePanel(tone: Tone, high: Dp) {
             if (small) Box(Modifier.align(Alignment.BottomStart).size(330.dp, 76.dp).offset(y = 8.dp).clip(RoundedCornerShape(24.dp)).clickable { small = false; touched++ }.semantics { contentDescription = say("Temperature ${s.degrees}°C, press to change", "Suhu ${s.degrees}°C, tekan untuk ubah") })
         }
         // Mode
-        Bar(t, cold, hot, time, 1, Modifier.align(Alignment.BottomStart).padding(bottom = 76.dp).graphicsLayer { translationY = -232 * px * lift.value }.height(58.dp)) {
-            Row(Modifier.fillMaxHeight().padding(start = 4.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Bar(t, cold, hot, time, 1, Modifier.align(Alignment.BottomStart).padding(bottom = 76.dp + up).graphicsLayer { translationY = -232 * px * lift.value }.height(58.dp)) {
+            Row(Modifier.then(if (slim) Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState(), flingBehavior = rememberGlide()) else Modifier).fillMaxHeight().padding(start = 4.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Lead("four", "Mode", open == "mode", t) { flip("mode") }
                 AcMode.entries.filter { m -> ClimateLink.device?.let { m in it.modes } != false }.forEach { m -> val on = s.mode == m
                     AnimatedVisibility(on || open == "mode", enter = expandHorizontally(spring(.8f, 380f)) + fadeIn(), exit = shrinkHorizontally(spring(1f, 500f)) + fadeOut()) {
@@ -143,11 +147,11 @@ fun ClimatePanel(tone: Tone, high: Dp) {
                             Box(Modifier.size(38.dp).clip(CircleShape).background(if (on && s.on) lamp(t) else SolidColor(t.ink.copy(alpha = .13f))), Alignment.Center) { ModIcon(modeIcon(m), 22.dp, if (on && s.on) lampInk(t.light) else t.ink, 2f) }; Say(modeName(m), 17, t.ink) } } } } }
         // Air flow
         val (ud, lr) = ClimateLink.device?.plan?.swings ?: (true to true); val sweeps = (ud || lr) && (!ud || s.upDown && s.vane == 0) && (!lr || s.leftRight); val mayAim = s.on && !s.lock
-        if (s.offers(AcPart.SWING) && (ud || lr)) Bar(t, cold, hot, time, 2, Modifier.align(Alignment.BottomStart).width(half).height(62.dp)) {
+        if (s.offers(AcPart.SWING) && (ud || lr)) Bar(t, cold, hot, time, 2, Modifier.align(Alignment.BottomStart).padding(bottom = up).width(half).height(62.dp)) {
             Row(Modifier.fillMaxSize().padding(start = 4.dp, end = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Lead("wind", "Air Flow", open == "air", t) { flip("air") }
                 Row(Modifier.clip(CircleShape).clickable { if (s.lock) locked(c) else if (!s.on) Climate.tell(c, why(AcPart.SWING, AcBar.OFF)) else Climate.change(c, if (sweeps) s.aim(if (ud) 5 else s.vane, if (lr) 3 else s.side) else s.aim(if (ud) 0 else s.vane, if (lr) 0 else s.side)) }.alpha(if (mayAim) 1f else .45f).padding(8.dp).semantics(mergeDescendants = true) { role = Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(sweeps) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    if (!narrow) Say("Auto Swing", 17, t.ink); val on by animateFloatAsState(if (sweeps) 1f else 0f, spring(.7f, 500f), label = "swing")
+                    if (!narrow || slim) Say("Auto Swing", 17, t.ink); val on by animateFloatAsState(if (sweeps) 1f else 0f, spring(.7f, 500f), label = "swing")
                     Canvas(Modifier.size(58.dp, 34.dp)) { drawRoundRect(lerp(t.faint, CinematicThemeEngine.let { it.mark ?: it.switchOn } ?: t.strong, on), cornerRadius = CornerRadius(size.height / 2)); drawCircle(Color.White, size.height * .4f, Offset(size.height / 2 + (size.width - size.height) * on, size.height / 2)) } } } }
         // Fan speed
         if (s.offers(AcPart.FAN)) Bar(t, cold, hot, time, 3, Modifier.align(Alignment.BottomEnd).width(half).height(62.dp)) {
@@ -163,14 +167,14 @@ fun ClimatePanel(tone: Tone, high: Dp) {
                         Canvas(Modifier.padding(bottom = 9.dp).size(if (narrow) 11.dp else 15.dp, (13 + i * 3.4f).dp)) { drawRoundRect(t.faint, cornerRadius = CornerRadius(5.dp.toPx())); if (on > 0f) drawRoundRect(if (CinematicThemeEngine.plain) Brush.verticalGradient(listOf(t.accent, t.strong)) else SolidColor(if (t.light) t.strong else CinematicThemeEngine.passed), cornerRadius = CornerRadius(5.dp.toPx()), alpha = on) } } } } } }
         // Smart
         val quick = listOf(AcPart.ECO, AcPart.SLEEP, AcPart.GENTLE).filter(s::offers); val more = open == "com"
-        AnimatedVisibility(!more, Modifier.align(Alignment.BottomEnd).padding(bottom = 76.dp), enter = fadeIn(), exit = fadeOut()) { Bar(t, cold, hot, time, 4, Modifier.width(IntrinsicSize.Max), 26.dp) {
+        AnimatedVisibility(!more && !(slim && open == "air"), Modifier.align(Alignment.BottomEnd).padding(bottom = 76.dp + up + if (slim) 66.dp else 0.dp), enter = fadeIn(), exit = fadeOut()) { Bar(t, cold, hot, time, 4, Modifier.width(IntrinsicSize.Max), 26.dp) {
             Column(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth().height(28.dp).clip(CircleShape).clickable { flip("com") }.padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { ModIcon("spark", 17.dp, t.ink, 2f); Say("Smart", 14, t.ink, Modifier.padding(horizontal = 10.dp)); LineIcon("show", t.soft, 16.dp) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { quick.forEach { p -> val on = s.flag(p); val no = s.bar(p); val back by androidx.compose.animation.animateColorAsState(if (on && !CinematicThemeEngine.plain) CinematicThemeEngine.lamp(t.light) else if (on) lerp(when (p) { AcPart.ECO -> leafy; AcPart.SLEEP -> Color(0xFF8FB4FF); else -> t.strong }, Color(0xFF0B1424), .38f) else t.ink.copy(alpha = .13f), label = "quick")
                     Box(Modifier.size(46.dp).alpha(if (no != null || s.lock) .4f else 1f).clip(CircleShape).background(back).clickable { if (s.lock) locked(c) else if (no != null) Climate.tell(c, why(p, no)) else Climate.change(c, s.flip(p, !on)) }.semantics { contentDescription = partName(p); role = Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(on) }, Alignment.Center) { ModIcon(partIcon(p), 21.dp, if (on) lampInk(t.light) else t.ink, 2f) } } } } } }
         val grow = enterGrow; val go = exitGrow
-        AnimatedVisibility(open == "air", Modifier.align(Alignment.BottomStart).padding(bottom = 76.dp), enter = grow, exit = go) { AirCard(s, t, half, ud, lr) { open = "" } }
-        AnimatedVisibility(more, Modifier.align(Alignment.BottomEnd).padding(bottom = 76.dp), enter = grow, exit = go) { Extras(s, t, half) { open = "" } }
+        AnimatedVisibility(open == "air", Modifier.align(Alignment.BottomStart).padding(bottom = 76.dp + up), enter = grow, exit = go) { AirCard(s, t, half, ud, lr) { open = "" } }
+        AnimatedVisibility(more, Modifier.align(Alignment.BottomEnd).padding(bottom = 76.dp + up), enter = grow, exit = go) { Extras(s, t, half) { open = "" } }
     }
 }
 private val enterGrow = fadeIn(tween(220)) + androidx.compose.animation.scaleIn(spring(.8f, 420f), .95f, TransformOrigin(.5f, 1f)); private val exitGrow = fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(180), .96f, TransformOrigin(.5f, 1f))
