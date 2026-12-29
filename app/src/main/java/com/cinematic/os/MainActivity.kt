@@ -231,7 +231,7 @@ class MainActivity : ComponentActivity() {
         ClimateLink.start(this); AcClock.start(this); Helpers.start(this); Opening.start(this)
         val open = getSystemService(android.app.KeyguardManager::class.java)
         // Without a PIN the greeting needs no swipe on the tablet's lock first
-        Opening.over = { on -> setShowWhenLocked(on && !open.isDeviceSecure); if (on && !vm.visible) veil(0f) }; Opening.woke = { if (vm.visible) greet() }
+        Opening.over = { on -> setShowWhenLocked(on && !open.isDeviceSecure); if (on && !vm.visible && Opening.lock == null) veil(0f) }; Opening.woke = { if (vm.visible) greet() }
         if (Opening.act == Act.READY) setShowWhenLocked(!open.isDeviceSecure)
         // The first picture is drawn when the saved choices are known, so no other theme flashes up before it
         val made = android.os.SystemClock.uptimeMillis(); val root = window.decorView

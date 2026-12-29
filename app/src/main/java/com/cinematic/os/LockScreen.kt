@@ -74,7 +74,12 @@ object LockGate {
 class LockActivity : ComponentActivity() {
     /** The screen was dark long enough for the greeting: no lock face, only the ground on which the greeting begins. */
     private var passes by mutableStateOf(false)
-    override fun onStart() { passes = Opening.greets(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); super.onStart() }
+    override fun onStart() { passes = Opening.greets(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); super.onStart(); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) } }
+    /** The window still holds the lock face from before the screen went dark. It stays unseen until the ground of the greeting is drawn. */
+    private fun veil(part: Float) { if (window.attributes.alpha != part) window.attributes = window.attributes.apply { alpha = part } }
+    private fun unveil(left: Int) { if (left == 0) veil(1f) else window.decorView.postOnAnimation { unveil(left - 1) } }
+    private val room: () -> Unit = { passes = true; veil(0f) }
+    override fun onDestroy() { if (Opening.lock === room) Opening.lock = null; super.onDestroy() }
     override fun onResume() { super.onResume(); through(0); if (passes) window.decorView.postDelayed({ passes = false }, 2500) /* Whatever the tablet answers, nobody is left without a lock face to swipe */ }
     /** Goes on to the launcher by itself. A PIN, pattern or password is still asked for by Android. */
     private fun through(turn: Int) { if (!passes || isFinishing || turn > 40) return; if (getSystemService(android.os.PowerManager::class.java).isInteractive) open { } else window.decorView.postDelayed({ through(turn + 1) }, 50) }
@@ -88,11 +93,13 @@ class LockActivity : ComponentActivity() {
         val cfg = LockConfig.decode(first?.get(LOCK).orEmpty()); val mods = ModConfig.decode(first?.get(MODS).orEmpty()); val sys = SysConfig.decode(first?.get(SYS).orEmpty())
         malay = first?.get(ENGLISH) ?: 0 == 0
         val glass = GlassLook.decode(first?.get(GLASS).orEmpty()).worn(); CinematicThemeEngine.wear(this, glass.skin); val theme = themes.getOrElse(first?.get(THEME) ?: 0) { themes[0] }; val city = first?.get(WX_CITY).orEmpty(); val player = first?.get(PLAYER).orEmpty()
-        val secure = getSystemService(KeyguardManager::class.java).isDeviceSecure; val under = if (secure) null else LockGate.under(); seamless = under != null; passes = Opening.greets()
+        val secure = getSystemService(KeyguardManager::class.java).isDeviceSecure; val under = if (secure) null else LockGate.under(); seamless = under != null; passes = Opening.greets(); Opening.lock = room
         setContent {
             BackHandler { }
             MaterialTheme(if (glass.skin != Skin.ORIGINAL) CinematicThemeEngine.scheme(glass.skin, false) else theme.scheme().calm(theme.top).let { if (sys.accent == 0) it else it.copy(primary = Color(ACCENTS[sys.accent - 1])) }, AppShapes, AppType) {
-                CompositionLocalProvider(LocalMods provides mods, LocalSys provides sys, LocalLook provides glass, LocalThemeTop provides if (glass.skin != Skin.ORIGINAL) CinematicThemeEngine.ground(glass.skin, false) else theme.top) { if (passes) { val p = Opening.paint; val top = LocalThemeTop.current; val main = MaterialTheme.colorScheme.primary; androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { themePaper(p?.first ?: top, p?.second ?: main, p?.third ?: false) } } else LockFace(cfg, city, ::cut, under = under) { open { } } }
+                CompositionLocalProvider(LocalMods provides mods, LocalSys provides sys, LocalLook provides glass, LocalThemeTop provides if (glass.skin != Skin.ORIGINAL) CinematicThemeEngine.ground(glass.skin, false) else theme.top) { if (passes) { val p = Opening.paint; val top = LocalThemeTop.current; val main = MaterialTheme.colorScheme.primary; androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { themePaper(p?.first ?: top, p?.second ?: main, p?.third ?: false) }
+                    // The clock already stands where the greeting has it
+                    BoxWithConstraints(Modifier.fillMaxSize()) { val wide = maxWidth > maxHeight; LockTime(if (p?.third == true) cfg.copy(look = cfg.look.copy(ink = 0xFF171B26.toInt(), made = if (cfg.look.made == LockInk.GLASS) LockInk.SOLID else cfg.look.made)) else cfg, wide, Modifier.fillMaxSize().padding(horizontal = if (wide) 56.dp else 36.dp).padding(top = 60.dp, bottom = 190.dp)) } } else LockFace(cfg, city, ::cut, under = under) { open { } } }
             }
         }
     }

@@ -80,6 +80,8 @@ object Opening {
     var paint: Triple<Color, Color, Boolean>? = null
     /** Set by the launcher: whether it may lie in front of the tablet's own lock. Only used on a tablet without PIN, pattern or password. */
     var over: ((Boolean) -> Unit)? = null
+    /** Set by the lock screen of the launcher while it stands there: it makes room for the greeting in the dark. */
+    var lock: (() -> Unit)? = null
     /** Set by the launcher: the screen woke while it was in front already. */
     var woke: (() -> Unit)? = null
     /** The screen has been dark long enough for a greeting. */
@@ -87,7 +89,7 @@ object Opening {
     private fun kept(c: Context) = c.applicationContext.getSharedPreferences("opening", Context.MODE_PRIVATE)
     fun save(c: Context, next: OpenConfig) { config = next; kept(c).edit().putString("config", next.encode()).apply() }
     private fun boots(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
-    private val due = AlarmManager.OnAlarmListener { if (config.lock && offAt > 0L) { if (act == Act.NONE) { t = 0f; act = Act.DARK }; over?.invoke(true) } }
+    private val due = AlarmManager.OnAlarmListener { if (config.lock && offAt > 0L) { if (act == Act.NONE) { t = 0f; act = Act.DARK }; over?.invoke(true); lock?.invoke() } }
 
     /** Called once when the launcher is made. A start of the tablet that has not been greeted yet brings the opening. */
     fun start(c: Context) { val app = c.applicationContext; config = OpenConfig.decode(kept(c).getString("config", "").orEmpty()); offAt = kept(c).getLong("off", 0L).takeIf { it <= SystemClock.elapsedRealtime() } ?: 0L
