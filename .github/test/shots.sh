@@ -392,18 +392,19 @@ adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed '
 elif [ "$FOCUS" = v9f ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+homeis(){ echo "LQ note home $1 $(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1)"; }
 foc(){ adb shell dumpsys window | grep -m1 mCurrentFocus | sed "s/^/LQ note $1 /"; }
-adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3; adb shell appops set $P GET_USAGE_STATS allow; for z in 1 2 3; do adb shell cmd role add-role-holder --user 0 android.app.role.HOME $P; adb shell cmd package set-home-activity $P/.MainActivity; sleep 3; done; adb shell cmd role holders android.app.role.HOME | sed "s/^/LQ note home /"
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3; adb shell appops set $P GET_USAGE_STATS allow; adb root; sleep 5; adb wait-for-device; for z in 1 2 3; do adb shell cmd role add-role-holder --user 0 android.app.role.HOME $P 2>&1 | sed "s/^/LQ note role /"; adb shell cmd package set-home-activity $P/.MainActivity; sleep 3; done; homeis one
 adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 5
-adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 12; adb shell cmd role holders android.app.role.HOME | sed "s/^/LQ note home2 /"; adb shell dumpsys accessibility | grep -m2 -E "Bound services|EdgeGuard" | cut -c1-160 | sed "s/^/LQ note /"
+adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 12; homeis two; adb shell dumpsys accessibility | grep -m2 -E "Bound services|EdgeGuard" | cut -c1-160 | sed "s/^/LQ note /"
 open3(){ for a in com.android.settings com.android.contacts com.android.deskclock com.android.calendar; do adb shell monkey -p $a -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; done; }
 holdup(){ adb shell "input motionevent DOWN 640 798; for y in 760 720 680 640 600 570 550 540; do input motionevent MOVE 640 \$y; done; sleep 1.2; input motionevent MOVE 640 539; input motionevent UP 640 539"; }
-open3; foc app; film ua 14; holdup; sleep 5; foc "hold in an app"; wait; film2 ua; shot u_hold 0
+homeis four; open3; homeis five; foc app; film ua 14; holdup; sleep 5; foc "hold in an app"; wait; film2 ua; shot u_hold 0
 adb shell input tap 700 420; sleep 4; foc "card opens"; adb shell input swipe 640 798 640 200 120; sleep 4; foc quick; shot u_quick 0
 holdup; sleep 5; shot u_home_hold 0; adb shell input swipe 640 798 640 200 120; sleep 4; shot u_home_quick 0
 open3; adb shell input keyevent 187; sleep 5; foc key; shot u_key 0; film ub 10; adb shell input tap 640 748; sleep 5; wait; film2 ub; shot u_after 0
 open3; for r in 1 2 3; do holdup; sleep 4; shot u_rep$r 0; adb shell input tap 700 420; sleep 3; done
-adb shell cmd role holders android.app.role.HOME | sed "s/^/LQ note home3 /"; adb logcat -d | grep -iE "Background activity start|Abort background" | grep cinematic | tail -3 | cut -c1-220 | sed 's/^/LQ note /'
+homeis three; adb logcat -d | grep -iE "role.*HOME|preferred.*home" | tail -8 | cut -c1-220 | sed "s/^/LQ note /"; adb logcat -d | grep -iE "Background activity start|Abort background" | grep cinematic | tail -3 | cut -c1-220 | sed 's/^/LQ note /'
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
