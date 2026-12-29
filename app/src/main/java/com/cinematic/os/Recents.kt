@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,13 +94,15 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
         LaunchedEffect(list != null) { if (list != null) come.animateTo(1f, spring(.84f, 260f)) }
         LaunchedEffect(n) { if (n > 0 && pos.targetValue > n - 1) pos.animateTo(n - 1f, spring(.9f, 260f)) }
         val step = px * .62f
-        val pull = rememberDraggableState { dx -> scope.launch { val out = pos.value < 0f || pos.value > n - 1; pos.snapTo((pos.value + dx / step * if (out) .35f else 1f).coerceIn(-.4f, (n - 1).coerceAtLeast(0) + .4f)) } }
-        Box(Modifier.fillMaxSize().draggable(pull, Orientation.Horizontal, enabled = n > 0, onDragStopped = { v -> val speed = v / step; val aim = (pos.value + speed * .26f).roundToInt().coerceIn(0, (n - 1).coerceAtLeast(0)); pos.animateTo(aim.toFloat(), spring(.88f, 210f), speed) }), Alignment.Center) {
+        val many by rememberUpdatedState(n); val from = remember { floatArrayOf(0f) }
+        // Carried out at once, so that no step of the finger can come after its end
+        val pull = rememberDraggableState { dx -> scope.launch(start = CoroutineStart.UNDISPATCHED) { val end = (many - 1).coerceAtLeast(0); val out = pos.value < 0f || pos.value > end; pos.snapTo((pos.value + dx / step * if (out) .35f else 1f).coerceIn(-.4f, end + .4f)) } }
+        Box(Modifier.fillMaxSize().draggable(pull, Orientation.Horizontal, enabled = n > 0, onDragStarted = { from[0] = pos.value }, onDragStopped = { v -> val aim = restCard(from[0], pos.value, v / step, many); pos.animateTo(aim.toFloat(), spring(.88f, 210f), (v / step).takeIf { it * (aim - pos.value) > 0f } ?: 0f) }), Alignment.Center) {
             list?.forEachIndexed { i, r -> val app = byKey[r.pkg]; if (app != null) key(r.pkg) {
                 val place = remember { Animatable(i.toFloat()) }; LaunchedEffect(i) { if (place.value != i.toFloat()) place.animateTo(i.toFloat(), spring(.86f, 240f)) }
                 val lift = remember { Animatable(0f) }
                 fun sweep() = scope.launch { lift.animateTo(-tall * 1.6f, tween(230)); Recents.sweep(c, listOf(r.pkg)) }
-                val up = rememberDraggableState { dy -> scope.launch { lift.snapTo((lift.value + dy * if (lift.value + dy > 0f) .25f else 1f).coerceAtMost(tall * .12f)) } }
+                val up = rememberDraggableState { dy -> scope.launch(start = CoroutineStart.UNDISPATCHED) { lift.snapTo((lift.value + dy * if (lift.value + dy > 0f) .25f else 1f).coerceAtMost(tall * .12f)) } }
                 RecentCard(app, r, broad, high, song?.takeIf { it.app == app.real }, notes.count { it.packageName == app.real && !it.isOngoing },
                     { (1f - abs(place.value - pos.value) * 1.7f).coerceIn(0f, 1f) },
                     Modifier.zIndex(-i.toFloat()).graphicsLayer {

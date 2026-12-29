@@ -15,5 +15,9 @@ fun recentApps(seen: List<Pair<String, Long>>, own: List<String>, gone: Map<Stri
     val rest = own.filter { it !in last && it != self && can(it) }.distinct().map { Recent(it, 0L) }
     return (known + rest).filter { r -> gone[r.pkg].let { it == null || r.last > it } }.take(most)
 }
+/** The card to rest on after a drag from [start] to [now] that ended at [speed], in cards and cards a second. A clear drag always leads to the next card; a speed against the drag is a faulty reading. */
+fun restCard(start: Float, now: Float, speed: Float, count: Int): Int { val way = now - start; val go = if (speed * way > 0f) speed else 0f; var aim = Math.round(now + go * .26f); val from = Math.round(start)
+    if (aim == from && Math.abs(way) > .15f) aim = from + if (way > 0f) 1 else -1
+    return aim.coerceIn(0, (count - 1).coerceAtLeast(0)) }
 fun goneText(g: Map<String, Long>) = g.entries.sortedByDescending { it.value }.take(40).joinToString(",") { "${it.key}=${it.value}" }
 fun goneFrom(t: String) = t.split(",").mapNotNull { p -> p.lastIndexOf('=').takeIf { it > 0 }?.let { i -> p.substring(i + 1).toLongOrNull()?.let { p.substring(0, i) to it } } }.toMap()
