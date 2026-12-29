@@ -33,6 +33,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -110,7 +112,7 @@ fun OriginMenu(open: Boolean, app: App, close: () -> Unit, deeds: List<Deed>) { 
 
 // ---- A new message ----
 
-/** A glass card with a message that just came, while the launcher is in front. The page tips back behind it. */
+/** A glass card with a message that just came, while the launcher is in front. While the Live Island is there, the card stands below it. */
 @Composable
 fun BoxScope.MessageCard(look: GlassLook, covered: Boolean) { val c = LocalContext.current; val sys = LocalSys.current; val moves = LocalMoves.current; val scope = rememberCoroutineScope(); val begin = remember { System.currentTimeMillis() }; var last by remember { mutableLongStateOf(begin) }
     val fresh = MediaListener.active.firstOrNull { n -> val f = n.notification.flags; f and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_GROUP_SUMMARY) == 0 && n.packageName !in sys.muted && n.packageName != c.packageName && n.postTime > last && !n.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) && n.notification.visibility != Notification.VISIBILITY_SECRET }
@@ -122,8 +124,11 @@ fun BoxScope.MessageCard(look: GlassLook, covered: Boolean) { val c = LocalConte
     val n = shown ?: return; val from = remember(n.key) { senderOf(c, n) }; val x = n.notification.extras; val secret = sys.hide == 2 || sys.hide == 1 && n.notification.visibility == Notification.VISIBILITY_PRIVATE; val t = tintOf(Tone.FOLLOW); val ink = t.ink; val accent = MaterialTheme.colorScheme.primary
     val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(); val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
     fun Modifier.late(i: Int) = graphicsLayer { val p = ((k.value - .56f - i * .1f) / .32f).coerceIn(0f, 1f); alpha = p; translationY = (1f - p) * 10.dp.toPx() }
+    // Only as far down as the island needs, and only where the two would meet; it glides when the island comes, grows or goes
+    val gap = with(LocalDensity.current) { val isle = IslePlace.now; val wide = LocalView.current.width.toFloat(); val half = minOf(240.dp.toPx(), wide / 2 - 20.dp.toPx()); if (isle == null || isle.isEmpty || isle.right < wide / 2 - half || isle.left > wide / 2 + half) 0f else (isle.bottom + 10.dp.toPx() - WindowInsets.displayCutout.getTop(this) - 18.dp.toPx()).coerceAtLeast(0f) }
+    val low by animateFloatAsState(gap, if (moves.travels) spring(.82f, 320f) else snap(), label = "below the island")
     // It drops in as a small island, opens to the full card, and closes to the island again before it goes
-    Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(top = 18.dp, start = 20.dp, end = 20.dp).widthIn(max = 480.dp).graphicsLayer { val v = k.value; val drop = (v / .3f).coerceIn(0f, 1f); translationY = -(1f - drop) * (1f - drop) * 74.dp.toPx() + pull.value; alpha = (v * 9f).coerceIn(0f, 1f); val z = 1f + (v - 1f).coerceAtLeast(0f) * .35f; scaleX = z; scaleY = z; transformOrigin = TransformOrigin(.5f, 0f) }) {
+    Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(top = 18.dp, start = 20.dp, end = 20.dp).widthIn(max = 480.dp).graphicsLayer { val v = k.value; val drop = (v / .3f).coerceIn(0f, 1f); translationY = -(1f - drop) * (1f - drop) * 74.dp.toPx() + pull.value + low; alpha = (v * 9f).coerceIn(0f, 1f); val z = 1f + (v - 1f).coerceAtLeast(0f) * .35f; scaleX = z; scaleY = z; transformOrigin = TransformOrigin(.5f, 0f) }) {
     Box(Modifier.matchParentSize().graphicsLayer { alpha = ((k.value - .8f) / .2f).coerceIn(0f, 1f) }.softShadow(60, 32.dp))
     Column(Modifier.graphicsLayer { clip = true; shape = Island(k.value) }.fillMaxWidth().background(if (!CinematicThemeEngine.plain) CinematicThemeEngine.menu(t.light) else if (t.light) Color(0xEBF7F4F2) else Color(0xE0282B3A)).then(if (CinematicThemeEngine.now == Skin.NOTHING) Modifier else Modifier.background(Brush.linearGradient(listOf(accent.copy(alpha = .16f), Color.Transparent)))).drawWithContent { drawContent(); val o = Island(k.value).of(size, this); if (o.width >= size.width - 1f) clearRim(32.dp.toPx(), t.light) else drawRoundRect(Color.White.copy(alpha = .3f), Offset(o.left, 0f), Size(o.width, o.height), androidx.compose.ui.geometry.CornerRadius(minOf(o.height / 2, 32.dp.toPx())), style = Stroke(1.2.dp.toPx())) }
         .pointerInput(n.key) { detectVerticalDragGestures(onDragEnd = { if (pull.value < -34.dp.toPx()) leave() else scope.launch { if (pull.value > 30.dp.toPx()) whole = true; pull.animateTo(0f, spring(.6f, 400f)) } }) { p, d -> p.consume(); scope.launch { pull.snapTo((pull.value + d).coerceIn(-size.height.toFloat(), 46.dp.toPx())) } } }

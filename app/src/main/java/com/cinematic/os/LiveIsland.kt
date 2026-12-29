@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +44,9 @@ import kotlinx.coroutines.launch
 private class Live(val kind: Isle, val id: String, val since: Long)
 
 /** The island in the launcher. It shows only what the tablet reports: a player, the launcher's timer, a device that connects, a new message, a download, the aircond. */
+/** Where the island stands in the window at this moment, so that a new message makes room for it. Null while there is none. */
+object IslePlace { var now by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+
 @Composable
 fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean) {
     if (!cfg.isle) return
@@ -79,6 +84,7 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean) {
         else if (song != null && big) put(Isle.MUSIC, "m", 1)
     }
     if (hidden || list.isEmpty()) { if (big) SideEffect { big = false }; return }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { IslePlace.now = null } }
     val at = (if (big) list.find { it.kind == held } else null) ?: list.getOrElse(swap) { list[0] }; val next = list.firstOrNull { it !== at }
     if (big) { androidx.activity.compose.BackHandler { big = false }; Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { big = false }) }
     LaunchedEffect(big, at.id, song?.playing) { if (big && cfg.closes > 0) { delay(cfg.closes * 1000L); big = false } }
@@ -92,7 +98,7 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean) {
         fun away() { val was = at; gone += was.id; big = false; swap = 0; val m = when (was.kind) { Isle.MUSIC -> say("Hidden. The music keeps playing", "Disorok. Lagu terus dimainkan"); Isle.TIMER -> say("Hidden. The timer keeps running", "Disorok. Pemasa terus berjalan"); else -> "" }; if (m.isNotEmpty()) Toast.makeText(c, m, Toast.LENGTH_SHORT).show(); if (was.kind == Isle.NOTES && sent != null) last = maxOf(last, sent.postTime) }
         // The music may come back once it was stopped
         LaunchedEffect(song?.playing) { if (song?.playing != true) gone.remove("m") }
-        Row(Modifier.align(place).padding(top = (cfg.top + if (wide && !bar) 0 else 62).dp).padding(horizontal = 20.dp).padding(start = if (wide && cfg.side == 0) 500.dp else 0.dp, end = if (wide && cfg.side == 2) 270.dp else 0.dp).graphicsLayer { val s = cfg.size / 100f; scaleX = s; scaleY = s; transformOrigin = TransformOrigin(cfg.side / 2f, 0f) }, Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.align(place).padding(top = (cfg.top + if (wide && !bar) 0 else 62).dp).padding(horizontal = 20.dp).padding(start = if (wide && cfg.side == 0) 500.dp else 0.dp, end = if (wide && cfg.side == 2) 270.dp else 0.dp).graphicsLayer { val s = cfg.size / 100f; scaleX = s; scaleY = s; transformOrigin = TransformOrigin(cfg.side / 2f, 0f) }.onGloballyPositioned { val r = it.boundsInWindow(); if (r != IslePlace.now) IslePlace.now = r }, Arrangement.spacedBy(8.dp)) {
             Box(Modifier.graphicsLayer { translationX = drag.value.x; translationY = drag.value.y; alpha = (1f - drag.value.getDistance() / 500f).coerceIn(.2f, 1f) }.then(if (cfg.look == 1) Modifier.softShadow(40, if (big) 36.dp else 30.dp) else Modifier.shadow(12.dp, RoundedCornerShape(if (big) 36.dp else 30.dp))).clip(RoundedCornerShape(if (big) 36.dp else 30.dp)).then(if (cfg.look == 1 && !big) Modifier.lens(30.dp, 9.dp) else Modifier).background(face).then(if (cfg.look == 1) Modifier.drawWithContent { drawContent(); clearRim((if (big) 36 else 30).dp.toPx(), t.light) } else Modifier).border(1.dp, ink.copy(alpha = .16f), RoundedCornerShape(if (big) 36.dp else 30.dp))
                 .pointerInput(at.id) { detectDragGestures(onDragEnd = { val o = drag.value; if (o.y < -9.dp.toPx() || kotlin.math.abs(o.x) > 80.dp.toPx()) away() else scope.launch { drag.animateTo(Offset.Zero, spring()) } }, onDragCancel = { scope.launch { drag.snapTo(Offset.Zero) } }) { p, d -> p.consume(); scope.launch { drag.snapTo(Offset(drag.value.x + d.x, (drag.value.y + d.y).coerceAtMost(12.dp.toPx()))) } } }
                 .clickable(remember { MutableInteractionSource() }, null, enabled = !big) { held = at.kind; big = true }.semantics { contentDescription = "Live Island" }.animateContentSize(spring(.8f, 420f))) {
