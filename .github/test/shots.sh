@@ -282,7 +282,7 @@ elif [ "$FOCUS" = v91 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 960x600 --bit-rate 3000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
 seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 1000 650 1000 300 450; sleep 2; done; echo "LQ MISSING $1"; }
-snd(){ adb logcat -d -s CineOpening:* | tail -${1:-1} | sed 's/^/LQ note sound /'; }
+snd(){ adb logcat -d -s CineOpening | grep Cine | tail -${1:-1} | sed 's/^/LQ note sound /'; }
 fresh(){ adb shell am force-stop $P; adb shell run-as $P rm -f shared_prefs/opening.xml; }
 echo "LQ 320 after a start"; adb logcat -c; fresh; film fa 14; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4; look; hasnt "no button" "Mulakan CinematicOS"; wait; film2 fa; snd; look; has "Home after it" "Utama"; shot home 0
 echo "LQ 321 silent mode still sounds"; adb shell cmd notification set_dnd off 2>/dev/null; adb shell media volume --stream 2 --set 0 >/dev/null 2>&1; adb shell media volume --stream 5 --set 0 >/dev/null 2>&1

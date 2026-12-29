@@ -187,7 +187,7 @@ fun RoomBackdrop() {
         drawRect(ground)
         val at = Room.place(picture.width, picture.height, size.width, size.height)
         val p = Room.part(density); val up = Room.scroll().coerceAtMost(size.height * 3) * .3f
-        drawImage(picture, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = 1f - p * .5f, colorFilter = CinematicThemeEngine.room, filterQuality = FilterQuality.Medium)
+        drawImage(picture, dstOffset = IntOffset(at[0].toInt(), (at[1] - up).toInt()), dstSize = IntSize(at[2].toInt() + 1, at[3].toInt() + 1), alpha = 1f - p * .5f, filterQuality = FilterQuality.Medium)
         val end = size.height - up
         val fade = p * .62f
         if (fade > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, ground), end - size.height * fade, end))

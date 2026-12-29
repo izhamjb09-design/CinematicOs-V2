@@ -27,7 +27,7 @@ data class Prefs(
     val kidsApp: String = "", val kidsDirect: Int = 0, val kidsList: Int = -1, val sys: String = "", val air: String = "", val mods: String = "", val lock: String = "", val glass: String = ""
 ) {
     /** What stands here until the saved choices have been read. */
-    companion object { val FIRST = Prefs() }
+    companion object { val FIRST = Prefs(theme = -1) } // Unlike anything that can be saved, or a new tablet with nothing saved yet would seem to wait for ever
     fun isGame(a: App) = a.pkg !in removed && (a.pkg in added || a.category == ApplicationInfo.CATEGORY_GAME)
 }
 

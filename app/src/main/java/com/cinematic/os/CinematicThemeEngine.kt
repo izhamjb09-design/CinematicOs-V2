@@ -67,11 +67,7 @@ object CinematicThemeEngine {
     val switchOn get() = if (now == Skin.IOS) Color(0xFF34C759) else null
     /** Pictures and icons of other apps lose their colours in Nothing OS. */
     val grey: ColorFilter? get() = if (now == Skin.NOTHING) GREY else null
-    /** The bedroom behind Home stays the same picture in a light that goes with the identity. */
-    val room: ColorFilter? get() = when (now) { Skin.NOTHING -> DUSK; Skin.ONEUI -> BLUE; else -> null }
     private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-    private val DUSK = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(.19f, .37f, .07f, 0f, 0f, .19f, .37f, .07f, 0f, 0f, .19f, .37f, .07f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
-    private val BLUE = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(.80f, .06f, .02f, 0f, 0f, .02f, .90f, .04f, 0f, 2f, .04f, .08f, 1f, 0f, 14f, 0f, 0f, 0f, 1f, 0f)))
     /** Round corners as a part of the usual ones. */
     val round get() = when (now) { Skin.ONEUI -> 1.12f; Skin.IOS -> 1.1f; else -> 1f }
 
