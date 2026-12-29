@@ -125,7 +125,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
                 val press by animateFloatAsState(if (held) .93f else 1f, spring(.55f, 520f), label = "tab")
                 val word by animateColorAsState(when { style == 0 -> if (!on) ink else if (mark != null) Color.White else if (pill == Color.White) Color(0xFF10141B) else colors.background; style == 3 && on -> Color(0xFF0B0F18); on -> ink; style == 2 -> ink.copy(alpha = .62f); else -> ink.copy(alpha = .84f) }, if (moves.still) tween(0) else tween(220), label = "ink")
                 Row(Modifier.onGloballyPositioned { val a = it.positionInParent().x; places[name] = a to a + it.size.width }.clickable(touch, null) { select(name) }.semantics { selected = on; role = Role.Tab; if (style == 0) contentDescription = tr(name) }
-                    .heightIn(min = 44.dp).padding(horizontal = when (style) { 0 -> if (small) 13.dp else 14.dp; 2 -> 6.dp; else -> 17.dp }).graphicsLayer { scaleX = press; scaleY = press }, verticalAlignment = Alignment.CenterVertically) {
+                    .heightIn(min = 44.dp).padding(horizontal = when (style) { 0 -> if (small) 10.5.dp else 14.dp; 2 -> 6.dp; else -> 17.dp }).graphicsLayer { scaleX = press; scaleY = press }, verticalAlignment = Alignment.CenterVertically) {
                     when (style) {
                         0 -> {
                             LineIcon(looks[name]?.icon ?: "apps", word, 21.dp)
