@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
             val lockOn = remember(prefs.lock) { LockConfig.decode(prefs.lock).on }
             LaunchedEffect(prefs === Prefs.FIRST, lockOn) { if (prefs !== Prefs.FIRST) { Climate.load(prefs.air); LockGate.follow(this@MainActivity, lockOn) } }
             MaterialTheme(colours, AppShapes, AppType) {
-                CompositionLocalProvider(LocalLook provides look, LocalSys provides sys, LocalMods provides mods, LocalDensity provides androidx.compose.ui.unit.Density(density.density * sys.zoom / 100f, density.fontScale * look.words / 100f), LocalIconPack provides prefs.icons, LocalSongWall provides prefs.songWall, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
+                CompositionLocalProvider(LocalLook provides look, LocalSys provides sys, LocalMods provides mods, LocalDensity provides androidx.compose.ui.unit.Density(density.density * sys.zoom / 100f * phoneSize(), density.fontScale * look.words / 100f), LocalIconPack provides prefs.icons, LocalSongWall provides prefs.songWall, LocalIconLook provides IconLook(prefs.iconRound, prefs.iconSize, prefs.cardForm, prefs.cardName),
                     LocalThemeTop provides if (skin != Skin.ORIGINAL) CinematicThemeEngine.ground(skin, bright) else if (Vp(prefs.vp).on("color.on")) Color(Vp(prefs.vp).color("color.b", 0xFF3B2A6B)) else theme.ground(bright)) {
                 Surface(color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { OpeningClock(calmLook); OpeningScene(); Box(Modifier.openingHome()) { Launcher() }; OpeningOver(remember(prefs.lock) { LockConfig.decode(prefs.lock) }, prefs.city); SpreadLayer(spread) { spread = null } }
                 }

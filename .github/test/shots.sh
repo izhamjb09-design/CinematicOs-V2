@@ -384,10 +384,11 @@ adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed '
 elif [ "$FOCUS" = v9e ]; then
 adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3
 upright(){ adb shell wm size $2; adb shell wm density $3; sleep 10; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 8; W=${2%x*}; H=${2#*x}; X=$((W/2)); shot $1_first 0; adb shell input swipe $X $((H/2)) $X $((H/2)) 1300; sleep 9; adb shell input keyevent HOME; sleep 3
-for tt in Utama Filem Muzik Permainan Aplikasi; do look; xy=$(pos "$tt"); [ -n "$xy" ] && adb shell input tap $xy || echo "LQ MISSING $1 $tt"; sleep 5; shot $1_$tt 0; done
+for tt in Utama Filem Kids Muzik Permainan Aplikasi; do look; xy=$(pos "$tt"); [ -n "$xy" ] && adb shell input tap $xy || echo "LQ MISSING $1 $tt"; sleep 5; shot $1_$tt 0; done
 look; xy=$(pos Utama); [ -n "$xy" ] && adb shell input tap $xy; sleep 3; adb shell input swipe $X $((H*7/10)) $X $((H*2/10)) 400; sleep 2; shot $1_Utama2 0; adb shell input swipe $X $((H*2/10)) $X $((H*9/10)) 200; sleep 2
-adb shell input swipe $((W*8/10)) 5 $((W*8/10)) $((H/2)) 400; sleep 3; shot $1_cc 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe $((W*2/10)) 5 $((W*2/10)) $((H/2)) 400; sleep 3; shot $1_note 0; adb shell input keyevent BACK; sleep 2; look; xy=$(pos Tetapan); [ -n "$xy" ] && adb shell input tap $xy; sleep 4; shot $1_set 0; adb shell input keyevent BACK; sleep 2; }
-upright tab 800x1280 160; upright tel 1080x2340 420
+adb shell input swipe $((W*8/10)) 5 $((W*8/10)) $((H/2)) 400; sleep 3; shot $1_cc 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe $((W*2/10)) 5 $((W*2/10)) $((H/2)) 400; sleep 3; shot $1_note 0; adb shell input keyevent BACK; sleep 2; look; xy=$(pos Tetapan); [ -n "$xy" ] && adb shell input tap $xy; sleep 4; shot $1_set 0; adb shell input keyevent BACK; sleep 2
+adb shell input swipe $X $((H-6)) $X $((H*6/10)) 1500; sleep 3; shot $1_rec 0; adb shell input keyevent BACK; sleep 2; }
+upright tel 1080x2340 420; upright kecil 720x1560 320
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v9f ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }

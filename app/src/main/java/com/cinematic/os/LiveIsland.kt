@@ -117,7 +117,7 @@ private fun part(n: android.service.notification.StatusBarNotification) = n.noti
 private fun secret(n: android.service.notification.StatusBarNotification, hide: Int) = hide == 2 || hide == 1 && n.notification.visibility == Notification.VISIBILITY_PRIVATE
 
 /** Held upright there is only room for the picture between the clock and the search. */
-@Composable private fun phone() = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+@Composable private fun phone() = onPhone()
 @Composable
 private fun Short(at: Live, song: NowPlaying?, device: String?, sent: android.service.notification.StatusBarNotification?, load: android.service.notification.StatusBarNotification?, now: Long, ink: Color, accent: Color, hide: Int) = Row(Modifier.height(46.dp).widthIn(min = if (phone()) 60.dp else 130.dp, max = 300.dp).padding(horizontal = 10.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
     val c = LocalContext.current

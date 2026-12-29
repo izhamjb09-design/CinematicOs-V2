@@ -93,14 +93,16 @@ fun shopOf(c: Context, a: App): Shop? = if (isShortcut(a.pkg)) Shop.PLAY.takeIf 
 fun ShopCards(apps: List<App>) { val c = LocalContext.current; val t = tintOf(Tone.FOLLOW); var ask by remember { mutableStateOf(false) }
     LaunchedEffect(apps) { Shops.look(c, apps) }; if (!Shops.known) { Spacer(Modifier.fillMaxWidth().height(76.dp)); return }
     LaunchedEffect(Shops.play) { if (Shops.play != null) ask = false }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) { listOf(Shop.GALLERY, Shop.PLAY).forEach { s -> val here = s in Shops.there; val play = Shops.play.takeIf { s == Shop.PLAY }
+    @Composable fun card(s: Shop, size: Modifier) { val here = s in Shops.there; val play = Shops.play.takeIf { s == Shop.PLAY }
         val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, s, here, play) { value = play?.icon ?: withContext(Dispatchers.IO) { runCatching { c.packageManager.getApplicationIcon(s.pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull() } }
         val told = when { play != null && isShortcut(play.pkg) -> say("In ", "Dalam ") + (VirtualAppBridge.hosts.find { it.pkg == VirtualAppBridge.mainOf(ownerOf(play.pkg)) }?.name ?: "GBox"); here -> say("On this tablet", "Dalam tablet ini"); s == Shop.PLAY -> say("Not connected yet, press to connect", "Belum disambung, tekan untuk sambung"); else -> say("Not on this tablet", "Tiada dalam tablet ini") }
-        Row(Modifier.weight(1f).heightIn(min = 76.dp).crystal(26.dp).clickable(enabled = here || s == Shop.PLAY) { if (here) Shops.open(c, s) else ask = true }.semantics(mergeDescendants = true) { contentDescription = s.label + ", " + told }.padding(start = 11.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Row(size.heightIn(min = 76.dp).crystal(26.dp).clickable(enabled = here || s == Shop.PLAY) { if (here) Shops.open(c, s) else ask = true }.semantics(mergeDescendants = true) { contentDescription = s.label + ", " + told }.padding(start = 11.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             icon.let { b -> if (b != null) Image(b, null, Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))) else Box(Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(t.ink.copy(alpha = .14f)), Alignment.Center) { LineIcon("apps", t.ink, 24.dp) } }
             Column(Modifier.weight(1f)) { Say(s.label, 18, t.ink, weight = androidx.compose.ui.text.font.FontWeight.SemiBold); Say(told, 14, t.soft, lines = 2) }
             if (Shops.there.size > 1) { if (Shops.now == s) Row(Modifier.padding(end = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { LineIcon("check", t.ink, 15.dp); Say(say("Default", "Utama"), 14, t.ink) } else Box(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(t.ink.copy(alpha = .13f)).clickable { Shops.choose(c, s) }.padding(horizontal = 16.dp), Alignment.Center) { Say(say("Make default", "Jadikan utama"), 14, t.ink) } }
-        } } }
+        } }
+    val both = listOf(Shop.GALLERY, Shop.PLAY)
+    if (onPhone()) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { both.forEach { card(it, Modifier.fillMaxWidth()) } } else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) { both.forEach { card(it, Modifier.weight(1f)) } }
     if (ask) PlaySteps { ask = false }
 }
 @Composable

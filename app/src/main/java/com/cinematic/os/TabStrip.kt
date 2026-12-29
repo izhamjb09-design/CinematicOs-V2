@@ -66,7 +66,8 @@ private val looks = mapOf(
 @Composable
 fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val style = LocalSys.current.tabs
+    // Six words do not fit beside each other on a phone: signs then, and the word of the chosen tab
+    val style = if (onPhone()) 0 else LocalSys.current.tabs; val small = onPhone()
     val moves = LocalMoves.current
     val places = remember(style) { mutableStateMapOf<String, Pair<Float, Float>>() }
     val left = remember(style) { Animatable(0f) }
@@ -123,8 +124,8 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
                 val held by touch.collectIsPressedAsState()
                 val press by animateFloatAsState(if (held) .93f else 1f, spring(.55f, 520f), label = "tab")
                 val word by animateColorAsState(when { style == 0 -> if (!on) ink else if (mark != null) Color.White else if (pill == Color.White) Color(0xFF10141B) else colors.background; style == 3 && on -> Color(0xFF0B0F18); on -> ink; style == 2 -> ink.copy(alpha = .62f); else -> ink.copy(alpha = .84f) }, if (moves.still) tween(0) else tween(220), label = "ink")
-                Row(Modifier.onGloballyPositioned { val a = it.positionInParent().x; places[name] = a to a + it.size.width }.clickable(touch, null) { select(name) }.semantics { selected = on; role = Role.Tab; if (style == 0 && !on) contentDescription = tr(name) }
-                    .heightIn(min = 44.dp).padding(horizontal = when (style) { 0 -> 14.dp; 2 -> 6.dp; else -> 17.dp }).graphicsLayer { scaleX = press; scaleY = press }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.onGloballyPositioned { val a = it.positionInParent().x; places[name] = a to a + it.size.width }.clickable(touch, null) { select(name) }.semantics { selected = on; role = Role.Tab; if (style == 0) contentDescription = tr(name) }
+                    .heightIn(min = 44.dp).padding(horizontal = when (style) { 0 -> if (small) 13.dp else 14.dp; 2 -> 6.dp; else -> 17.dp }).graphicsLayer { scaleX = press; scaleY = press }, verticalAlignment = Alignment.CenterVertically) {
                     when (style) {
                         0 -> {
                             LineIcon(looks[name]?.icon ?: "apps", word, 21.dp)
@@ -143,6 +144,6 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
         }
     }
     if (style == 2) row()
-    else if (style == 1 && !LocalLook.current.classic) Box(Modifier.frost(tintOf(Tone.FOLLOW), 26.dp)) { row() }
+    else if ((style == 1 || small) && !LocalLook.current.classic) Box(Modifier.frost(tintOf(Tone.FOLLOW), 26.dp)) { row() }
     else Surface(shape = CircleShape, color = colors.surface.copy(alpha = .68f), border = BorderStroke(1.dp, if (style == 1) ink.copy(alpha = .16f) else colors.outlineVariant)) { row() }
 }

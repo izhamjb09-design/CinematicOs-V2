@@ -94,7 +94,7 @@ val LocalPanelFoot = compositionLocalOf { 0.dp }
 fun PanelSheet(sheet: Sheet, layout: CcLayout, screen: ImageBitmap?, soft: ImageBitmap?, back: () -> Unit, content: @Composable BoxWithConstraintsScope.(Glass) -> Unit) = Box(Modifier.fillMaxSize()) {
     // Android keeps the strip of its hidden navigation bar to itself, so nothing to press may lie there
     val foot = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
-    val size = androidx.compose.ui.platform.LocalConfiguration.current; val u = panelUnit(size.screenWidthDp.dp, size.screenHeightDp.dp)
+    val size = androidx.compose.ui.platform.LocalConfiguration.current; val u = phoneSize().let { k -> panelUnit((size.screenWidthDp / k).dp, (size.screenHeightDp / k).dp) }
     val perf = LocalPerf.current
     val picture = rememberUpdatedState(screen)
     val place = remember { mutableStateOf<LayoutCoordinates?>(null) }

@@ -34,6 +34,11 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
+/** Held upright, as wide as a phone. Parts that stand side by side on a tablet lie one below the other here. */
+@Composable fun onPhone() = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+/** Everything is drawn a little smaller on a phone, whichever way it is held, so that a page is not full after two or three parts. A tablet keeps its size. */
+@Composable fun phoneSize() = if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < 600) .84f else 1f
+
 /** Tabs in one quiet bar on the left, search and settings on the right. */
 @Composable
 fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: () -> Unit, keys: Boolean, notifications: () -> Unit, controls: () -> Unit, settings: () -> Unit) {
@@ -43,7 +48,7 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
     val level by rememberUpdatedState(LocalSys.current.edge)
     // Swiping down on the left half opens notifications, on the right half the Control Center
     // On a phone held upright the tabs get a line of their own
-    val slim = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    val slim = onPhone()
     Column { Row(Modifier.fillMaxWidth().pointerInput(Unit) {
         detectVerticalDragGestures(onDragStart = { pull = 0f; startX = it.x }, onDragEnd = { when (EdgeRule.side(level, startX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> notifications(); Side.RIGHT -> controls(); null -> {} } }) { _, dy -> pull += dy }
     }.padding(top = 12.dp, bottom = if (slim) 8.dp else 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

@@ -99,7 +99,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
     // Nobody has touched the temperature for five seconds: it rests small above Mode
     var touched by remember { mutableIntStateOf(0) }; var small by rememberSaveable { mutableStateOf(false) }; val holding = Climate.held != null
     LaunchedEffect(touched, holding, s.degrees) { if (touched > 0 || holding) small = false; if (!holding) { delay(5000); small = true } }
-    val upright = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+    val upright = onPhone()
     val rest = animateFloatAsState(if (small) 1f else 0f, spring(.82f, 170f), label = "rest"); val lift = animateFloatAsState(if (open == "air" || open == "com" && upright) 1f else 0f, spring(.85f, 320f), label = "lift")
     BoxWithConstraints(Modifier.fillMaxWidth().height(high.coerceAtLeast(520.dp)).padding(bottom = 26.dp)) {
         val w = maxWidth; val slim = w < 560.dp; val half = if (slim) w else minOf(468.dp, w / 2 - 7.dp); val narrow = w < 880.dp
