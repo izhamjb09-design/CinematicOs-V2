@@ -398,10 +398,11 @@ adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; ad
 adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 10
 open3(){ for a in com.android.settings com.android.contacts com.android.deskclock com.android.calendar; do adb shell monkey -p $a -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; done; }
 holdup(){ adb shell "input motionevent DOWN 640 798; for y in 760 720 680 640 600 570 550 540; do input motionevent MOVE 640 \$y; done; sleep 1.2; input motionevent MOVE 640 539; input motionevent UP 640 539"; }
-open3; foc app; film ua 14; holdup; sleep 4; foc "hold in an app"; wait; film2 ua; shot u_hold 0
-adb shell input keyevent BACK; sleep 2; adb shell monkey -p com.android.contacts -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; adb shell input swipe 640 798 640 200 120; sleep 4; foc quick; shot u_quick 0
-holdup; sleep 4; shot u_home_hold 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe 640 798 640 200 120; sleep 3; shot u_home_quick 0
-open3; adb shell input keyevent 187; sleep 4; foc key; shot u_key 0; film ub 10; adb shell input tap 640 748; sleep 5; wait; film2 ub
+open3; foc app; film ua 14; holdup; sleep 5; foc "hold in an app"; wait; film2 ua; shot u_hold 0
+adb shell input tap 700 420; sleep 4; foc "card opens"; adb shell input swipe 640 798 640 200 120; sleep 4; foc quick; shot u_quick 0
+holdup; sleep 5; shot u_home_hold 0; adb shell input swipe 640 798 640 200 120; sleep 4; shot u_home_quick 0
+open3; adb shell input keyevent 187; sleep 5; foc key; shot u_key 0; film ub 10; adb shell input tap 640 748; sleep 5; wait; film2 ub; shot u_after 0
+open3; for r in 1 2 3; do holdup; sleep 4; shot u_rep$r 0; adb shell input tap 700 420; sleep 3; done
 adb logcat -d | grep -iE "Background activity start|Abort background" | grep cinematic | tail -3 | cut -c1-220 | sed 's/^/LQ note /'
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
