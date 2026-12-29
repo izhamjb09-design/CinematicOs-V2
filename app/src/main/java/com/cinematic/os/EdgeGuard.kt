@@ -65,14 +65,15 @@ class EdgeGuard : AccessibilityService() {
         val name = event.className?.toString().orEmpty(); val now = android.os.SystemClock.uptimeMillis()
         if (now < Recents.learning && canTeach(true, name)) Recents.learned(this, name)
         if (!Recents.takes(this) || now - last < 900 || !isRecents(true, name, Recents.taught(this)) || getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
-        last = now; handler.removeCallbacks(take); handler.postDelayed(take, 240)
+        last = now; handler.removeCallbacks(take); handler.postDelayed(take, 320)
     }
     private fun direct() = runCatching { startActivity(Intent(this, MainActivity::class.java).setAction(Recents.SHOW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
     /**
      * The tablet's list is first left the regular way, by going Home, and the launcher then shows its own. Opening the launcher straight over the list while its movement
      * still runs can leave the list lying on top.
      */
-    private val take = Runnable { Recents.asked = android.os.SystemClock.uptimeMillis()
+    private val take = Runnable { if (Recents.home > last - 600) return@Runnable
+        Recents.asked = android.os.SystemClock.uptimeMillis()
         val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
         if (home && performGlobalAction(GLOBAL_ACTION_HOME)) handler.postDelayed({ if (Recents.asked > 0) direct() }, 1200) else direct()
     }

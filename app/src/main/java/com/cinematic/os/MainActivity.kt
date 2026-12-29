@@ -299,7 +299,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Recents.SHOW || Recents.asked > 0 && android.os.SystemClock.uptimeMillis() - Recents.asked < 2500) { Recents.asked = 0L; lastTouch = System.currentTimeMillis(); backFromApp = 0L; if (Opening.act == Act.NONE) vm.asks.intValue++; return }
-        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); 
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { Recents.home = android.os.SystemClock.uptimeMillis(); lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
             vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 4000
             backFromApp = 0L; if (Opening.act != Act.NONE && Opening.act != Act.READY && Opening.act != Act.HOLD) Opening.leave(this)

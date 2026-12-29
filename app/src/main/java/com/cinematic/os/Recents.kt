@@ -86,6 +86,8 @@ object Recents {
     var learning = 0L; private set
     /** When they were asked for while the launcher itself still had to start. */
     var asked = 0L
+    /** When Home was last asked for. A quick swipe passes the tablet's list on its way Home; then nothing is opened. */
+    var home = 0L
     fun take(c: Context, on: Boolean) = file(c).edit().putBoolean("take", on).apply()
     fun takes(c: Context) = file(c).getBoolean("take", true)
     fun taught(c: Context) = file(c).getString("taught", "").orEmpty()
