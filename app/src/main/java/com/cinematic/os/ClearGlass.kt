@@ -64,10 +64,10 @@ private fun ring(size: Size, radius: Float, width: Float) = Path().apply { fillT
  * round before they reach it. Drawn as a fine net over the edge only; the middle is the page itself. Works from Android 10 on, without a shader of its own.
  */
 private const val DEEP = 9
-private fun DrawScope.melt(b: Behind, mesh: Melt, where: Offset, w: Float, h: Float) {
+private fun DrawScope.melt(b: Behind, mesh: Melt, where: Offset, w: Float, h: Float, most: Float) {
     val p = b.picture; val s = maxOf(w / p.width, h / p.height) * Tilt.room; var x = (w - p.width * s) / 2 + w * Tilt.dx; var y = (h - p.height * s) / 2 + h * Tilt.dy; var sx = s; var sy = s; var part = 1f
     if (b.home) { val at = Room.place(p.width, p.height, w, h); x = at[0]; y = at[1] - Room.scroll().coerceAtMost(h * 3) * .3f; sx = at[2] / p.width; sy = at[3] / p.height; part = 1f - Room.part(density) }
-    if (part <= .02f) return; val maxX = p.width - 1f; val maxY = p.height - 1f
+    part *= most; if (part <= .02f) return; val maxX = p.width - 1f; val maxY = p.height - 1f
     for (i in 0 until mesh.from.size / 2) { mesh.seen[i * 2] = ((mesh.from[i * 2] + where.x - x) / sx).coerceIn(0f, maxX); mesh.seen[i * 2 + 1] = ((mesh.from[i * 2 + 1] + where.y - y) / sy).coerceIn(0f, maxY) }
     val paint = mesh.paint(p); val c = drawContext.canvas.nativeCanvas
     for (k in 0 until DEEP) { paint.alpha = (255 * part * (1f - (k / DEEP.toFloat()).let { it * it * it })).toInt(); c.drawVertices(android.graphics.Canvas.VertexMode.TRIANGLE_STRIP, mesh.at.size, mesh.at, 0, mesh.seen, 0, null, 0, mesh.order, k * mesh.strip, mesh.strip, paint) }
@@ -95,9 +95,10 @@ fun Modifier.lens(radius: Dp, width: Dp = 14.dp): Modifier = composed { LocalSha
 /** The same over a picture that is known already. */
 fun Modifier.lensOn(b: Behind, radius: Dp, width: Dp = 14.dp): Modifier = composed {
     if (!LocalPerf.current.glass || LocalPerf.current.level == AnimLevel.LOW) return@composed this
-    var where by remember { mutableStateOf(Offset.Unspecified) }; val screen = LocalView.current.rootView
+    // Dark words stand on light glass, so the wall shows only faintly in its edge there
+    val most = if (MaterialTheme.colorScheme.background.luminance() > .5f) .22f else 1f; var where by remember { mutableStateOf(Offset.Unspecified) }; val screen = LocalView.current.rootView
     onGloballyPositioned { where = it.positionInRoot() }.drawWithCache {
-        if (CinematicThemeEngine.now == Skin.IOS) { val r = minOf(radius.toPx(), size.minDimension / 2); val net = Melt(size, r, minOf(width.toPx() * 1.7f, r, size.minDimension * .46f).coerceAtLeast(1f)); return@drawWithCache onDrawBehind { if (where != Offset.Unspecified) melt(b, net, where, screen.width.toFloat(), screen.height.toFloat()) } }
+        if (CinematicThemeEngine.now == Skin.IOS) { val r = minOf(radius.toPx(), size.minDimension / 2); val net = Melt(size, r, minOf(width.toPx() * 1.7f, r, size.minDimension * .46f).coerceAtLeast(1f)); return@drawWithCache onDrawBehind { if (where != Offset.Unspecified) melt(b, net, where, screen.width.toFloat(), screen.height.toFloat(), most) } }
         val e = minOf(width.toPx(), size.minDimension * .3f); val r = minOf(radius.toPx(), size.minDimension / 2); val rings = List(3) { ring(size, r, e * RINGS[it * 2]) to RINGS[it * 2 + 1] }
         onDrawBehind { if (where != Offset.Unspecified) bend(b, rings, where, screen.width.toFloat(), screen.height.toFloat()) }
     }

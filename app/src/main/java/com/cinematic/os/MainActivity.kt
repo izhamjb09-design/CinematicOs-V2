@@ -297,7 +297,7 @@ class MainActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
             vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 4000
-            backFromApp = 0L; if (Opening.act != Act.NONE && Opening.act != Act.READY) Opening.leave(this)
+            backFromApp = 0L; if (Opening.act != Act.NONE && Opening.act != Act.READY && Opening.act != Act.HOLD) Opening.leave(this)
             vm.homes.intValue++ }
     }
     /** The window still holds the picture from before the screen went dark. It stays unseen until the greeting has been drawn in its place. */

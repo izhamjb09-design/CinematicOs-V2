@@ -41,7 +41,7 @@ fun skinPane(skin: Skin, light: Boolean): Pane? { fun c(rgb: Int, o: Float) = ((
         Skin.ONEUI -> if (light) Pane(c(0xFFFFFF, .88f), c(0xF7FAFF, .84f), c(0xF1F6FF, .88f), true, .3f, 0f) else Pane(c(0x25324F, .80f), c(0x1C2640, .84f), c(0x172037, .88f), true, .09f, 0f)
         Skin.NOTHING -> if (light) Pane(c(0xFFFFFF, .97f), c(0xFFFFFF, .97f), c(0xFFFFFF, .97f), false, .3f, 0f, 0x000000) else Pane(c(0x0E0E0E, .95f), c(0x0E0E0E, .95f), c(0x0E0E0E, .95f), false, .42f, 0f)
         // Clear glass: a little shade under white words, and what lies behind stays sharp
-        Skin.IOS -> if (light) null else Pane(c(0x1A1720, .20f), c(0x16141C, .10f), c(0x16141C, .20f), false, .46f, .88f)
+        Skin.IOS -> if (light) Pane(c(0xFFFFFF, .70f), c(0xFFFFFF, .56f), c(0xFFFFFF, .66f), false, .8f, .9f) else Pane(c(0x1A1720, .20f), c(0x16141C, .10f), c(0x16141C, .20f), false, .46f, .88f)
         else -> null } }
 
 /** The doors of a settings page of its own: which page they lead to and what they are called there. */
@@ -67,10 +67,10 @@ fun doorsOf(skin: Skin): List<DoorShelf> = when (skin) {
 
 /** When the opening plays. */
 data class OpenConfig(val boot: Boolean = true, val lock: Boolean = true, val sound: Boolean = true, val minutes: Int = 5, /** Files of the person's own instead of the built-in sounds */ val own: String = "", val ownBack: String = "",
-    /** Loudness in percent of what the tablet plays media with */ val loud: Int = 80, /** After a start the round button waits for a press */ val tap: Boolean = false) {
-    fun encode() = listOf("boot" to (if (boot) 1 else 0), "lock" to (if (lock) 1 else 0), "sound" to (if (sound) 1 else 0), "min" to minutes, "own" to own, "back" to ownBack, "loud" to loud, "tap" to (if (tap) 1 else 0)).joinToString("\n") { "${it.first}=${it.second}" }
+    /** Loudness in percent of what the tablet plays media with */ val loud: Int = 80, /** The round arrow waits for a press before the opening and before the greeting */ val tap: Boolean = true) {
+    fun encode() = listOf("boot" to (if (boot) 1 else 0), "lock" to (if (lock) 1 else 0), "sound" to (if (sound) 1 else 0), "min" to minutes, "own" to own, "back" to ownBack, "loud" to loud, "arrow" to (if (tap) 1 else 0)).joinToString("\n") { "${it.first}=${it.second}" }
     companion object { fun decode(text: String): OpenConfig { val v = text.split("\n").mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it) to p.substring(it + 1) } }.toMap(); fun on(k: String) = v[k] != "0"
-        return OpenConfig(on("boot"), on("lock"), on("sound"), v["min"]?.toIntOrNull()?.takeIf { it in listOf(1, 5, 10, 30) } ?: 5, v["own"].orEmpty(), v["back"].orEmpty(), v["loud"]?.toIntOrNull()?.coerceIn(0, 100) ?: 80, v["tap"] == "1") } } }
+        return OpenConfig(on("boot"), on("lock"), on("sound"), v["min"]?.toIntOrNull()?.takeIf { it in listOf(1, 5, 10, 30) } ?: 5, v["own"].orEmpty(), v["back"].orEmpty(), v["loud"]?.toIntOrNull()?.coerceIn(0, 100) ?: 80, v["arrow"] != "0") } } }
 
 /** Curves of the opening, the same as in the approved film. */
 object Curve {

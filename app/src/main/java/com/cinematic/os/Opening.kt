@@ -32,6 +32,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -68,7 +69,7 @@ import kotlin.math.sin
  * HarmonyOS stay as they are. Everything is drawn from the colours of the theme that is on, with the same times as in the approved film.
  */
 
-enum class Act { NONE, /** The start page covers Home until the tablet is ready, or until its button is pressed */ READY, LONG, /** The first picture of the greeting lies ready while the screen is still dark */ DARK, BACK }
+enum class Act { NONE, /** The start page covers Home until the tablet is ready, or until its button is pressed */ READY, LONG, /** The first picture of the greeting lies ready while the screen is still dark */ DARK, /** Clock and arrow wait for a press */ HOLD, BACK }
 object Opening {
     var act by mutableStateOf(Act.NONE); private set
     /** Seconds since the film began. Read only while drawing. */
@@ -105,8 +106,9 @@ object Opening {
     /** The launcher is in front again. Only the moment after the screen woke counts, not a later return from an app. */
     fun back(c: Context) { val off = offAt; if (off == 0L || act != Act.NONE && act != Act.DARK || !c.getSystemService(PowerManager::class.java).isInteractive) return; val now = SystemClock.elapsedRealtime()
         val fresh = freeAt == 0L || now - freeAt < 20_000; val long = greets(); offAt = 0L; kept(c).edit().putLong("off", 0L).apply()
-        if (long && fresh) { play(c, Act.BACK); Snapshot.sendApplyNotifications() } else if (act == Act.DARK) end() }
+        if (long && fresh) { if (config.tap) hold() else play(c, Act.BACK); Snapshot.sendApplyNotifications() } else if (act == Act.DARK) end() }
     fun play(c: Context, next: Act) { if (next == Act.LONG) kept(c).edit().putInt("boots", boots(c)).apply(); t = 0f; act = next; if (next == Act.LONG || next == Act.BACK) sound(c, next == Act.LONG) }
+    fun hold() { t = 0f; act = Act.HOLD }
     fun ready() { t = 0f; act = Act.READY }
     fun end() { act = Act.NONE; hush() }
     /** In without the film, for the Home key and Back. */
@@ -144,7 +146,7 @@ fun OpeningClock(calm: Boolean) { val act = Opening.act; val c = LocalContext.cu
 
 /** Home itself: it comes out of the depth at the end of the long film. */
 fun Modifier.openingHome(): Modifier = graphicsLayer { when (Opening.act) { // Drawn already while the start page covers it, so that everything is loaded when it has to appear
-    Act.NONE, Act.BACK, Act.DARK, Act.READY -> {}
+    Act.NONE, Act.BACK, Act.DARK, Act.HOLD, Act.READY -> {}
     Act.LONG -> { val h = Curve.part(Opening.t - .35f, 6.15f, 7.15f); val e = Curve.inOut(h); if (h <= 0f) alpha = 0f else { val s = Curve.mix(.1f, 1f, e); scaleX = s; scaleY = s; translationY = Curve.mix(size.height * .1f, 0f, e); alpha = Curve.part(h, 0f, .18f); if (e < 1f) { clip = true; shape = RoundedCornerShape((40 * (1f - e) / maxOf(s, .3f)).dp) } } } } }
 
 /** Everything that lies behind Home. */
@@ -239,16 +241,21 @@ private fun DrawScope.startButton(c: Hues, scale: Float, turn: Float, pulse: Flo
         val ink = if (nothing) c.accent else Color.White; val a = r * .30f; val s = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round); drawPath(Path().apply { moveTo(o.x - a * 1.15f, o.y); lineTo(o.x + a * 1.15f, o.y); moveTo(o.x + a * .15f, o.y - a); lineTo(o.x + a * 1.15f, o.y); lineTo(o.x + a * .15f, o.y + a) }, ink, style = s)
         val e = r + 13.dp.toPx(); drawArc(c.accent, turn - 90f, 72f, false, Offset(o.x - e, o.y - e), Size(2 * e, 2 * e), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)) } }
 
+/** The round arrow of the theme. [ground]: it stands on a page of its own. */
+@Composable
+private fun Arrow(c: Hues, modifier: Modifier = Modifier.fillMaxSize(), ground: Boolean = false, press: () -> Unit) { val quiet = remember { MutableInteractionSource() }; val down by quiet.collectIsPressedAsState(); val give by animateFloatAsState(if (down) 1f else 0f, spring(.6f, 700f), label = "start")
+    val loop = rememberInfiniteTransition(label = "start"); val turn by loop.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "turn"); val pulse by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "pulse")
+    Box(if (ground) modifier.pointerInput(Unit) { detectTapGestures { } } else modifier, Alignment.Center) { Canvas(Modifier.fillMaxSize()) { if (ground) themePaper(c.ground, c.accent, c.light); startButton(c, 1f - .13f * give, turn, pulse) }
+        Box(Modifier.size(150.dp).clip(CircleShape).clickable(quiet, null, onClick = press).semantics { contentDescription = say("Start CinematicOS", "Mulakan CinematicOS"); role = Role.Button }) } }
+
 /** Everything that lies in front of Home: the button, the lock face, the row of tabs, and the greeting after a long lock. A touch goes past a film that plays. */
 @Composable
-fun OpeningOver(lock: LockConfig, city: String) { val act = Opening.act; if (act == Act.NONE) return; val context = LocalContext.current; val hues = rememberHues(); val quiet = remember { MutableInteractionSource() }
+fun OpeningOver(lock: LockConfig, city: String) { val act = Opening.act; if (act == Act.NONE) return; val context = LocalContext.current; val hues = rememberHues()
     when (act) {
         // The film begins by itself as soon as the launcher is in front, awake and unlocked
         Act.READY -> if (!Opening.config.tap) { val front = androidx.compose.ui.platform.LocalWindowInfo.current; Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) { themePaper(hues.ground, hues.accent, hues.light) }
             LaunchedEffect(Unit) { val guard = context.getSystemService(KeyguardManager::class.java); val power = context.getSystemService(PowerManager::class.java); while (!front.isWindowFocused || guard.isKeyguardLocked || !power.isInteractive) kotlinx.coroutines.delay(60); repeat(3) { withFrameNanos { } }; Opening.play(context, Act.LONG) } }
-          else { val down by quiet.collectIsPressedAsState(); val press by animateFloatAsState(if (down) 1f else 0f, spring(.6f, 700f), label = "start"); val loop = rememberInfiniteTransition(label = "start"); val turn by loop.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "turn"); val pulse by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "pulse")
-            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }, Alignment.Center) { Canvas(Modifier.fillMaxSize()) { themePaper(hues.ground, hues.accent, hues.light); startButton(hues, 1f - .13f * press, turn, pulse) }
-                Box(Modifier.size(150.dp).clip(CircleShape).clickable(quiet, null) { Opening.play(context, Act.LONG) }.semantics { contentDescription = say("Start CinematicOS", "Mulakan CinematicOS"); role = Role.Button }) } }
+          else Arrow(hues, ground = true) { Opening.play(context, Act.LONG) }
         Act.LONG -> Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { Opening.end() } }.semantics { contentDescription = say("Opening. Touch to skip", "Pembukaan. Sentuh untuk langkau") }) { Capsule() }
         else -> Welcome(lock, hues) } }
 
@@ -257,7 +264,7 @@ fun OpeningOver(lock: LockConfig, city: String) { val act = Opening.act; if (act
 private fun Welcome(lock: LockConfig, c: Hues) { val look = LocalLook.current; val home = if (isRoom(look.home)) roomSoft(look.bed) else rememberSoft(look.home, Color.Transparent); val font = CinematicThemeEngine.dots ?: rememberFont("Inter", 640); val measure = rememberTextMeasurer(); val density = LocalDensity.current; val text = "Welcome back"
     // A pale clock cannot be read on a light page, so there it takes the ink of the page and keeps everything else
     val face = if (c.light) lock.copy(look = lock.look.copy(ink = c.ink.toArgb(), made = if (lock.look.made == LockInk.GLASS) LockInk.SOLID else lock.look.made)) else lock
-    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { Opening.end() } }.semantics { contentDescription = text }) { val u = minOf(constraints.maxWidth / 1920f, constraints.maxHeight / 1200f); val wide = maxWidth > maxHeight
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (Opening.act == Act.BACK) Opening.end() } }.semantics { contentDescription = text }) { val u = minOf(constraints.maxWidth / 1920f, constraints.maxHeight / 1200f); val wide = maxWidth > maxHeight
         val letters = remember(font, u, text) { val s = with(density) { (112 * u).toSp() }; text.map { measure.measure(it.toString(), TextStyle(fontFamily = font, fontSize = s, fontWeight = FontWeight.SemiBold)) } }
         Canvas(Modifier.fillMaxSize()) { val t = Opening.t + 1.35f; val off = 1f - Curve.inOut(Curve.part(t, 2.55f, 3.1f)); if (off > 0f) { if (home != null) { val k = maxOf(size.width / home.width, size.height / home.height) * Curve.mix(1.12f, 1f, Curve.inOut(Curve.part(t, 1.35f, 3.1f))); val iw = (home.width * k).toInt(); val ih = (home.height * k).toInt(); drawImage(home, dstOffset = IntOffset(((size.width - iw) / 2).toInt(), ((size.height - ih) / 2).toInt()), dstSize = IntSize(iw, ih), alpha = off) } else drawRect(c.dark.copy(alpha = off))
             drawRect(c.dark.copy(alpha = off * Curve.mix(if (c.light) .62f else .6f, if (c.light) .4f else 0f, Curve.inOut(Curve.part(t, 1.35f, 2.9f))))) }
@@ -267,7 +274,10 @@ private fun Welcome(lock: LockConfig, c: Hues) { val look = LocalLook.current; v
         val place = lock.look.place; val at = TransformOrigin(listOf(0f, .5f, 1f)[place % 3], listOf(0f, .5f, 1f)[place / 3])
         Box(Modifier.fillMaxSize().graphicsLayer { val t = Opening.t + 1.35f; val m = Curve.inOut(Curve.part(t, 1.3f, 1.85f)); val g = Curve.inOut(Curve.part(t, 2.45f, 3.15f)); val s = Curve.mix(Curve.mix(1f, .72f, m), .1f, g); transformOrigin = at; scaleX = s; scaleY = s; alpha = 1f - Curve.part(t, 2.72f, 2.92f)
             // To the middle above the greeting, then to the clock of the bar
-            translationX = Curve.mix((.5f - at.pivotFractionX) * size.width * .3f * m * (if (place % 3 == 1) 0f else 1f), (1f - at.pivotFractionX) * size.width * .8f, g); translationY = Curve.mix((when (place / 3) { 0 -> .11f; 1 -> -.2f; else -> -.44f }) * size.height * m, -at.pivotFractionY * size.height, g) }) { LockTime(face, wide, Modifier.fillMaxSize().padding(horizontal = if (wide) 56.dp else 36.dp).padding(top = 60.dp, bottom = 190.dp)) } } }
+            translationX = Curve.mix((.5f - at.pivotFractionX) * size.width * .3f * m * (if (place % 3 == 1) 0f else 1f), (1f - at.pivotFractionX) * size.width * .8f, g); translationY = Curve.mix((when (place / 3) { 0 -> .11f; 1 -> -.2f; else -> -.44f }) * size.height * m, -at.pivotFractionY * size.height, g) }) { LockTime(face, wide, Modifier.fillMaxSize().padding(horizontal = if (wide) 56.dp else 36.dp).padding(top = 60.dp, bottom = 190.dp)) }
+        // The arrow: below a clock that stands above, otherwise near the lower edge. It comes softly and goes with the press
+        if (Opening.config.tap) { val context = LocalContext.current; val shown by animateFloatAsState(if (Opening.act == Act.HOLD) 1f else 0f, tween(if (Opening.act == Act.HOLD) 320 else 180), label = "arrow")
+            if (Opening.act == Act.HOLD || shown > 0f) Arrow(c, Modifier.align(if (place < 3) BiasAlignment(0f, .34f) else BiasAlignment(0f, .86f)).size(180.dp).graphicsLayer { alpha = shown; val z = .86f + .14f * shown; scaleX = z; scaleY = z }) { if (Opening.act == Act.HOLD) Opening.play(context, Act.BACK) } } } }
 
 /** What the person can choose about the opening, and both films to look at. */
 @Composable
@@ -275,10 +285,10 @@ fun OpeningPage(h: SetHost) { val c = LocalContext.current; val k = Opening.conf
     @Composable fun pick(done: (String) -> Unit) = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { runCatching { c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }; done(uri.toString()) } }
     fun heard(first: Boolean) { val good = Opening.sound(c, first, true); val text = if (!good) say("That file cannot be played. Choose an mp3, ogg, wav or m4a.", "Fail itu tidak boleh dimainkan. Pilih mp3, ogg, wav atau m4a.") else if (Opening.mute(c)) say("The media volume of the tablet is 0", "Volume media tablet ialah 0") else return; Toast.makeText(c, text, Toast.LENGTH_LONG).show(); if (!good) save(if (first) Opening.config.copy(own = "") else Opening.config.copy(ownBack = "")) }
     val long = pick { save(Opening.config.copy(own = it)); heard(true) }; val short = pick { save(Opening.config.copy(ownBack = it)); heard(false) }; val types = arrayOf("*/*") // Some file apps give mp3 files a type of their own, and would show them greyed out
-    SetGroup(say("When it plays", "Bila ia main"), SetKind.OWN, say("It begins at once, without a lock screen before it. With a PIN, pattern or password the tablet asks for that first; no app may go past it.", "Ia terus bermula, tanpa skrin kunci sebelumnya. Jika ada PIN, corak atau kata laluan, tablet minta itu dahulu; app tidak boleh melangkauinya.")) {
-        PanelSwitch(say("After the tablet starts", "Selepas tablet dihidupkan"), say("The opening begins by itself", "Pembukaan terus bermula"), k.boot) { save(k.copy(boot = it)) }
-        if (k.boot) PanelSwitch(say("Wait for the round button", "Tunggu butang bulat"), say("Begins only when it is pressed", "Hanya bermula bila ditekan"), k.tap) { save(k.copy(tap = it)) }
+    SetGroup(say("When it plays", "Bila ia main"), SetKind.OWN, say("No lock screen comes before it. With a PIN, pattern or password the tablet asks for that first; no app may go past it.", "Tiada skrin kunci sebelumnya. Jika ada PIN, corak atau kata laluan, tablet minta itu dahulu; app tidak boleh melangkauinya.")) {
+        PanelSwitch(say("After the tablet starts", "Selepas tablet dihidupkan"), say("The opening of CinematicOS", "Pembukaan CinematicOS"), k.boot) { save(k.copy(boot = it)) }
         PanelSwitch(say("After a long lock", "Selepas kunci lama"), say("Welcome back, with the clock of the lock screen", "Welcome back, dengan jam skrin kunci"), k.lock) { save(k.copy(lock = it)) }
+        if (k.boot || k.lock) PanelSwitch(say("Wait for the arrow", "Tunggu anak panah"), say("Home opens when it is pressed. Off: it goes on by itself", "Home dibuka bila ditekan. Tutup: ia terus sendiri"), k.tap) { save(k.copy(tap = it)) }
         if (k.lock) { val all = listOf(1, 5, 10, 30); PanelChoice(say("Screen off for at least", "Skrin mati sekurang-kurangnya"), all.map { say("$it min", "$it minit") }, all.indexOf(k.minutes)) { save(k.copy(minutes = all[it])) } } }
     SetGroup(say("Sound", "Bunyi"), SetKind.OWN, say("Follows the media volume of the tablet. Quiet while music plays.", "Ikut volume media tablet. Senyap ketika muzik dimainkan.")) {
         PanelSwitch(say("Sound of the opening", "Bunyi pembukaan"), "", k.sound) { save(k.copy(sound = it)) }
@@ -286,5 +296,5 @@ fun OpeningPage(h: SetHost) { val c = LocalContext.current; val k = Opening.conf
             PanelRow(say("Listen: opening", "Dengar: pembukaan"), "", "play") { heard(true) }; PanelRow(say("Listen: welcome back", "Dengar: welcome back"), "", "play") { heard(false) }
             PanelRow(say("Your own sound: opening", "Bunyi sendiri: pembukaan"), if (k.own.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { long.launch(types) } }; PanelRow(say("Your own sound: welcome back", "Bunyi sendiri: welcome back"), if (k.ownBack.isEmpty()) say("Built in. Press to choose a file", "Terbina dalam. Tekan untuk pilih fail") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar")) { runCatching { short.launch(types) } }
             if (k.own.isNotEmpty() || k.ownBack.isNotEmpty()) PanelRow(say("Back to the built-in sounds", "Kembali ke bunyi terbina dalam"), "", "restore") { save(k.copy(own = "", ownBack = "")) } } }
-    SetGroup(say("Look at it now", "Lihat sekarang"), SetKind.OWN) { PanelRow(say("Play the opening", "Main pembukaan"), "") { h.go(""); Opening.ready() }; PanelRow(say("Play welcome back", "Main welcome back"), "") { h.go(""); Opening.play(c, Act.BACK) } }
+    SetGroup(say("Look at it now", "Lihat sekarang"), SetKind.OWN) { PanelRow(say("Play the opening", "Main pembukaan"), "") { h.go(""); Opening.ready() }; PanelRow(say("Play welcome back", "Main welcome back"), "") { h.go(""); if (Opening.config.tap) Opening.hold() else Opening.play(c, Act.BACK) } }
     SetGroup { PanelRow(say("Clock of the lock screen", "Jam skrin kunci"), say("The greeting uses the same clock", "Ucapan guna jam yang sama")) { h.go("lockscreen") }; PanelRow(say("OS theme", "Tema OS"), LocalLook.current.skin.title) { h.go("ostheme") } } }
