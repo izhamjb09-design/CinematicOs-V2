@@ -434,9 +434,9 @@ class MainActivity : ComponentActivity() {
         var center by rememberSaveable { mutableStateOf(false) }
         val perfConfig = remember(prefs.perf) { PerfConfig.decode(prefs.perf) }
         // A full-screen panel hides the scenery, so it stops moving underneath
+        var switcher by rememberSaveable { mutableStateOf(false) }
         val perf = rememberPerf(perfConfig, prefs !== Prefs.FIRST, !motionAllowed(), controls || connect || system || center || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full || studio || switcher || Opening.act != Act.NONE)
         val effects = fxConfig.on && perf.touchEffects && !typing
-                var switcher by rememberSaveable { mutableStateOf(false) }
         // Names of the open floating windows, comma separated
         var windows by rememberSaveable { mutableStateOf("") }
         var quickMenu by remember { mutableStateOf(false) }

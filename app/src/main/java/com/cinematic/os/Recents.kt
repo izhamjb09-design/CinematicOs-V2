@@ -80,7 +80,7 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
     val gone = Recents.swept(c); val byKey = remember(apps) { apps.associateBy { it.pkg } }
     val list = remember(seen, own, gone, byKey) { seen?.let { recentApps(it, own, gone, byKey::containsKey, c.packageName) } }
     val ground = MaterialTheme.colorScheme.background; val ink = MaterialTheme.colorScheme.onBackground; val song = rememberNowPlaying(); val notes = MediaListener.active
-    val quiet = remember { MutableInteractionSource() }
+    val density = LocalDensity.current.density; val quiet = remember { MutableInteractionSource() }
     BoxWithConstraints(Modifier.fillMaxSize().drawBehind { if (soft != null) { screenPicture(soft, Offset.Zero, size.width, size.height); drawRect(ground.copy(alpha = .42f)) } else drawRect(ground.copy(alpha = .88f)) }.clickable(quiet, null, onClick = close)) {
         val wide = maxWidth > maxHeight; val ratio = maxWidth / maxHeight
         val high = if (wide) minOf(maxHeight * .6f, maxWidth * .58f / ratio) else minOf(maxHeight * .58f, maxWidth * .74f / ratio); val broad = high * ratio
