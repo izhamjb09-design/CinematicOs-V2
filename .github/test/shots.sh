@@ -381,6 +381,14 @@ adb shell input keyevent 187; sleep 4; film tc 14; adb shell input swipe 700 420
 open3; adb shell am force-stop com.android.settings; adb shell input keyevent 187; sleep 4; shot t_stop 0
 adb shell input tap 700 420; sleep 4; foc "card opens"
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9e ]; then
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3
+upright(){ adb shell wm size $2; adb shell wm density $3; sleep 10; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 8; W=${2%x*}; H=${2#*x}; X=$((W/2)); shot $1_first 0; adb shell input swipe $X $((H/2)) $X $((H/2)) 1300; sleep 9; adb shell input keyevent HOME; sleep 3
+for t in Utama Filem Muzik Permainan Aplikasi; do look; xy=$(pos "$t"); [ -n "$xy" ] && adb shell input tap $xy || echo "LQ MISSING $1 $t"; sleep 5; shot $1_$t 0; done
+look; xy=$(pos Utama); [ -n "$xy" ] && adb shell input tap $xy; sleep 3; adb shell input swipe $X $((H*7/10)) $X $((H*2/10)) 400; sleep 2; shot $1_Utama2 0; adb shell input swipe $X $((H*2/10)) $X $((H*9/10)) 200; sleep 2
+adb shell input swipe $((W*8/10)) 5 $((W*8/10)) $((H/2)) 400; sleep 3; shot $1_cc 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe $((W*2/10)) 5 $((W*2/10)) $((H/2)) 400; sleep 3; shot $1_note 0; adb shell input keyevent BACK; sleep 2; look; xy=$(pos Tetapan); [ -n "$xy" ] && adb shell input tap $xy; sleep 4; shot $1_set 0; adb shell input keyevent BACK; sleep 2; }
+upright tab 800x1280 160; upright tel 1080x2340 420
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 again(){ adb shell am force-stop $P; adb shell pm clear $P >/dev/null; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 11; }
