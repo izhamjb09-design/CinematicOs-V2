@@ -150,10 +150,10 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
             val end = desk.trial; val with = desk.join; if (desk.held != null && end != null) { val f = desk.folder; tools.save(if (with != null && f == null) end.joined(id!!, with, say("Folder", "Folder")) else end) }
             desk.held = null; desk.join = null; scope.launch { delay(90); if (desk.held == null) desk.trial = null } } }
 
-        @Composable fun Face(id: String, size: Dp, spot: Spot? = null) { val app = by[id]; when { spot?.folder == true -> NormalFolder(spot.apps.mapNotNull(by::get), size, cfg.style, desk.join == id); app != null -> NormalIcon(app, size, cfg.style); else -> NormalSign(id, size) } }
-        fun nameOf(id: String, spot: Spot? = null) = spot?.takeIf { it.folder }?.name ?: by[id]?.name ?: signName(id)
+        @Composable fun Face(id: String, size: Dp, spot: HomeSpot? = null) { val app = by[id]; when { spot?.folder == true -> NormalFolder(spot.apps.mapNotNull(by::get), size, cfg.style, desk.join == id); app != null -> NormalIcon(app, size, cfg.style); else -> NormalSign(id, size) } }
+        fun nameOf(id: String, spot: HomeSpot? = null) = spot?.takeIf { it.folder }?.name ?: by[id]?.name ?: signName(id)
         fun press(id: String) { if (id.startsWith(FOLDER)) desk.folder = id else if (!desk.edit) when (id) { TO_CINEMA -> t.cinema(); TO_SETTINGS -> t.settings(); else -> by[id]?.let(t.open) } }
-        @Composable fun Piece(id: String, size: Dp, label: Boolean, order: Int, spot: Spot? = null, inFolder: Boolean = false) {
+        @Composable fun Piece(id: String, size: Dp, label: Boolean, order: Int, spot: HomeSpot? = null, inFolder: Boolean = false) {
             val held = desk.held == id; val grow by animateFloatAsState(if (desk.join == id) 1.16f else 1f, spring(.7f, 420f), label = "join"); val touch = remember { MutableInteractionSource() }
             DisposableEffect(id) { onDispose { desk.hits.remove(id) } }
             Column(Modifier.graphicsLayer { alpha = if (held) 0f else 1f; rotationZ = (angle?.value ?: 0f) * if (order % 2 == 0) 1.5f else -1.5f; scaleX = grow; scaleY = grow }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -162,7 +162,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
                     val app = by[id]; if (app != null) OriginMenu(desk.menu == id, app, { if (desk.menu == id) desk.menu = null }, listOf(Deed(say("Edit Home", "Susun Home"), "edit") { desk.edit = true }, if (inFolder) Deed(say("Take out of the folder", "Keluarkan dari folder"), "open") { t.save(nowNow.before(id, null)) } else Deed(say("Take off Home", "Buang dari Home"), "hide") { t.save(nowNow.cleared(id)) }) + t.deeds(app))
                     else if (desk.menu == id) LaunchedEffect(id) { desk.menu = null; desk.edit = true } }
                 if (label) Text(nameOf(id, spot), Modifier.padding(top = 6.dp).widthIn(max = size + 28.dp), color = ink, fontSize = if (phone) 12.5.sp else 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(shadow = shade)) } }
-        @Composable fun Grid(page: Int, list: List<Spot>, start: Int, f: Fit, m: Modifier) = BoxWithConstraints(m.onGloballyPositioned { val b = it.boundsInRoot(); desk.grids[page] = GridAt(b, it.size.width.toFloat() / f.cols, it.size.height.toFloat() / f.rows, f, start, list.size, icon.value * view.resources.displayMetrics.density) }) {
+        @Composable fun Grid(page: Int, list: List<HomeSpot>, start: Int, f: Fit, m: Modifier) = BoxWithConstraints(m.onGloballyPositioned { val b = it.boundsInRoot(); desk.grids[page] = GridAt(b, it.size.width.toFloat() / f.cols, it.size.height.toFloat() / f.rows, f, start, list.size, icon.value * view.resources.displayMetrics.density) }) {
             val cw = constraints.maxWidth / f.cols; val ch = constraints.maxHeight / f.rows
             list.forEachIndexed { i, s -> key(s.id) { val goal = IntOffset(i % f.cols * cw, i / f.cols * ch); val at by animateIntOffsetAsState(goal, if (calm || !desk.edit) snap() else spring(.84f, 380f), label = "place")
                 Box(Modifier.offset { at }.size(with(LocalDensity.current) { cw.toDp() }, with(LocalDensity.current) { ch.toDp() }).padding(top = 6.dp), Alignment.TopCenter) { Piece(s.id, icon, cfg.names, i, s) } } } }
