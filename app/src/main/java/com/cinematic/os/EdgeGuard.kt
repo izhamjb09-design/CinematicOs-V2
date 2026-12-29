@@ -22,7 +22,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
  * service place something over its status bar. While the launcher is in front, an invisible strip on the top edge
  * takes swipes before the tablet's own panel does. For the moment the tablet's bar appears, a strip with the launcher's own
  * picture, renewed all the time, lies over it, so that nothing of the bar is seen. For the two seconds in which an app opens it may also show the launcher's own water drop over it, when that is
- * switched on. It cannot read the screen (canRetrieveWindowContent is false) and nothing of it stays in another app.
+ * switched on. It is told the name of a screen that opens, and looks only for the tablet's list of recent apps, in whose place the launcher's own comes. It cannot read the screen (canRetrieveWindowContent is false) and nothing of it stays in another app.
  */
 class EdgeGuard : AccessibilityService() {
     companion object {
@@ -56,7 +56,18 @@ class EdgeGuard : AccessibilityService() {
     private val windows get() = getSystemService(WindowManager::class.java)
 
     override fun onServiceConnected() { service = this; if (swipe != null) show() }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /** The tablet's launchers and its system bar: nothing else can show the list of recent apps. Names of other screens are passed over. */
+    private val shells by lazy { packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0).map { it.activityInfo.packageName }.toSet() + "com.android.systemui" - packageName - "com.android.settings" }
+    private var last = 0L
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val shell = event.packageName?.toString() in shells; if (!shell) return
+        val name = event.className?.toString().orEmpty(); val now = android.os.SystemClock.uptimeMillis()
+        if (now < Recents.learning && canTeach(true, name)) Recents.learned(this, name)
+        if (!Recents.takes(this) || now - last < 900 || !isRecents(true, name, Recents.taught(this)) || getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
+        last = now
+        runCatching { startActivity(Intent(this, MainActivity::class.java).setAction(Recents.SHOW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+    }
     override fun onInterrupt() {}
     override fun onUnbind(intent: Intent?): Boolean { hide(); service = null; return super.onUnbind(intent) }
 

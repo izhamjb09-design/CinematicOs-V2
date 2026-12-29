@@ -15,6 +15,13 @@ fun recentApps(seen: List<Pair<String, Long>>, own: List<String>, gone: Map<Stri
     val rest = own.filter { it !in last && it != self && can(it) }.distinct().map { Recent(it, 0L) }
     return (known + rest).filter { r -> gone[r.pkg].let { it == null || r.last > it } }.take(most)
 }
+/**
+ * Whether a screen that opened is the tablet's own list of recent apps. [shell]: it belongs to the tablet's launcher or its system bar. [taught]: the name that was learned on this tablet, empty if none.
+ */
+fun isRecents(shell: Boolean, name: String, taught: String) = shell && (name.contains("recents", true) || taught.isNotEmpty() && name == taught)
+/** Names of Android's own building blocks stand for many screens, so they cannot be learned. */
+fun canTeach(shell: Boolean, name: String) = shell && name.isNotEmpty() && !name.startsWith("android.") && !name.startsWith("androidx.")
+
 /** The card to rest on after a drag from [start] to [now] that ended at [speed], in cards and cards a second. A clear drag always leads to the next card; a speed against the drag is a faulty reading. */
 fun restCard(start: Float, now: Float, speed: Float, count: Int): Int { val way = now - start; val go = if (speed * way > 0f) speed else 0f; var aim = Math.round(now + go * .26f); val from = Math.round(start)
     if (aim == from && Math.abs(way) > .15f) aim = from + if (way > 0f) 1 else -1

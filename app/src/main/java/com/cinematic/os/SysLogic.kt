@@ -30,7 +30,7 @@ data class SysConfig(
     val foot: Int = 0,
     /** Look of the control bar in the Music tab, 0 to 7. */
     val player: Int = 8,
-    /** Pressing Home while Home is already there opens the recent apps. */
+    /** The recent apps of CinematicOS come up instead of the tablet's own. */
     val recents: Boolean = true
 ) {
     fun encode() = listOf("accent" to accent, "radius" to radius, "space" to space, "zoom" to zoom, "motion" to motion.name, "blur" to blur, "edge" to edge, "keys" to bit(edgeKeys),

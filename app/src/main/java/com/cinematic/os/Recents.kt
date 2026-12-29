@@ -4,9 +4,13 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -15,6 +19,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -34,7 +41,10 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -55,12 +65,14 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
  * CinematicOS's own recent apps: cards that lie on each other. Android gives an ordinary app no picture of what another app shows and no way to close it, so a card
  * carries what is really known: the app, when it was used, its song and its notifications. Sweeping a card away only takes it off this list.
+ * Swipe up and hold opens them: the tablet's own list cannot be removed, so the launcher's own comes in its place as soon as the tablet's appears.
  */
 object Recents {
     private var gone by mutableStateOf<Map<String, Long>>(emptyMap()); private var read = false
@@ -68,13 +80,37 @@ object Recents {
     fun swept(c: Context): Map<String, Long> { if (!read) { read = true; gone = goneFrom(file(c).getString("gone", "").orEmpty()) }; return gone }
     private fun keep(c: Context, g: Map<String, Long>) { gone = g; file(c).edit().putString("gone", goneText(g)).apply() }
     fun sweep(c: Context, all: List<String>) { val now = System.currentTimeMillis(); keep(c, swept(c) + all.map { it to now }) }
+    // ---- In place of the tablet's own list ----
+    const val SHOW = "com.cinematic.os.RECENTS"
+    /** Until when the next screen of the tablet's launcher is learned as its list of recent apps. */
+    var learning = 0L; private set
+    fun take(c: Context, on: Boolean) = file(c).edit().putBoolean("take", on).apply()
+    fun takes(c: Context) = file(c).getBoolean("take", true)
+    fun taught(c: Context) = file(c).getString("taught", "").orEmpty()
+    fun learn(c: Context) { learning = SystemClock.uptimeMillis() + 15_000; file(c).edit().remove("taught").apply() }
+    fun learned(c: Context, name: String) { learning = 0L; file(c).edit().putString("taught", name).apply() }
+
     fun opened(c: Context, pkg: String) { if (pkg in swept(c)) keep(c, gone - pkg) }
     /** Apps that came to the front in the last two days, as Android noted them. Read once, when the page opens. */
     fun seen(c: Context): List<Pair<String, Long>> { if (!hasUsageAccess(c)) return emptyList(); val now = System.currentTimeMillis(); val last = HashMap<String, Long>()
         runCatching { val list = c.getSystemService(UsageStatsManager::class.java).queryEvents(now - 48 * 3_600_000L, now); val e = UsageEvents.Event()
             while (list.hasNextEvent()) { list.getNextEvent(e); if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) last[e.packageName] = e.timeStamp } }
-        return last.toList() }
+        // An app that was stopped is not in the background any more. Android tells this much; whether it closed one to save memory it does not tell
+        return last.toList().filter { (p, _) -> runCatching { c.packageManager.getApplicationInfo(p, 0).flags and ApplicationInfo.FLAG_STOPPED == 0 }.getOrDefault(true) } }
 }
+
+/** Swipe up from the lower edge and hold still: the recent apps. It only watches, and ends when the tablet takes the gesture for itself. */
+fun Modifier.holdUp(on: Boolean, open: () -> Unit): Modifier = composed { val now by rememberUpdatedState(open); if (!on) return@composed this
+    pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(false, PointerEventPass.Initial); if (d.position.y < size.height - 44.dp.toPx()) return@awaitEachGesture
+        var at = d.position; var since = SystemClock.uptimeMillis()
+        while (true) { val e = withTimeoutOrNull(50) { awaitPointerEvent(PointerEventPass.Initial) }; val t = SystemClock.uptimeMillis()
+            if (e != null) { val p = e.changes.firstOrNull { it.id == d.id } ?: break; if (!p.pressed) break; if ((p.position - at).getDistance() > 7.dp.toPx()) { at = p.position; since = t } }
+            if (d.position.y - at.y > 64.dp.toPx() && t - since > 240) { now(); break } } } } }
+
+/** Dust a card falls into when it is taken off. */
+private class Puff(val x: Float, val y: Float, val w: Float, val h: Float, val color: Color) { val k = Animatable(0f); val grains = kotlin.random.Random(System.nanoTime()).let { r -> List(90) { floatArrayOf(r.nextFloat() - .5f, r.nextFloat() - .5f, r.nextFloat() - .5f, .35f + r.nextFloat() * .65f, r.nextFloat() * .35f) } } }
+private fun DrawScope.puff(p: Puff) { for (g in p.grains) { val t = ((p.k.value - g[4]) / (1f - g[4])).coerceIn(0f, 1f); if (t <= 0f || t >= 1f) continue; val out = 1f - (1f - t) * (1f - t)
+    drawCircle(lerp(p.color, Color.White, .35f).copy(alpha = (1f - t) * .8f), (1.2f + 3.2f * g[3] * (1f - t * .6f)).dp.toPx(), Offset(size.width / 2 + p.x + p.w * (g[0] * (.9f + .35f * out)) + g[2] * p.w * .12f * out, size.height / 2 + p.y + p.h * g[1] * .8f - p.h * .55f * out * g[3])) } }
 
 @Composable
 fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.compose.ui.graphics.ImageBitmap?, open: (App) -> Unit, close: () -> Unit) {
@@ -93,29 +129,35 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
         val pos = remember { Animatable(0f) }; val come = remember { Animatable(if (calm) 1f else 0f) }; val n = list?.size ?: 0
         LaunchedEffect(list != null) { if (list != null) come.animateTo(1f, spring(.84f, 260f)) }
         LaunchedEffect(n) { if (n > 0 && pos.targetValue > n - 1) pos.animateTo(n - 1f, spring(.9f, 260f)) }
-        val step = px * .62f
+        val step = px * .62f; val puffs = remember { mutableStateListOf<Puff>() }; var clearing by remember { mutableStateOf(false) }
         val many by rememberUpdatedState(n); val from = remember { floatArrayOf(0f) }
         // Carried out at once, so that no step of the finger can come after its end
         val pull = rememberDraggableState { dx -> scope.launch(start = CoroutineStart.UNDISPATCHED) { val end = (many - 1).coerceAtLeast(0); val out = pos.value < 0f || pos.value > end; pos.snapTo((pos.value + dx / step * if (out) .35f else 1f).coerceIn(-.4f, end + .4f)) } }
         Box(Modifier.fillMaxSize().draggable(pull, Orientation.Horizontal, enabled = n > 0, onDragStarted = { from[0] = pos.value }, onDragStopped = { v -> val aim = restCard(from[0], pos.value, v / step, many); pos.animateTo(aim.toFloat(), spring(.88f, 210f), (v / step).takeIf { it * (aim - pos.value) > 0f } ?: 0f) }), Alignment.Center) {
             list?.forEachIndexed { i, r -> val app = byKey[r.pkg]; if (app != null) key(r.pkg) {
                 val place = remember { Animatable(i.toFloat()) }; LaunchedEffect(i) { if (place.value != i.toFloat()) place.animateTo(i.toFloat(), spring(.86f, 240f)) }
-                val lift = remember { Animatable(0f) }
-                fun sweep() = scope.launch { lift.animateTo(-tall * 1.6f, tween(230)); Recents.sweep(c, listOf(r.pkg)) }
+                val lift = remember { Animatable(0f) }; val out = remember { Animatable(0f) }
+                // It rises, leans back, shrinks and falls into dust; the others close the gap
+                suspend fun fade() { if (calm) { out.animateTo(1f, tween(140)); return }
+                    if (perf.particles) { val d = place.value - pos.value; val p = Puff(px * (.13f + if (d >= 0f) -.66f * (1f - exp(-.72f * d)) else -d * 1.06f), lift.value - tall * .12f, px * .92f, tall * .92f, Color(app.color)); puffs += p; scope.launch { p.k.animateTo(1f, tween(760, easing = LinearEasing)); puffs -= p } }
+                    out.animateTo(1f, tween(340, easing = FastOutSlowInEasing)) }
+                fun sweep() { scope.launch { if (out.value > 0f) return@launch; fade(); Recents.sweep(c, listOf(r.pkg)) } }
+                LaunchedEffect(clearing) { if (clearing) { delay((abs(i - pos.value) * 70).toLong().coerceAtMost(420)); fade() } }
                 val up = rememberDraggableState { dy -> scope.launch(start = CoroutineStart.UNDISPATCHED) { lift.snapTo((lift.value + dy * if (lift.value + dy > 0f) .25f else 1f).coerceAtMost(tall * .12f)) } }
                 RecentCard(app, r, broad, high, song?.takeIf { it.app == app.real }, notes.count { it.packageName == app.real && !it.isOngoing },
                     { (1f - abs(place.value - pos.value) * 1.7f).coerceIn(0f, 1f) },
                     Modifier.zIndex(-i.toFloat()).graphicsLayer {
                         val d = place.value - pos.value; val k = come.value; val shrink = .075f * depth / 50f
-                        translationX = px * (.13f + if (d >= 0f) -.66f * (1f - exp(-.72f * d)) * k else -d * 1.06f); translationY = lift.value + (1f - k) * tall * .10f
-                        val s = (if (d >= 0f) 1f - shrink * d.coerceAtMost(4f) else 1f) * (1.14f - .14f * k); scaleX = s; scaleY = s
-                        alpha = (if (d > 3f) (4f - d).coerceIn(0f, 1f) else 1f) * k.coerceIn(0f, 1f) * (1f + lift.value / tall * .55f).coerceIn(0f, 1f)
+                        translationX = px * (.13f + if (d >= 0f) -.66f * (1f - exp(-.72f * d)) * k else -d * 1.06f); val o = out.value; translationY = lift.value + (1f - k) * tall * .10f - o * tall * .34f; rotationX = o * 26f; cameraDistance = 16f * density
+                        val s = (if (d >= 0f) 1f - shrink * d.coerceAtMost(4f) else 1f) * (1.14f - .14f * k) * (1f - .3f * o); scaleX = s; scaleY = s
+                        alpha = (if (d > 3f) (4f - d).coerceIn(0f, 1f) else 1f) * k.coerceIn(0f, 1f) * (1f + lift.value / tall * .35f).coerceIn(0f, 1f) * (1f - o)
                     }.draggable(up, Orientation.Vertical, onDragStopped = { v -> if (lift.value < -tall * .28f || v < -1400f * density) sweep() else scope.launch { lift.animateTo(0f, spring(.8f, 300f)) } }), ::sweep) { open(app) }
             } }
+            Canvas(Modifier.fillMaxSize().zIndex(2f)) { puffs.forEach { puff(it) } }
             if (list != null && n == 0) Text(say("No recent apps", "Tiada app terkini"), color = ink.copy(alpha = .8f), fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp), Arrangement.spacedBy(12.dp)) {
-            if (n > 0) GlassChip(say("Clear the list", "Kosongkan senarai"), icon = "close") { list?.let { l -> scope.launch { if (!calm) come.animateTo(0f, tween(200)); Recents.sweep(c, l.map { it.pkg }); close() } } }
+            if (n > 0) GlassChip(say("Clear the list", "Kosongkan senarai"), icon = "close") { list?.let { l -> if (!clearing) { clearing = true; scope.launch { delay(if (calm) 160 else 900); Recents.sweep(c, l.map { it.pkg }); clearing = false; close() } } } }
             if (!allowed) GlassChip(say("Also show apps opened elsewhere", "Tunjuk juga app dari tempat lain"), icon = "open") { runCatching { c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } }
         }
     }

@@ -298,6 +298,7 @@ class MainActivity : ComponentActivity() {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == Recents.SHOW) { lastTouch = System.currentTimeMillis(); backFromApp = 0L; if (Opening.act == Act.NONE) vm.asks.intValue++; return }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
             vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 4000
@@ -446,6 +447,10 @@ class MainActivity : ComponentActivity() {
             if (key == "tasks") switcher = true
             else if (key !in windows.split(",")) windows = "$windows,$key"
         }
+        LaunchedEffect(sys.recents) { Recents.take(this@MainActivity, sys.recents) }
+        val asks = vm.asks.intValue; var answered by remember { mutableIntStateOf(0) }
+        LaunchedEffect(asks) { if (asks == answered) return@LaunchedEffect; answered = asks
+            studio = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false; if (sheet.side != null) sheet.shut(); switcher = true }
         val homes = vm.homes.intValue
         var homeSeen by remember { mutableIntStateOf(homes) }
         LaunchedEffect(homes) {
@@ -454,8 +459,6 @@ class MainActivity : ComponentActivity() {
             val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full || studio
             studio = false; controls = false; alerts = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false
             switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
-            // Home was pressed while Home was there already, at its top and with nothing open: the recent apps
-            if (!open && tab == "Home" && sys.recents && Opening.act == Act.NONE && Room.scroll() < 8f) { switcher = true; return@LaunchedEffect }
             slide.snapTo(0f); if (!open) tab = "Home"
         }
         fun hide(key: String) { windows = windows.split(",").filter { it != key }.joinToString(",") }
@@ -471,7 +474,7 @@ class MainActivity : ComponentActivity() {
         RestWatcher(perfConfig.auto && perfConfig.idle && Opening.act == Act.NONE) { lastTouch }
         RateKeeper(this@MainActivity); TiltKeeper()
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
-        Box(Modifier.fillMaxSize().nestedScroll(MotionEngine).watchTouches(fx, fxConfig, effects)
+        Box(Modifier.fillMaxSize().nestedScroll(MotionEngine).holdUp(!switcher) { switcher = true }.watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
 
         Wallpaper(prefs.wall)

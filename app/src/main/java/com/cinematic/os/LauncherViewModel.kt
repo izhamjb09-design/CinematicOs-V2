@@ -49,6 +49,8 @@ class LauncherViewModel(app: Application, private val kept: SavedStateHandle) : 
     fun keepTab() { kept["tab"] = tab.value }
     /** Goes up with every press of the Home key or gesture. */
     val homes = androidx.compose.runtime.mutableIntStateOf(0)
+    /** Goes up when the recent apps are asked for from outside. */
+    val asks = androidx.compose.runtime.mutableIntStateOf(0)
     /** Whether that press came from another app. */
     var homeFrom = false
     private var banners = false
