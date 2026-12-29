@@ -356,15 +356,6 @@ private fun ContentRow(title: String, list: List<Content>, tall: Boolean, qualit
     }
 }
 
-/** All posters of the chosen app in one row; the one on show has an edge. */
-@Composable
-fun PosterRow(state: StreamState, quality: Int, watch: Set<String>, toggle: (String) -> Unit, pick: (Content) -> Unit) {
-    var info by remember { mutableStateOf<Content?>(null) }
-    info?.let { ContentDetails(it, quality, it.title in watch, { toggle(it.title) }) { info = null } }
-    val list = state.list.orEmpty()
-    if (list.size > 1) ContentRow(say("Posters from ", "Poster daripada ") + state.source.name, list, false, quality, state.now?.key, { info = it }, pick)
-}
-
 /** The categories in one row of names; only the opened one is loaded. */
 @Composable
 fun CategoryRow(sources: List<Source>, quality: Int, now: String?, watch: Set<String>, toggle: (String) -> Unit, pick: (Content) -> Unit) {

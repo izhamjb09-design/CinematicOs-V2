@@ -59,6 +59,8 @@ object CinematicThemeEngine {
     val face get() = when (now) { Skin.ONEUI -> Color(0xFF3E7DF6); Skin.NOTHING -> Color(0xFFD81921); else -> Color.White }
     val faceInk get() = when (now) { Skin.ORIGINAL -> Color(0xFF1D5FC4); Skin.IOS -> Color(0xFF0A6BE0); else -> Color.White }
     val link get() = when (now) { Skin.NOTHING -> Color(0xFFD81921); Skin.IOS -> Color(0xFF0A84FF); Skin.ONEUI -> Color(0xFF3E7DF6); else -> Color(0xFF2F7BEA) }
+    /** Ground of a round control that is on, on dark and on light panes. */
+    fun lamp(light: Boolean) = if (now == Skin.IOS && light) Color(0xFF007AFF) else face
     /** What a standing bar is filled with, and the mark that lies on the filling. */
     val fill get() = if (now == Skin.ONEUI) Color(0xFF6BA2FF) else Color.White.copy(alpha = .95f)
     val fillInk get() = if (now == Skin.ONEUI) Color(0xFF0E1E3D) else if (now == Skin.NOTHING) Color.Black else Color(0xFF5A606E)

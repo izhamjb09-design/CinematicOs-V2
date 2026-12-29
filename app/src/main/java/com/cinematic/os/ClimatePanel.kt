@@ -68,6 +68,9 @@ private val SIDES = listOf("Swing" to "sh", "Left" to "h1", "Half left" to "h2",
 private val SPEEDS = listOf(AcFan.QUIET, AcFan.LOW, AcFan.LOWMID, AcFan.MID, AcFan.MIDHIGH, AcFan.HIGH, AcFan.TURBO)
 private val EXTRAS = listOf(AcPart.ECO, AcPart.SLEEP, AcPart.FRESH, AcPart.GENTLE, AcPart.DISPLAY, AcPart.BUZZER, AcPart.HEALTH, AcPart.MOULD, AcPart.TIMER, AcPart.LIMIT, AcPart.CLEAN, AcPart.FEEL)
 private val leafy = Color(0xFF76D34F)
+/** Ground and mark of something that is on: the colour of the temperature, or what the identity uses for it everywhere. */
+private fun lamp(t: Tint): Brush = if (CinematicThemeEngine.plain) Brush.verticalGradient(listOf(t.strong, t.deep)) else SolidColor(CinematicThemeEngine.lamp(t.light))
+private fun lampInk(light: Boolean = false) = if (CinematicThemeEngine.now == Skin.IOS && !light) CinematicThemeEngine.faceInk else Color.White
 /** Everything the aircond that is connected can do; all of it in the demo. The timer is always there, because the tablet can run one itself. */
 private fun AcState.offers(p: AcPart): Boolean { val d = ClimateLink.device; return p !in hidden && when { d == null -> p != AcPart.FEEL; p == AcPart.TIMER -> true; else -> p in d.parts && d.plan?.has(p, this) != false } }
 private fun ownTimer(): Boolean { val d = ClimateLink.device; return d != null && AcPart.TIMER !in d.parts }
@@ -78,7 +81,8 @@ private fun locked(c: android.content.Context) = Climate.tell(c, say("Child Lock
 fun ClimatePanel(tone: Tone, high: Dp) {
     val c = LocalContext.current; val s = Climate.state; val plain = tintOf(tone)
     val share by animateFloatAsState(s.share(Climate.held ?: s.degrees), tween(420), label = "heat")
-    val t = if (s.tinted) remember(share, plain.light) { val h = heatColour(share); val icy = share < .3f; fun of(rgb: Int) = Color(rgb or (0xFF shl 24))
+    // An identity keeps its own colours here too; only the launcher's own look goes from ice to red with the temperature
+    val t = if (s.tinted && CinematicThemeEngine.plain) remember(share, plain.light) { val h = heatColour(share); val icy = share < .3f; fun of(rgb: Int) = Color(rgb or (0xFF shl 24))
         Tint(plain.light, plain.ink, of(if (plain.light) blend(h, 0x10151F, .42f) else blend(h, 0xFFFFFF, .18f)), of(blend(h, 0x0B2A5E, if (icy) .42f else .14f)), of(blend(h, 0x0B1C40, if (icy) .62f else .38f))) } else plain
     val calm = LocalLook.current.classic; val cold = if (s.on && s.weather && !calm) coldness(share) else 0f; val hot = if (s.on && s.weather && !calm) hotness(share) else 0f
     // The bedroom goes along, and is as it was while the aircond is off
@@ -107,7 +111,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Row(Modifier.height(46.dp).frost(t, 23.dp).clickable { ClimateLink.picking = true }.padding(horizontal = 17.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("home", t.ink, 19.dp); Say(say("Bedroom", "Bilik tidur"), 15, t.ink); LineIcon("hide", t.soft, 16.dp) }
-            Box(contentAlignment = Alignment.Center) { PowerRing(s.on, t.accent, Modifier.size(52.dp)); Box(Modifier.size(52.dp).frost(t, 26.dp).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Tutup aircond") else say("Turn the aircond on", "Hidupkan aircond"); role = Role.Button }, Alignment.Center) { if (s.on) Box(Modifier.size(42.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(t.strong, t.deep)))); ModIcon("power", 26.dp, if (s.on) Color.White else t.ink, 2.2f) } }
+            Box(contentAlignment = Alignment.Center) { PowerRing(s.on, t.accent, Modifier.size(52.dp)); Box(Modifier.size(52.dp).frost(t, 26.dp).clickable { Climate.power(c) }.semantics { contentDescription = if (s.on) say("Turn the aircond off", "Tutup aircond") else say("Turn the aircond on", "Hidupkan aircond"); role = Role.Button }, Alignment.Center) { if (s.on) Box(Modifier.size(42.dp).clip(CircleShape).background(lamp(t))); ModIcon("power", 26.dp, if (s.on) lampInk(t.light) else t.ink, 2.2f) } }
         }
         // The temperature
         val px = LocalDensity.current.density
@@ -136,7 +140,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
                 AcMode.entries.filter { m -> ClimateLink.device?.let { m in it.modes } != false }.forEach { m -> val on = s.mode == m
                     AnimatedVisibility(on || open == "mode", enter = expandHorizontally(spring(.8f, 380f)) + fadeIn(), exit = shrinkHorizontally(spring(1f, 500f)) + fadeOut()) {
                         Row(Modifier.padding(start = 4.dp).height(46.dp).clip(CircleShape).background(if (on) t.ink.copy(alpha = .13f) else Color.Transparent).clickable { if (!on) { if (s.lock) locked(c) else if (!s.on) Climate.tell(c, why(AcPart.FAN, AcBar.OFF)) else Climate.change(c, s.mode(m)) } else flip("mode") }.padding(start = 4.dp, end = 18.dp).semantics { selected = on; role = Role.Button }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                            Box(Modifier.size(38.dp).clip(CircleShape).background(if (on && s.on) Brush.verticalGradient(listOf(t.strong, t.deep)) else SolidColor(t.ink.copy(alpha = .13f))), Alignment.Center) { ModIcon(modeIcon(m), 22.dp, if (on && s.on) Color.White else t.ink, 2f) }; Say(modeName(m), 17, t.ink) } } } } }
+                            Box(Modifier.size(38.dp).clip(CircleShape).background(if (on && s.on) lamp(t) else SolidColor(t.ink.copy(alpha = .13f))), Alignment.Center) { ModIcon(modeIcon(m), 22.dp, if (on && s.on) lampInk(t.light) else t.ink, 2f) }; Say(modeName(m), 17, t.ink) } } } } }
         // Air flow
         val (ud, lr) = ClimateLink.device?.plan?.swings ?: (true to true); val sweeps = (ud || lr) && (!ud || s.upDown && s.vane == 0) && (!lr || s.leftRight); val mayAim = s.on && !s.lock
         if (s.offers(AcPart.SWING) && (ud || lr)) Bar(t, cold, hot, time, 2, Modifier.align(Alignment.BottomStart).width(half).height(62.dp)) {
@@ -156,14 +160,14 @@ fun ClimatePanel(tone: Tone, high: Dp) {
                 val list = SPEEDS.filter { fans == null || it in fans }; val at = list.indexOf(s.fan)
                 Row(Modifier.alpha(if (mayAim) 1f else .4f), verticalAlignment = Alignment.Bottom) { list.forEachIndexed { i, f -> val on by animateFloatAsState(if (at >= i) 1f else 0f, tween(180, i * 24), label = "bar")
                     Box(Modifier.size(if (narrow) 19.dp else 26.dp, 52.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { set(f) }.semantics { contentDescription = f.label; selected = s.fan == f }, Alignment.BottomCenter) {
-                        Canvas(Modifier.padding(bottom = 9.dp).size(if (narrow) 11.dp else 15.dp, (13 + i * 3.4f).dp)) { drawRoundRect(t.faint, cornerRadius = CornerRadius(5.dp.toPx())); if (on > 0f) drawRoundRect(Brush.verticalGradient(listOf(t.accent, t.strong)), cornerRadius = CornerRadius(5.dp.toPx()), alpha = on) } } } } } }
+                        Canvas(Modifier.padding(bottom = 9.dp).size(if (narrow) 11.dp else 15.dp, (13 + i * 3.4f).dp)) { drawRoundRect(t.faint, cornerRadius = CornerRadius(5.dp.toPx())); if (on > 0f) drawRoundRect(if (CinematicThemeEngine.plain) Brush.verticalGradient(listOf(t.accent, t.strong)) else SolidColor(if (t.light) t.strong else CinematicThemeEngine.passed), cornerRadius = CornerRadius(5.dp.toPx()), alpha = on) } } } } } }
         // Smart
         val quick = listOf(AcPart.ECO, AcPart.SLEEP, AcPart.GENTLE).filter(s::offers); val more = open == "com"
         AnimatedVisibility(!more, Modifier.align(Alignment.BottomEnd).padding(bottom = 76.dp), enter = fadeIn(), exit = fadeOut()) { Bar(t, cold, hot, time, 4, Modifier.width(IntrinsicSize.Max), 26.dp) {
             Column(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth().height(28.dp).clip(CircleShape).clickable { flip("com") }.padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { ModIcon("spark", 17.dp, t.ink, 2f); Say("Smart", 14, t.ink, Modifier.padding(horizontal = 10.dp)); LineIcon("show", t.soft, 16.dp) }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { quick.forEach { p -> val on = s.flag(p); val no = s.bar(p); val back by androidx.compose.animation.animateColorAsState(if (on) lerp(when (p) { AcPart.ECO -> leafy; AcPart.SLEEP -> Color(0xFF8FB4FF); else -> t.strong }, Color(0xFF0B1424), .38f) else t.ink.copy(alpha = .13f), label = "quick")
-                    Box(Modifier.size(46.dp).alpha(if (no != null || s.lock) .4f else 1f).clip(CircleShape).background(back).clickable { if (s.lock) locked(c) else if (no != null) Climate.tell(c, why(p, no)) else Climate.change(c, s.flip(p, !on)) }.semantics { contentDescription = partName(p); role = Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(on) }, Alignment.Center) { ModIcon(partIcon(p), 21.dp, if (on) Color.White else t.ink, 2f) } } } } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { quick.forEach { p -> val on = s.flag(p); val no = s.bar(p); val back by androidx.compose.animation.animateColorAsState(if (on && !CinematicThemeEngine.plain) CinematicThemeEngine.lamp(t.light) else if (on) lerp(when (p) { AcPart.ECO -> leafy; AcPart.SLEEP -> Color(0xFF8FB4FF); else -> t.strong }, Color(0xFF0B1424), .38f) else t.ink.copy(alpha = .13f), label = "quick")
+                    Box(Modifier.size(46.dp).alpha(if (no != null || s.lock) .4f else 1f).clip(CircleShape).background(back).clickable { if (s.lock) locked(c) else if (no != null) Climate.tell(c, why(p, no)) else Climate.change(c, s.flip(p, !on)) }.semantics { contentDescription = partName(p); role = Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(on) }, Alignment.Center) { ModIcon(partIcon(p), 21.dp, if (on) lampInk(t.light) else t.ink, 2f) } } } } } }
         val grow = enterGrow; val go = exitGrow
         AnimatedVisibility(open == "air", Modifier.align(Alignment.BottomStart).padding(bottom = 76.dp), enter = grow, exit = go) { AirCard(s, t, half, ud, lr) { open = "" } }
         AnimatedVisibility(more, Modifier.align(Alignment.BottomEnd).padding(bottom = 76.dp), enter = grow, exit = go) { Extras(s, t, half) { open = "" } }
@@ -198,7 +202,7 @@ private fun AirCard(s: AcState, t: Tint, width: Dp, ud: Boolean, lr: Boolean, cl
             Flow(s, t, Modifier.weight(1f).fillMaxHeight())
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 @Composable fun keys(name: String, list: List<Int>, all: List<Pair<String, String>>, cur: Int, set: (Int) -> Unit) { Say(name, 12.5, t.soft)
-                    list.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { row.forEach { i -> val on = cur == i; Box(Modifier.size(if (width > 440.dp) 50.dp else 40.dp, 31.dp).clip(RoundedCornerShape(11.dp)).background(if (on) t.strong else t.ink.copy(alpha = .11f)).clickable { if (s.lock) locked(c) else if (!s.on) Climate.tell(c, why(AcPart.SWING, AcBar.OFF)) else set(i) }.semantics { contentDescription = "$name ${all[i].first}"; selected = on; role = Role.RadioButton }, Alignment.Center) { ModIcon(all[i].second, 21.dp, if (on) Color.White else t.ink, 2f) } } } } }
+                    list.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { row.forEach { i -> val on = cur == i; Box(Modifier.size(if (width > 440.dp) 50.dp else 40.dp, 31.dp).clip(RoundedCornerShape(11.dp)).background(if (on) (if (CinematicThemeEngine.plain) t.strong else CinematicThemeEngine.lamp(t.light)) else t.ink.copy(alpha = .11f)).clickable { if (s.lock) locked(c) else if (!s.on) Climate.tell(c, why(AcPart.SWING, AcBar.OFF)) else set(i) }.semantics { contentDescription = "$name ${all[i].first}"; selected = on; role = Role.RadioButton }, Alignment.Center) { ModIcon(all[i].second, 21.dp, if (on) lampInk(t.light) else t.ink, 2f) } } } } }
                 if (ud) keys(say("Up and down", "Atas bawah"), vs, VANES, s.vane) { Climate.change(c, s.aim(v = it)) }
                 if (lr) keys(say("Left and right", "Kiri kanan"), hs, SIDES, s.side) { Climate.change(c, s.aim(h = it)) } } } }
 }
@@ -229,7 +233,7 @@ private fun Extra(p: AcPart?, s: AcState, t: Tint, c: android.content.Context) {
     val naps = plan?.napKinds?.takeIf { it.isNotEmpty() } ?: if (plan == null) setOf(0, 1, 2) else emptySet(); val names = listOf(say("Standard", "Biasa"), say("Older", "Warga emas"), say("Child", "Kanak-kanak"))
     val told = when { p == AcPart.SLEEP && naps.isNotEmpty() -> if (s.sleep) names[s.nap] else "Off"; p == AcPart.FRESH -> s.fresh.name.lowercase().replaceFirstChar(Char::uppercase); p == AcPart.LIMIT -> if (s.limit == 0) "Off" else "L${s.limit}"; p == AcPart.TIMER -> if (own) (if (AcClock.at > 0) lengthOf(AcClock.half) else "Off") else lengthOf(s.timer); else -> if (on) "On" else "Off" }
     val lists = p == AcPart.FRESH || p == AcPart.LIMIT || p == AcPart.TIMER || p == AcPart.SLEEP && naps.isNotEmpty()
-    val glow = if (!on) t.ink else if (p == AcPart.ECO) leafy else t.accent
+    val glow = if (!on) t.ink else if (p == AcPart.ECO && CinematicThemeEngine.plain) leafy else t.accent
     Row(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(if (on) t.ink.copy(alpha = .1f) else Color.Transparent).clickable { if (p == null) Climate.change(c, s.copy(lock = !s.lock)) else if (s.lock) locked(c) else if (bar != null) Climate.tell(c, why(p, bar)) else if (lists) open = true else Climate.change(c, s.flip(p, !s.flag(p))) }
         .alpha(if (p != null && (bar != null || s.lock)) .42f else 1f).padding(start = 5.dp, end = 1.dp).semantics(mergeDescendants = true) { stateDescription = told }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         ModIcon(if (p == null) (if (s.lock) "locked" else "unlock") else partIcon(p), 24.dp, glow); Column(Modifier.weight(1f)) { Say(if (p == null) "Child Lock" else partName(p), 11.8, t.ink); Say(told, 12, t.soft) } }
