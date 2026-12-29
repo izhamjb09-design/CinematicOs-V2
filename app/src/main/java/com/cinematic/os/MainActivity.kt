@@ -231,7 +231,7 @@ class MainActivity : ComponentActivity() {
         ClimateLink.start(this); AcClock.start(this); Helpers.start(this); Opening.start(this)
         val open = getSystemService(android.app.KeyguardManager::class.java)
         // Without a PIN the greeting needs no swipe on the tablet's lock first
-        Opening.over = { on -> setShowWhenLocked(on && !open.isDeviceSecure) }; Opening.woke = { if (vm.visible) greet() }
+        Opening.over = { on -> setShowWhenLocked(on && !open.isDeviceSecure); if (on && !vm.visible) veil(0f) }; Opening.woke = { if (vm.visible) greet() }
         if (Opening.act == Act.READY) setShowWhenLocked(!open.isDeviceSecure)
         // The first picture is drawn when the saved choices are known, so no other theme flashes up before it
         val made = android.os.SystemClock.uptimeMillis(); val root = window.decorView
@@ -300,7 +300,10 @@ class MainActivity : ComponentActivity() {
             backFromApp = 0L; if (Opening.act != Act.NONE && Opening.act != Act.READY) Opening.leave(this)
             vm.homes.intValue++ }
     }
-    override fun onStart() { super.onStart(); Opening.back(this); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
+    /** The window still holds the picture from before the screen went dark. It stays unseen until the greeting has been drawn in its place. */
+    private fun veil(part: Float) { if (window.attributes.alpha != part) window.attributes = window.attributes.apply { alpha = part } }
+    private fun unveil(left: Int) { if (left == 0) veil(1f) else window.decorView.postOnAnimation { unveil(left - 1) } }
+    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
     override fun onStop() { SmartPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =

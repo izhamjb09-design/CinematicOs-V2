@@ -68,7 +68,7 @@ import kotlin.math.sin
  * HarmonyOS stay as they are. Everything is drawn from the colours of the theme that is on, with the same times as in the approved film.
  */
 
-enum class Act { NONE, /** The start page covers Home until the tablet is ready, or until its button is pressed */ READY, LONG, BACK }
+enum class Act { NONE, /** The start page covers Home until the tablet is ready, or until its button is pressed */ READY, LONG, /** The first picture of the greeting lies ready while the screen is still dark */ DARK, BACK }
 object Opening {
     var act by mutableStateOf(Act.NONE); private set
     /** Seconds since the film began. Read only while drawing. */
@@ -87,23 +87,23 @@ object Opening {
     private fun kept(c: Context) = c.applicationContext.getSharedPreferences("opening", Context.MODE_PRIVATE)
     fun save(c: Context, next: OpenConfig) { config = next; kept(c).edit().putString("config", next.encode()).apply() }
     private fun boots(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
-    private val due = AlarmManager.OnAlarmListener { if (config.lock && offAt > 0L) over?.invoke(true) }
+    private val due = AlarmManager.OnAlarmListener { if (config.lock && offAt > 0L) { if (act == Act.NONE) { t = 0f; act = Act.DARK }; over?.invoke(true) } }
 
     /** Called once when the launcher is made. A start of the tablet that has not been greeted yet brings the opening. */
     fun start(c: Context) { val app = c.applicationContext; config = OpenConfig.decode(kept(c).getString("config", "").orEmpty()); offAt = kept(c).getLong("off", 0L).takeIf { it <= SystemClock.elapsedRealtime() } ?: 0L
         if (config.boot && kept(c).getInt("boots", -1) != boots(c)) { offAt = 0L; act = Act.READY }
         if (ear == null) { ear = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { val now = SystemClock.elapsedRealtime(); val alarm = app.getSystemService(AlarmManager::class.java)
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> { offAt = now; onAt = 0L; freeAt = 0L; kept(app).edit().putLong("off", now).apply(); if (act == Act.LONG || act == Act.BACK) end(); over?.invoke(false)
+                Intent.ACTION_SCREEN_OFF -> { if (offAt == 0L || onAt == 0L || !app.getSystemService(KeyguardManager::class.java).isKeyguardLocked) offAt = now /* Else it lit up without being opened: the time goes on */; onAt = 0L; freeAt = 0L; kept(app).edit().putLong("off", offAt).apply(); if (act == Act.LONG || act == Act.BACK || act == Act.DARK) end(); over?.invoke(false)
                     // One alarm for each time the screen goes dark; nothing runs while it waits
-                    if (config.lock) runCatching { alarm.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + config.minutes * 60_000L, "opening", due, hand) } }
+                    if (config.lock) runCatching { alarm.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, offAt + config.minutes * 60_000L, "opening", due, hand) } }
                 Intent.ACTION_SCREEN_ON -> { onAt = now; freeAt = now; runCatching { alarm.cancel(due) }; woke?.invoke() }
                 else -> freeAt = now } } }
             app.registerReceiver(ear, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT) }) } }
     /** The launcher is in front again. Only the moment after the screen woke counts, not a later return from an app. */
-    fun back(c: Context) { val off = offAt; if (off == 0L || act != Act.NONE || !c.getSystemService(PowerManager::class.java).isInteractive) return; val now = SystemClock.elapsedRealtime()
+    fun back(c: Context) { val off = offAt; if (off == 0L || act != Act.NONE && act != Act.DARK || !c.getSystemService(PowerManager::class.java).isInteractive) return; val now = SystemClock.elapsedRealtime()
         val fresh = freeAt == 0L || now - freeAt < 20_000; val long = greets(); offAt = 0L; kept(c).edit().putLong("off", 0L).apply()
-        if (long && fresh) { play(c, Act.BACK); Snapshot.sendApplyNotifications() } }
+        if (long && fresh) { play(c, Act.BACK); Snapshot.sendApplyNotifications() } else if (act == Act.DARK) end() }
     fun play(c: Context, next: Act) { if (next == Act.LONG) kept(c).edit().putInt("boots", boots(c)).apply(); t = 0f; act = next; if (next == Act.LONG || next == Act.BACK) sound(c, next == Act.LONG) }
     fun ready() { t = 0f; act = Act.READY }
     fun end() { act = Act.NONE; hush() }
@@ -142,7 +142,7 @@ fun OpeningClock(calm: Boolean) { val act = Opening.act; val c = LocalContext.cu
 
 /** Home itself: it comes out of the depth at the end of the long film. */
 fun Modifier.openingHome(): Modifier = graphicsLayer { when (Opening.act) { // Drawn already while the start page covers it, so that everything is loaded when it has to appear
-    Act.NONE, Act.BACK, Act.READY -> {}
+    Act.NONE, Act.BACK, Act.DARK, Act.READY -> {}
     Act.LONG -> { val h = Curve.part(Opening.t - .35f, 6.15f, 7.15f); val e = Curve.inOut(h); if (h <= 0f) alpha = 0f else { val s = Curve.mix(.1f, 1f, e); scaleX = s; scaleY = s; translationY = Curve.mix(size.height * .1f, 0f, e); alpha = Curve.part(h, 0f, .18f); if (e < 1f) { clip = true; shape = RoundedCornerShape((40 * (1f - e) / maxOf(s, .3f)).dp) } } } } }
 
 /** Everything that lies behind Home. */
