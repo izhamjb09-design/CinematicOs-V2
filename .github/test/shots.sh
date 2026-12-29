@@ -301,7 +301,7 @@ elif [ "$FOCUS" = v91b ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 960x600 --bit-rate 3000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
 foc(){ adb shell dumpsys window | grep -m1 mCurrentFocus | sed "s/^/LQ note $1 /"; }
-sleep 8; adb shell input tap 640 400; sleep 3
+sleep 16; adb shell input keyevent HOME; sleep 3; tab Utama
 press Tetapan 0 3; press "Skrin kunci" 0 3; press "Papar bila skrin dihidupkan" 0 2; adb shell input keyevent BACK; sleep 1; press Personalisasi 0 2; press "Pembukaan" 0 3; press "Skrin mati sekurang-kurangnya, .*" 0 2; press "1 minit" 0 2; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done
 adb shell svc power stayon false; adb shell locksettings set-disabled false
 adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 6
