@@ -59,7 +59,7 @@ private fun whyText(w: RateWish) = when (w.why) {
 private fun wishText(w: RateWish) = if (w.hz == 0) say("Left to the tablet", "Diserah kepada tablet") else "${w.hz} Hz"
 private fun rateName(hz: Int) = if (hz == 0) say("120Hz preferred", "Utamakan 120Hz") else "$hz Hz"
 /** "Active" is only said of a rate that was measured. */
-private fun rateWord(hz: Float?): String { val w = E.wish; return when (rateStatus(w, E.rates, hz)) {
+private fun rateWord(hz: Float?): String { val w = E.wish; return when (rateStatus(w, E.rates, hz, E.reported)) {
     RateStatus.ACTIVE -> "${w.hz}Hz Active"; RateStatus.FREE -> say("${hz!!.roundToInt()}Hz Active, chosen by the tablet", "${hz!!.roundToInt()}Hz Active, pilihan tablet"); RateStatus.ASKED -> "${w.hz}Hz Requested"
     RateStatus.LIMITED -> "System Limited"; RateStatus.UNSUPPORTED -> "Unsupported"; RateStatus.UNKNOWN -> say("Measuring…", "Mengukur…") } }
 private fun scrollWord(p: PerfState) = if (p.glide == Glides.SMOOTH) say("Smooth", "Lancar") else say("Light", "Ringan") + if (E.config.scroll == 1) say(" for now", " buat sementara") else ""

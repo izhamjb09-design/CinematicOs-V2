@@ -19,6 +19,11 @@ jobs:
           sed -i 's#"https://www.googleapis.com/youtube/v3/"#"http://10.0.2.2:8099/v3/"#; s#SECURE = "https://"#SECURE = "http"#' $J; grep -c "10.0.2.2" $J
           sed -i 's#<application #<application android:usesCleartextTraffic="true" #' app/src/main/AndroidManifest.xml
       - run: bash .github/fonts.sh
+      # The version before, for a comparison on the same machine
+      - if: ${{ inputs.focus == 'v9p' }}
+        run: |
+          git fetch -q --depth 1 origin base92 && git worktree add -q /tmp/old FETCH_HEAD && cp -rn app/src/main/res/. /tmp/old/app/src/main/res/ || true
+          cd /tmp/old && bash .github/fonts.sh; sed -i 's/versionCode = 100/versionCode = 101/' app/build.gradle.kts; gradle assembleRelease; ls -la app/build/outputs/apk/release
       - run: gradle assembleRelease && gradle -p .github/test/stub assembleDebug
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

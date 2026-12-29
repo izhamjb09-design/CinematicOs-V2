@@ -158,14 +158,18 @@ class StrainJudge(var strained: Boolean = false) {
 // ---- Refresh rate ----
 
 enum class RateStatus { ACTIVE, ASKED, LIMITED, UNSUPPORTED, FREE, UNKNOWN }
-/** What may be said about the refresh rate. "Active" only from a measurement. [measured] null: not measured yet. */
-fun rateStatus(wish: RateWish, rates: List<Int>, measured: Float?): RateStatus = when {
+/**
+ * What may be said about the refresh rate. "Active" only from a measurement. [measured] null: not measured yet. A slower figure means that the tablet holds the rate back only
+ * when Android reports a lower one or the figure is one of the lower rates of this screen; anything else was late drawing, and then nothing is claimed.
+ */
+fun rateStatus(wish: RateWish, rates: List<Int>, measured: Float?, reported: Float = 0f): RateStatus = when {
     rates.isEmpty() -> RateStatus.UNKNOWN
     wish.why == RateWish.Why.UNSUPPORTED -> RateStatus.UNSUPPORTED
     wish.hz == 0 -> if (measured == null) RateStatus.UNKNOWN else RateStatus.FREE
     measured == null -> RateStatus.ASKED
     measured >= wish.hz * .94f -> RateStatus.ACTIVE
-    else -> RateStatus.LIMITED
+    reported > 1f && reported < wish.hz * .94f || rates.any { it < wish.hz - 3 && kotlin.math.abs(measured - it) < it * .04f } -> RateStatus.LIMITED
+    else -> RateStatus.ASKED
 }
 
 /** What is asked of the screen. [hz] 0 leaves the choice to the tablet. */

@@ -4,6 +4,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -29,6 +30,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -114,6 +119,10 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
     }
 }
 
+/** The colours of an icon as a soft wash: so few points that no shape is left. */
+private fun wash(icon: ImageBitmap): ImageBitmap? = runCatching { val b = icon.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+    Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, 3, 3, true), 48, 48, true).asImageBitmap() }.getOrNull()
+
 @Composable
 private fun RecentCard(app: App, r: Recent, w: Dp, h: Dp, song: NowPlaying?, notes: Int, near: () -> Float, modifier: Modifier, sweep: () -> Unit, open: () -> Unit) {
     val skin = CinematicThemeEngine.now; val ink = MaterialTheme.colorScheme.onBackground; val light = MaterialTheme.colorScheme.background.luminance() > .5f
@@ -129,7 +138,7 @@ private fun RecentCard(app: App, r: Recent, w: Dp, h: Dp, song: NowPlaying?, not
             val cover = song?.picture
             if (cover != null) { Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0x22000000), Color(0xCC000000))))) }
             else if (skin == Skin.NOTHING) Canvas(Modifier.fillMaxSize()) { val s = 18.dp.toPx(); var y = s; while (y < size.height) { var x = s; while (x < size.width) { drawCircle(on.copy(alpha = .07f), 1.2.dp.toPx(), Offset(x, y)); x += s }; y += s } }
-            else Image(app.logo ?: app.icon, null, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.7f; scaleY = 1.7f; alpha = .13f; translationX = size.width * .3f; translationY = size.height * .22f; clip = false }, contentScale = ContentScale.Fit)
+            else { val wash = remember(app.icon) { wash(app.icon) }; if (wash != null) Image(wash, null, Modifier.fillMaxSize().graphicsLayer { alpha = .34f }, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High) }
             if (song == null) AppIcon(app, null, (h.value * .27f).coerceIn(64f, 132f).dp)
             if (notes > 0) Text(say(if (notes == 1) "1 notification" else "$notes notifications", "$notes notifikasi"), Modifier.align(Alignment.TopEnd).padding(18.dp).clip(RoundedCornerShape(50)).background(if (skin == Skin.NOTHING) Color(0xFFD81921) else Color(0x59000000)).padding(horizontal = 13.dp, vertical = 6.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Column(Modifier.align(if (song != null) Alignment.BottomStart else Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 20.dp), Arrangement.spacedBy(3.dp)) {

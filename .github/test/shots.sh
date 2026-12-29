@@ -346,6 +346,23 @@ tab Aplikasi; sleep 3; film sa 9; for k in 1 2 3; do adb shell input swipe 1000 
 adb shell dumpsys battery unplug; for l in 100 30 15; do adb shell dumpsys battery set level $l; sleep 3; tab Utama; shot b$l 2; center b${l}p; done; adb shell dumpsys battery set ac 1; sleep 3; center bch; perf; seek3 "Sejarah pengoptimuman"; shot log 1; adb shell dumpsys battery reset
 adb shell dumpsys activity services $P | grep -E "ServiceRecord" | sed 's/^/LQ note service /' | head; fi
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9p ]; then
+gfx(){ adb shell dumpsys gfxinfo $P | grep -E "Total frames|percentile:" | tr '\n' ' ' | sed "s/^/LQ note gfx $1 /"; echo; adb shell dumpsys gfxinfo $P framestats | grep -E "^[0-9]+,[0-9]{6,}" | tail -120 | awk -F, -v n="$1" '$1==0{u=($11-$6)/1e6; r=($14-$12)/1e6; if(u>=0&&u<5000){su+=u; sr+=r; c++}} END{printf "LQ note ui %s frames %d ui-mean %.1f render-mean %.1f\n",n,c,su/c,sr/c}'; }
+fling(){ for r in 1 2; do adb shell dumpsys gfxinfo $P reset >/dev/null; for k in 1 2 3; do adb shell input swipe 1000 640 1000 200 110; sleep 1.4; done; for k in 1 2 3; do adb shell input swipe 1000 200 1000 640 110; sleep 1.4; done; gfx "$1 $r"; done; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3
+for v in new old new2 old2; do case $v in old*) A=/tmp/old/app/build/outputs/apk/release/app-release.apk;; *) A=app/build/outputs/apk/release/app-release.apk;; esac
+adb install -r $A | sed "s/^/LQ note $v /"; adb shell dumpsys package $P | grep -m1 versionName | sed "s/^/LQ note $v /"; adb shell cmd package compile -m speed -f $P | sed "s/^/LQ note $v /"; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 14; adb shell input keyevent HOME; sleep 3; adb shell input keyevent BACK; sleep 1
+tab Aplikasi; sleep 6; shot ${v}_apps 0; fling $v-apps; tab Filem; sleep 10; fling $v-movies; tab Utama; sleep 3; press Tetapan 0 4; press Personalisasi 0 3; shot ${v}_set 0; fling $v-settings; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done; done
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9c ]; then
+out(){ for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan\|Personalisasi" /tmp/u.xml || break; done; }
+seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3; adb shell appops set $P GET_USAGE_STATS allow
+for a in com.android.settings com.android.calculator2 com.android.contacts com.android.deskclock com.android.calendar; do adb shell monkey -p $a -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; done; adb shell input keyevent HOME; sleep 4; tab Utama; sleep 2; adb shell input keyevent HOME; sleep 3; shot rx 0; adb shell input tap 800 420; sleep 4; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note card opens /'; adb shell input keyevent HOME; sleep 4; look; has "Home from an app does not open recents" "Tetapan"
+adb shell input keyevent HOME; sleep 3; look; has "Home on Home opens them" "Kosongkan senarai"; adb shell input keyevent HOME; sleep 3; look; has "Home closes them" "Tetapan"
+adb shell input keyevent HOME; sleep 3; press "Kosongkan senarai" 0 3; adb shell input keyevent HOME; sleep 3; shot rempty 0; adb shell input keyevent BACK; sleep 2
+adb shell dumpsys battery unplug; for l in 80 30 15; do adb shell dumpsys battery set level $l; sleep 3; done; adb shell dumpsys battery set ac 1; sleep 3; press Tetapan 0 3; seek3 "Prestasi.*"; look; xy=$(pos "Pusat Prestasi.*"); [ -n "$xy" ] && adb shell input tap $xy; sleep 6; shot pa2 0; seek3 "Sejarah pengoptimuman.*" 1000; sleep 1; shot log 1; adb shell dumpsys battery reset; out
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 again(){ adb shell am force-stop $P; adb shell pm clear $P >/dev/null; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 11; }
