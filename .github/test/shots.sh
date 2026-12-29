@@ -297,6 +297,12 @@ adb shell input keyevent 223; sleep 75; film fc 9; adb shell input keyevent 224;
 echo "LQ 324 with a PIN"; adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 75; adb shell input keyevent 224; sleep 3; shot pin 0; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note pin /'; adb shell input text 1234; adb shell input keyevent 66; sleep 1; shot pin2 0; sleep 4; look; has "Home after the PIN" "Utama"; adb shell locksettings clear --old 1234; adb shell svc power stayon true
 adb shell am force-stop $P; film rc 8; adb shell am start -n $P/.MainActivity >/dev/null; wait; film2 rc
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v95 ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+sleep 16; adb shell input keyevent HOME; sleep 2; press Tetapan 0 3; press "Skrin kunci" 0 3; press "Papar bila skrin dihidupkan" 0 2; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done
+adb shell svc power stayon false; adb shell locksettings set-disabled false; adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 6
+for k in ja jb; do tab Utama; sleep 2; adb shell input keyevent 223; sleep 7; adb shell input keyevent 224; sleep 2; adb shell dumpsys window | grep -m1 mCurrentFocus | sed "s/^/LQ note $k /"; adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit 7 /sdcard/$k.mp4" & sleep 2; adb shell input swipe 640 700 640 150 250; wait; film2 $k; look; has "Home $k" "Utama"; done
+adb shell svc power stayon true; adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v94 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }

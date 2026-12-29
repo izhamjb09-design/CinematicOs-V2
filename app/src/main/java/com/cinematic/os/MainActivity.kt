@@ -231,7 +231,8 @@ class MainActivity : ComponentActivity() {
         ClimateLink.start(this); AcClock.start(this); Helpers.start(this); Opening.start(this)
         val open = getSystemService(android.app.KeyguardManager::class.java)
         // Without a PIN the greeting needs no swipe on the tablet's lock first
-        Opening.over = { on -> setShowWhenLocked(on && !open.isDeviceSecure); if (on && !vm.visible && Opening.lock == null) veil(0f) }; Opening.woke = { if (vm.visible) greet() }
+        val moves = window.attributes.windowAnimations
+        Opening.over = { on -> if (!on) { window.setWindowAnimations(R.style.Still); calmed = moves }; setShowWhenLocked(on && !open.isDeviceSecure); if (on && !vm.visible && Opening.lock == null) veil(0f) }; Opening.woke = { if (vm.visible) greet() }
         if (Opening.act == Act.READY) setShowWhenLocked(!open.isDeviceSecure)
         // The first picture is drawn when the saved choices are known, so no other theme flashes up before it
         val made = android.os.SystemClock.uptimeMillis(); val root = window.decorView
@@ -271,7 +272,9 @@ class MainActivity : ComponentActivity() {
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
     override fun onResume() { super.onResume(); if (goneAt > 0L) Diving.back++; lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); if (goneAt > 0L && leaving) Depth.back++; PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
-        android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard(); greet() }
+        android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard(); greet(); if (calmed != 0) window.decorView.postDelayed({ if (calmed != 0 && !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) { window.setWindowAnimations(calmed); calmed = 0 } }, 1800) }
+    /** The movement of the window as it was before the screen went dark. Until Home is back, its window comes without one. */
+    private var calmed = 0
     /** The opening or the greeting, at once. The tablet's own lock is asked to go; Android shows its PIN when there is one. */
     private fun greet() { Opening.back(this); val lock = getSystemService(android.app.KeyguardManager::class.java); if (Opening.act != Act.NONE && lock.isKeyguardLocked && !lock.isDeviceSecure) lock.requestDismissKeyguard(this, null) }
     @Deprecated("Every way of opening something from this screen ends here") override fun startActivityForResult(intent: Intent, code: Int, options: Bundle?) { leave(); @Suppress("DEPRECATION") super.startActivityForResult(intent, code, options) }

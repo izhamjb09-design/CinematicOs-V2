@@ -109,7 +109,9 @@ class LockActivity : ComponentActivity() {
     private fun open(then: () -> Unit) {
         val guard = getSystemService(KeyguardManager::class.java)
         if (!guard.isKeyguardLocked) { then(); finish(); overridePendingTransition(0, if (seamless || passes) 0 else android.R.anim.fade_out); return }
-        guard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { then(); finish(); if (passes) overridePendingTransition(0, 0) }; override fun onDismissCancelled() { passes = false } })
+        guard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { then(); finish()
+            // Behind the lock face lies Home already. Any movement of the windows here would show it coming in a second time
+            overridePendingTransition(0, if (seamless || passes) 0 else android.R.anim.fade_out) }; override fun onDismissCancelled() { passes = false } })
     }
     private fun cut(k: LockCut) { when (k) {
         // Android has a camera for the lock screen, which shows no pictures from before
