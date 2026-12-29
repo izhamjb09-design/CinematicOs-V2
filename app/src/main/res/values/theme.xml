@@ -1,0 +1,5 @@
+<resources>
+  <!-- The dark ground that stands for a moment before the first picture is drawn -->
+  <style name="Launch" parent="@android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">@color/launch</item><item name="android:statusBarColor">@color/launch</item><item name="android:navigationBarColor">@color/launch</item></style>
+  <color name="launch">#0A0D14</color>
+</resources>
