@@ -302,10 +302,10 @@ film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp
 film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
 foc(){ adb shell dumpsys window | grep -m1 mCurrentFocus | sed "s/^/LQ note $1 /"; }
 out(){ for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan\|Personalisasi" /tmp/u.xml || break; done; }
-adb shell am force-stop $P; adb shell run-as $P rm -f shared_prefs/opening.xml; film ha 14; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4; adb shell input tap 640 400; wait; film2 ha; look; has "Home after the arrow" "Utama"
+adb shell am force-stop $P; adb shell run-as $P rm -f shared_prefs/opening.xml; film ha 17; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 4; shot h_page 0; adb shell input swipe 640 400 640 400 300; sleep 1; adb shell input swipe 640 400 640 400 1300; wait; film2 ha; look; has "Home after the logo" "Utama"
 press Tetapan 0 3; press "Skrin kunci" 0 3; press "Papar bila skrin dihidupkan" 0 2; adb shell input keyevent BACK; sleep 1; press Personalisasi 0 2; press "Pembukaan" 0 3; shot op 0; press "Skrin mati sekurang-kurangnya, .*" 0 2; press "1 minit" 0 2; out
 adb shell svc power stayon false; adb shell locksettings set-disabled false; adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 6
-arrow(){ adb shell input keyevent 223; sleep 75; film $1 11; adb shell input keyevent 224; sleep 4; adb shell screencap -p /sdcard/w.png; foc $1; adb shell input tap 640 536; wait; film2 $1; look; has "Home after the arrow $1" "Utama"; }
+arrow(){ adb shell input keyevent 223; sleep 75; film $1 11; adb shell input keyevent 224; sleep 4; shot p_$1 0; foc $1; adb shell input swipe 640 503 640 503 1300; wait; film2 $1; look; has "Home after the logo $1" "Utama"; }
 arrow hb; tab Utama; sleep 1
 adb shell svc power stayon true; wear(){ press Tetapan 0 3; press Personalisasi 0 2; press "Tema OS" 0 3; press "$1" 0 5; }; wear "iOS 27"; press "Cerah atau gelap, .*" 0 2; press "Cerah" 0 4; out; tab Utama; shot l_home 2; adb shell input swipe 1000 650 1000 250 500; shot l_home2 1; tab Aplikasi; shot l_ap 2; adb shell input swipe 1100 5 1100 430 700; sleep 2; shot l_cc 0; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK
 adb shell svc power stayon false; arrow hc; shot l_end 0

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -161,7 +162,7 @@ fun OpeningScene() { val act = Opening.act; if (act != Act.LONG) return; val hue
         Pages(u)
         // The start page opens like a pupil
         Canvas(Modifier.fillMaxSize()) { val k = Curve.part(Opening.t, .08f, .62f); if (k >= 1f) return@Canvas; val far = maxOf(size.width, size.height) * .62f; val r = far * k * k * (.35f + .65f * k) + (if (k > 0f) 60 * u * minOf(1f, k * 8f) else 0f)
-            val rest = Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addOval(Rect(center, r)) }; clipPath(rest) { themePaper(hues.ground, hues.accent, hues.light); if (Opening.config.tap) startButton(hues, 1f - .13f * (1f - Curve.part(Opening.t, .04f, .16f)), 0f, 0f) }
+            val rest = Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addOval(Rect(center, r)) }; clipPath(rest) { themePaper(hues.ground, hues.accent, hues.light); if (Opening.config.tap) logoButton(hues, 1f, 0f, 1f) }
             if (k > 0f) drawCircle(hues.accent.copy(alpha = .8f * (1f - k)), r, style = Stroke(5 * u)) }
     } }
 
@@ -232,21 +233,27 @@ private fun Capsule() { val c = rememberHues(); val icons = listOf("home", "film
             Box(Modifier.size(size).graphicsLayer { val v = Opening.t - 2.25f; val end = Curve.part(v, 4.25f, 5.25f); val k = Curve.mix(1.5f, 1f, Curve.inOut(end)) * u; val wide = 546 * k; val fly = Curve.inOut(Curve.part(v, 4.45f, 5.2f)); val x = Curve.mix(constraints.maxWidth / 2f - wide / 2, 32 * d, fly); val y = Curve.mix(constraints.maxHeight / 2f - 35 * k, 14 * d, fly); val st = (wide - 16 * k) / 6; val s = k / (1.5f * u); val shown = (Curve.part(v, 2.85f, 3.2f) * 8f - i).coerceIn(0f, 1f)
                 translationX = x + 8 * k + st * (i + .5f) - this.size.width / 2; translationY = y + 35 * k - this.size.height / 2; scaleX = s * Curve.mix(.6f, 1f, Curve.out(shown)); scaleY = scaleX; alpha = shown * (1f - Curve.part(v, 5.2f, 5.38f)) }) { LineIcon(n, if (under) (if (mark != null) Color.White else Color(0xFF10141B)) else c.ink, size) } } } }
 
-/** The round button of the start page in the colours of the theme. */
-private fun DrawScope.startButton(c: Hues, scale: Float, turn: Float, pulse: Float) { val r = 69.dp.toPx(); val o = center
-    if (pulse > 0f) drawCircle(c.accent.copy(alpha = .55f * Math.pow((1f - pulse).toDouble(), 1.6).toFloat()), r * (1f + .87f * pulse), o, style = Stroke(2.dp.toPx()))
-    withTransform({ scale(scale, scale, o) }) { val nothing = c.skin == Skin.NOTHING
-        if (nothing) { drawCircle(if (c.light) Color.White else Color(0xFF0C0C0C), r, o); drawCircle(c.ink.copy(alpha = .6f), r, o, style = Stroke(1.2.dp.toPx())) }
-        else { drawCircle(Color.Black.copy(alpha = if (c.light) .10f else .22f), r * 1.05f, Offset(o.x, o.y + 6.dp.toPx())); drawCircle(lerp(c.accent, if (c.light) Color.White else c.ground, .22f), r, o); drawCircle(Brush.radialGradient(0f to Color(0x8CFFFFFF), .6f to Color(0x24FFFFFF), 1f to Color(0x40FFFFFF), center = Offset(o.x - r * .32f, o.y - r * .5f), radius = r * 1.6f), r, o); drawCircle(Brush.linearGradient(listOf(Color(0xD0FFFFFF), Color(0x30FFFFFF), Color(0x80FFFFFF)), Offset(o.x - r, o.y - r), Offset(o.x + r, o.y + r)), r - 1.dp.toPx(), o, style = Stroke(1.5.dp.toPx())) }
-        val ink = if (nothing) c.accent else Color.White; val a = r * .30f; val s = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round); drawPath(Path().apply { moveTo(o.x - a * 1.15f, o.y); lineTo(o.x + a * 1.15f, o.y); moveTo(o.x + a * .15f, o.y - a); lineTo(o.x + a * 1.15f, o.y); lineTo(o.x + a * .15f, o.y + a) }, ink, style = s)
-        val e = r + 13.dp.toPx(); drawArc(c.accent, turn - 90f, 72f, false, Offset(o.x - e, o.y - e), Size(2 * e, 2 * e), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round)) } }
+/** The mark of CinematicOS that waits to be held. [hold]: how much of the press is done, [breath] the calm movement before it, [burst] the light that leaves it at the end. */
+private fun DrawScope.logoButton(c: Hues, hold: Float, breath: Float, burst: Float) { val side = 116.dp.toPx(); val o = center; val r = 98.dp.toPx(); val k = Curve.inOut(hold); val calm = c.skin == Skin.NOTHING
+    glow(c.glow, o.x, o.y, r * (1.5f + .25f * breath + .9f * k), (if (calm) .16f else .3f) + .38f * k)
+    drawCircle(c.ink.copy(alpha = .14f), r, o, style = Stroke(3.dp.toPx())); if (hold <= 0f) drawCircle(c.accent.copy(alpha = .34f * (1f - breath)), r * (1f + .16f * breath), o, style = Stroke(1.6.dp.toPx()))
+    if (hold > 0f) { val line = Stroke(5.dp.toPx(), cap = StrokeCap.Round); drawArc(c.accent.copy(alpha = .26f), -90f, 360f * hold, false, Offset(o.x - r, o.y - r), Size(2 * r, 2 * r), style = Stroke(13.dp.toPx(), cap = StrokeCap.Round)); drawArc(if (c.light) c.accent else lerp(c.accent, Color.White, .3f), -90f, 360f * hold, false, Offset(o.x - r, o.y - r), Size(2 * r, 2 * r), style = line)
+        val a = (hold * 2 * PI - PI / 2).toFloat(); val tip = Offset(o.x + cos(a) * r, o.y + sin(a) * r); glow(Color.White, tip.x, tip.y, 20.dp.toPx(), .7f); drawCircle(Color.White, 4.5.dp.toPx(), tip) }
+    // It gathers itself while it is held, trembles a little near the end, and springs open
+    val shake = if (hold > .55f && burst <= 0f) sin(hold * 150f) * (hold - .55f) * 3.2f else 0f; val s = 1f + .025f * breath - .12f * k + .3f * Curve.out(burst)
+    withTransform({ rotate(shake, o); scale(s, s, o) }) { tile(c, side, 1f); cinemaMark(side, Color.White, c.pale, if (c.light) lerp(c.accent, Color.White, .6f) else c.accent, 1f, 360f * k, 1f - .7f * sin(PI.toFloat() * minOf(1f, hold)) + .35f * Curve.out(burst)) }
+    if (burst > 0f) for (i in 0..1) { val p = (burst * 1.25f - i * .25f).coerceIn(0f, 1f); drawCircle(c.accent.copy(alpha = .75f * (1f - p)), r * (1f + 1.3f * Curve.out(p)), o, style = Stroke((5f - 2f * i).dp.toPx())) } }
 
-/** The round arrow of the theme. [ground]: it stands on a page of its own. */
+/** The logo waits for a long press and answers it before anything opens; let go early and it goes back. [ground]: it stands on a page of its own. */
 @Composable
-private fun Arrow(c: Hues, modifier: Modifier = Modifier.fillMaxSize(), ground: Boolean = false, press: () -> Unit) { val quiet = remember { MutableInteractionSource() }; val down by quiet.collectIsPressedAsState(); val give by animateFloatAsState(if (down) 1f else 0f, spring(.6f, 700f), label = "start")
-    val loop = rememberInfiniteTransition(label = "start"); val turn by loop.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "turn"); val pulse by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "pulse")
-    Box(if (ground) modifier.pointerInput(Unit) { detectTapGestures { } } else modifier, Alignment.Center) { Canvas(Modifier.fillMaxSize()) { if (ground) themePaper(c.ground, c.accent, c.light); startButton(c, 1f - .13f * give, turn, pulse) }
-        Box(Modifier.size(150.dp).clip(CircleShape).clickable(quiet, null, onClick = press).semantics { contentDescription = say("Start CinematicOS", "Mulakan CinematicOS"); role = Role.Button }) } }
+private fun HoldLogo(c: Hues, modifier: Modifier = Modifier.fillMaxSize(), ground: Boolean = false, done: () -> Unit) { val hold = remember { Animatable(0f) }; val burst = remember { Animatable(0f) }; val scope = rememberCoroutineScope(); val view = androidx.compose.ui.platform.LocalView.current; val go by rememberUpdatedState(done); var told by remember { mutableStateOf(false) }
+    val loop = rememberInfiniteTransition(label = "logo"); val breath by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = LinearEasing)), label = "breath")
+    suspend fun finish() { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); burst.animateTo(1f, tween(300, easing = LinearEasing)); go() }
+    Box(if (ground) modifier.pointerInput(Unit) { detectTapGestures { } } else modifier, Alignment.Center) { Canvas(Modifier.fillMaxSize()) { if (ground) themePaper(c.ground, c.accent, c.light); val b = sin(breath * PI.toFloat()); logoButton(c, hold.value, if (hold.value > 0f) 0f else b, burst.value) }
+        Box(Modifier.size(210.dp).clip(CircleShape).semantics { contentDescription = say("CinematicOS. Press and hold to open", "CinematicOS. Tekan lama untuk buka"); role = Role.Button; onClick { scope.launch { hold.snapTo(1f); finish() }; true } }.pointerInput(Unit) { detectTapGestures(onPress = { if (burst.value > 0f) return@detectTapGestures
+            val run = scope.launch { hold.animateTo(1f, tween(((1f - hold.value) * 900).toInt().coerceAtLeast(1), easing = LinearEasing)); finish() }
+            tryAwaitRelease(); if (hold.value < 1f) { run.cancel(); told = true; scope.launch { hold.animateTo(0f, tween(260)) } } }) })
+        Say(say("Press and hold", "Tekan lama"), 15, c.ink.copy(alpha = if (told) .95f else .62f), Modifier.offset(y = 136.dp).graphicsLayer { alpha = (1f - hold.value * 3f).coerceIn(0f, 1f) }) } }
 
 /** Everything that lies in front of Home: the button, the lock face, the row of tabs, and the greeting after a long lock. A touch goes past a film that plays. */
 @Composable
@@ -255,7 +262,7 @@ fun OpeningOver(lock: LockConfig, city: String) { val act = Opening.act; if (act
         // The film begins by itself as soon as the launcher is in front, awake and unlocked
         Act.READY -> if (!Opening.config.tap) { val front = androidx.compose.ui.platform.LocalWindowInfo.current; Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) { themePaper(hues.ground, hues.accent, hues.light) }
             LaunchedEffect(Unit) { val guard = context.getSystemService(KeyguardManager::class.java); val power = context.getSystemService(PowerManager::class.java); while (!front.isWindowFocused || guard.isKeyguardLocked || !power.isInteractive) kotlinx.coroutines.delay(60); repeat(3) { withFrameNanos { } }; Opening.play(context, Act.LONG) } }
-          else Arrow(hues, ground = true) { Opening.play(context, Act.LONG) }
+          else HoldLogo(hues, ground = true) { Opening.play(context, Act.LONG) }
         Act.LONG -> Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { Opening.end() } }.semantics { contentDescription = say("Opening. Touch to skip", "Pembukaan. Sentuh untuk langkau") }) { Capsule() }
         else -> Welcome(lock, hues) } }
 
@@ -275,9 +282,9 @@ private fun Welcome(lock: LockConfig, c: Hues) { val look = LocalLook.current; v
         Box(Modifier.fillMaxSize().graphicsLayer { val t = Opening.t + 1.35f; val m = Curve.inOut(Curve.part(t, 1.3f, 1.85f)); val g = Curve.inOut(Curve.part(t, 2.45f, 3.15f)); val s = Curve.mix(Curve.mix(1f, .72f, m), .1f, g); transformOrigin = at; scaleX = s; scaleY = s; alpha = 1f - Curve.part(t, 2.72f, 2.92f)
             // To the middle above the greeting, then to the clock of the bar
             translationX = Curve.mix((.5f - at.pivotFractionX) * size.width * .3f * m * (if (place % 3 == 1) 0f else 1f), (1f - at.pivotFractionX) * size.width * .8f, g); translationY = Curve.mix((when (place / 3) { 0 -> .11f; 1 -> -.2f; else -> -.44f }) * size.height * m, -at.pivotFractionY * size.height, g) }) { LockTime(face, wide, Modifier.fillMaxSize().padding(horizontal = if (wide) 56.dp else 36.dp).padding(top = 60.dp, bottom = 190.dp)) }
-        // The arrow: below a clock that stands above, otherwise near the lower edge. It comes softly and goes with the press
+        // The logo: below a clock that stands above, otherwise near the lower edge. It comes softly and goes with the press
         if (Opening.config.tap) { val context = LocalContext.current; val shown by animateFloatAsState(if (Opening.act == Act.HOLD) 1f else 0f, tween(if (Opening.act == Act.HOLD) 320 else 180), label = "arrow")
-            if (Opening.act == Act.HOLD || shown > 0f) Arrow(c, Modifier.align(if (place < 3) BiasAlignment(0f, .34f) else BiasAlignment(0f, .86f)).size(180.dp).graphicsLayer { alpha = shown; val z = .86f + .14f * shown; scaleX = z; scaleY = z }) { if (Opening.act == Act.HOLD) Opening.play(context, Act.BACK) } } } }
+            if (Opening.act == Act.HOLD || shown > 0f) HoldLogo(c, Modifier.align(if (place < 3) BiasAlignment(0f, .42f) else BiasAlignment(0f, .9f)).size(310.dp).graphicsLayer { alpha = shown; val z = .86f + .14f * shown; scaleX = z; scaleY = z }) { if (Opening.act == Act.HOLD) Opening.play(context, Act.BACK) } } } }
 
 /** What the person can choose about the opening, and both films to look at. */
 @Composable
@@ -288,7 +295,7 @@ fun OpeningPage(h: SetHost) { val c = LocalContext.current; val k = Opening.conf
     SetGroup(say("When it plays", "Bila ia main"), SetKind.OWN, say("No lock screen comes before it. With a PIN, pattern or password the tablet asks for that first; no app may go past it.", "Tiada skrin kunci sebelumnya. Jika ada PIN, corak atau kata laluan, tablet minta itu dahulu; app tidak boleh melangkauinya.")) {
         PanelSwitch(say("After the tablet starts", "Selepas tablet dihidupkan"), say("The opening of CinematicOS", "Pembukaan CinematicOS"), k.boot) { save(k.copy(boot = it)) }
         PanelSwitch(say("After a long lock", "Selepas kunci lama"), say("Welcome back, with the clock of the lock screen", "Welcome back, dengan jam skrin kunci"), k.lock) { save(k.copy(lock = it)) }
-        if (k.boot || k.lock) PanelSwitch(say("Wait for the arrow", "Tunggu anak panah"), say("Home opens when it is pressed. Off: it goes on by itself", "Home dibuka bila ditekan. Tutup: ia terus sendiri"), k.tap) { save(k.copy(tap = it)) }
+        if (k.boot || k.lock) PanelSwitch(say("Wait for the logo", "Tunggu logo ditekan"), say("Hold the logo to go on. Off: it goes on by itself", "Tekan lama logo untuk masuk. Tutup: ia terus sendiri"), k.tap) { save(k.copy(tap = it)) }
         if (k.lock) { val all = listOf(1, 5, 10, 30); PanelChoice(say("Screen off for at least", "Skrin mati sekurang-kurangnya"), all.map { say("$it min", "$it minit") }, all.indexOf(k.minutes)) { save(k.copy(minutes = all[it])) } } }
     SetGroup(say("Sound", "Bunyi"), SetKind.OWN, say("Follows the media volume of the tablet. Quiet while music plays.", "Ikut volume media tablet. Senyap ketika muzik dimainkan.")) {
         PanelSwitch(say("Sound of the opening", "Bunyi pembukaan"), "", k.sound) { save(k.copy(sound = it)) }
