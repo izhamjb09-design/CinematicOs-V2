@@ -68,9 +68,9 @@ fun Passage(open: Boolean, way: Pass, from: Float = 0f, start: Offset? = null, c
     LaunchedEffect(open) { if (open) { if (moves.still) k.snapTo(1f) else k.animateTo(1f, if (moves.level == Moving.FULL) spring(.84f, 260f) else tween(170)) } else if (here) { if (moves.still) k.snapTo(0f) else k.animateTo(0f, tween(if (moves.level == Moving.FULL) 230 else 120, easing = FastOutLinearInEasing)); here = false } }
     if (here) Box(Modifier.fillMaxSize().then(if (moves.travels) Modifier.passes(way, from, start) { k.value } else Modifier.graphicsLayer { alpha = k.value.coerceIn(0f, 1f) })) { content() } }
 
-/** How far the page has stepped back: something lies over it, a message tips it, or another app opened. */
-object Depth { val step = Animatable(0f); val tip = Animatable(0f); /** Counts how often the person came back from an app */ var back by mutableIntStateOf(0) }
-fun Modifier.standsBack(on: Boolean) = if (!on) this else graphicsLayer { val s = Depth.step.value; val t = Depth.tip.value; if (s != 0f || t != 0f) { val z = 1f - .07f * s - .035f * t; scaleX = z; scaleY = z; rotationX = 7f * t; transformOrigin = TransformOrigin(.5f, if (t > 0f) 1f else .5f); cameraDistance = 14f } }
+/** How far the page has stepped back: something lies over it, or another app opened. */
+object Depth { val step = Animatable(0f); /** Counts how often the person came back from an app */ var back by mutableIntStateOf(0) }
+fun Modifier.standsBack(on: Boolean) = if (!on) this else graphicsLayer { val s = Depth.step.value; if (s != 0f) { val z = 1f - .07f * s; scaleX = z; scaleY = z } }
 
 // ---- A new look spreads from the finger ----
 
@@ -115,10 +115,10 @@ fun OriginMenu(open: Boolean, app: App, close: () -> Unit, deeds: List<Deed>) { 
 fun BoxScope.MessageCard(look: GlassLook, covered: Boolean) { val c = LocalContext.current; val sys = LocalSys.current; val moves = LocalMoves.current; val scope = rememberCoroutineScope(); val begin = remember { System.currentTimeMillis() }; var last by remember { mutableLongStateOf(begin) }
     val fresh = MediaListener.active.firstOrNull { n -> val f = n.notification.flags; f and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_GROUP_SUMMARY) == 0 && n.packageName !in sys.muted && n.packageName != c.packageName && n.postTime > last && !n.notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) && n.notification.visibility != Notification.VISIBILITY_SECRET }
     var shown by remember { mutableStateOf<StatusBarNotification?>(null) }; var whole by remember { mutableStateOf(false) }; val k = remember { Animatable(0f) }; val pull = remember { Animatable(0f) }; val front = LocalLifecycle()
-    fun leave() { scope.launch { launch { if (look.popTip) Depth.tip.animateTo(0f, spring(.9f, 300f)) }; if (moves.travels) k.animateTo(0f, tween(430, easing = FastOutSlowInEasing)) else k.snapTo(0f); shown?.let { last = maxOf(last, it.postTime) }; shown = null; whole = false; pull.snapTo(0f) } }
-    LaunchedEffect(fresh?.key, fresh?.postTime, covered) { val n = fresh ?: return@LaunchedEffect; if (covered || !front) { last = maxOf(last, n.postTime); return@LaunchedEffect }; shown = n; if (moves.travels) { if (look.popTip) scope.launch { Depth.tip.animateTo(1f, spring(.8f, 240f)) }; k.animateTo(1f, spring(.7f, 135f)) } else k.snapTo(1f) }
+    fun leave() { scope.launch { if (moves.travels) k.animateTo(0f, tween(430, easing = FastOutSlowInEasing)) else k.snapTo(0f); shown?.let { last = maxOf(last, it.postTime) }; shown = null; whole = false; pull.snapTo(0f) } }
+    LaunchedEffect(fresh?.key, fresh?.postTime, covered) { val n = fresh ?: return@LaunchedEffect; if (covered || !front) { last = maxOf(last, n.postTime); return@LaunchedEffect }; shown = n; if (moves.travels) k.animateTo(1f, spring(.7f, 135f)) else k.snapTo(1f) }
     LaunchedEffect(shown?.key, whole) { if (shown != null && !whole) { delay(look.popStay * 1000L); leave() } }
-    LaunchedEffect(covered) { if (covered && shown != null) leave() }; DisposableEffect(Unit) { onDispose { scope.launch { Depth.tip.snapTo(0f) } } }
+    LaunchedEffect(covered) { if (covered && shown != null) leave() }
     val n = shown ?: return; val from = remember(n.key) { senderOf(c, n) }; val x = n.notification.extras; val secret = sys.hide == 2 || sys.hide == 1 && n.notification.visibility == Notification.VISIBILITY_PRIVATE; val t = tintOf(Tone.FOLLOW); val ink = t.ink; val accent = MaterialTheme.colorScheme.primary
     val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(); val text = (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
     fun Modifier.late(i: Int) = graphicsLayer { val p = ((k.value - .56f - i * .1f) / .32f).coerceIn(0f, 1f); alpha = p; translationY = (1f - p) * 10.dp.toPx() }
@@ -159,7 +159,7 @@ fun WaysGroup(l: GlassLook, save: (GlassLook) -> Unit) { val t = tintOf(Tone.FOL
             Row(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = .34f) else t.ink.copy(alpha = .08f)).then(if (on) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier).clickable { save(l.with(key, w)); tried = w; tries++ }.semantics { selected = on }.padding(horizontal = 12.dp), Arrangement.Center, Alignment.CenterVertically) { Say(wayName(w), 14, t.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium) } } } } }
     SetGroup(say("Card for new messages", "Kad mesej baharu"), SetKind.OWN, say("Shows only while CinematicOS is in front. Android and HarmonyOS keep their own cards over other apps.", "Hanya keluar semasa CinematicOS di hadapan. Dalam app lain, Android dan HarmonyOS guna kad sendiri.")) {
         PanelSwitch(say("Show the card", "Tunjuk kad"), "", l.pop) { save(l.copy(pop = it)) }
-        if (l.pop) { PanelSwitch(say("The page tips back", "Skrin condong ke belakang"), "", l.popTip) { save(l.copy(popTip = it)) }; val all = listOf(3, 5, 8, 15); PanelChoice(say("Stays for", "Tempoh"), all.map { say("$it seconds", "$it saat") }, all.indexOf(l.popStay)) { save(l.copy(popStay = all[it])) } } } }
+        if (l.pop) { val all = listOf(3, 5, 8, 15); PanelChoice(say("Stays for", "Tempoh"), all.map { say("$it seconds", "$it saat") }, all.indexOf(l.popStay)) { save(l.copy(popStay = all[it])) } } } }
 
 /** Toggle in the colours of the theme: it is pressed flat on the way. */
 @Composable

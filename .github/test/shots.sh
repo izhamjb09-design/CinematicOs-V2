@@ -297,6 +297,14 @@ adb shell input keyevent 223; sleep 75; film fc 9; adb shell input keyevent 224;
 echo "LQ 324 with a PIN"; adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 75; adb shell input keyevent 224; sleep 3; shot pin 0; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note pin /'; adb shell input text 1234; adb shell input keyevent 66; sleep 1; shot pin2 0; sleep 4; look; has "Home after the PIN" "Utama"; adb shell locksettings clear --old 1234; adb shell svc power stayon true
 adb shell am force-stop $P; film rc 8; adb shell am start -n $P/.MainActivity >/dev/null; wait; film2 rc
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v98 ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 2
+press Tetapan 0 3; press Personalisasi 0 2; press "Tema OS" 0 3; press "Nothing OS" 0 5; for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan\|Personalisasi" /tmp/u.xml || break; done
+tab Utama; sleep 8; film na 12; adb shell "cmd notification post -S bigtext -t 'Hanif' pop1 'Jom tengok filem malam ni pukul sembilan di rumah.'"; wait; film2 na
+film nb 16; adb shell input swipe 1100 5 1100 430 700; sleep 3; adb shell input keyevent BACK; sleep 2; adb shell input swipe 200 5 200 430 700; sleep 3; adb shell input keyevent BACK; wait; film2 nb; look; has "Home after all" "Utama"
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v96 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 shot q0 0; adb shell run-as $P ls -la shared_prefs | grep -i open | sed 's/^/LQ note /'; adb shell input swipe 640 400 640 400 1300; sleep 20
