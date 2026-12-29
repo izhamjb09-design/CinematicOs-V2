@@ -56,7 +56,7 @@ private val allTabs = listOf("Home", "Movies", "Kids", "Music", "Gaming", "Apps"
 private fun Prefs.isVideo(a: App) = a.pkg !in videoRemove && (a.real in movies || a.pkg in videoAdd || serviceOf(a) != null)
 private val movies = setOf("com.netflix.mediaclient", "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient",
     "com.google.android.youtube", "com.vuclip.viu", "com.iqiyi.i18n", "com.huawei.himovie", "com.huawei.himovie.overseas") + known.flatMap { it.pkgs }
-private val music = MUSIC_APPS
+val music = MUSIC_APPS
 
 class MainActivity : ComponentActivity() {
     private val vm: LauncherViewModel by viewModels()

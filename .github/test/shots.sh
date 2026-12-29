@@ -407,6 +407,28 @@ open3; adb shell input keyevent 187; sleep 5; foc key; shot u_key 0; film ub 10;
 open3; for r in 1 2 3; do holdup; sleep 4; shot u_rep$r 0; adb shell input tap 700 420; sleep 3; done
 homeis three; adb logcat -d | grep -iE "role.*HOME|preferred.*home" | tail -8 | cut -c1-220 | sed "s/^/LQ note /"; adb logcat -d | grep -iE "Background activity start|Abort background" | grep cinematic | tail -3 | cut -c1-220 | sed 's/^/LQ note /'
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9n ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 150 650 150 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+there(){ look; [ -n "$(pos "$1")" ]; say $? "$2"; }
+gone(){ look; [ -z "$(pos "$1")" ]; say $? "$2"; }
+# Holds at the first name, moves to the second place and lets go there
+drag(){ adb shell "input motionevent DOWN $1 $2; sleep .7; for k in 1 2 3 4 5 6 7 8; do input motionevent MOVE \$(( $1 + ($3-$1)*k/8 )) \$(( $2 + ($4-$2)*k/8 )); done; sleep $5; input motionevent MOVE $(( $3 + 1 )) $4; sleep .3; input motionevent UP $(( $3 + 1 )) $4"; sleep 2; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3; adb shell appops set $P GET_USAGE_STATS allow
+press Tetapan 0 3; press Personalisasi 0 2; press "Skrin Utama" 0 3; shot page0 0; press "Home Normal" 0 7; shot page1 0; for z in 1 2 3 4; do look; grep -q "Pustaka App\|Cari app\|Siap" /tmp/u.xml && [ -z "$(pos 'Pilihan Home')" ] && break; adb shell input keyevent BACK; sleep 1; done; sleep 2; shot home1 0
+look; grep -o 'content-desc="[^"]*"' /tmp/u.xml | sort | uniq -c | head -60 | sed 's/^/LQ note seen /'
+for k in 1 2 3; do adb shell input swipe 1100 400 200 400 200; sleep 2; shot pg$k 0; done; look; xy=$(pos "Dari A hingga Z"); [ -n "$xy" ] && { adb shell input tap $xy; sleep 2; shot az 0; adb shell input keyevent BACK; sleep 1; }
+adb shell input keyevent HOME; sleep 3; there "Contacts" "Home key leads to the first page"
+look; A=$(pos Contacts); B=$(pos Clock); film fd 16; drag $A $B 1.2; sleep 1; shot folder1 0; look; C=$(pos "Folder"); echo "LQ note folder at $C"; [ -n "$C" ] && adb shell input tap $C; sleep 2; shot folder2 0; wait; film2 fd; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2; shot after 0
+look; A=$(pos Calendar); D=$(pos Cinematic); film dd 12; drag $A $D 1; shot dock1 0; wait; film2 dd; gone "Siap" "still arranging after a drag, so Done is there"; adb shell input keyevent HOME; sleep 2; gone "Siap" "Home ends arranging"
+look; A=$(pos Camera); [ -n "$A" ] && { adb shell input swipe $A $A 900; sleep 1; shot menu 0; press "Buang dari Home" 0 2; gone "Camera" "taken off Home"; }
+shot home2 0; press Cinematic 0 5; shot cine 0; there "Filem" "Cinematic opens"; adb shell input keyevent HOME; sleep 3; there "Cinematic" "Home key leads back to Normal"
+adb shell input swipe 1000 5 1000 500 400; sleep 3; shot cc 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe 900 250 900 600 250; sleep 3; shot search 0; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+adb shell am force-stop $P; sleep 2; T=$(date +%s%N); adb shell am start -W -n $P/.MainActivity | grep -E "TotalTime|LaunchState" | sed 's/^/LQ note start /'; sleep 6; shot start 0; there "Cinematic" "still Normal after a restart, without a film"; there "Folder" "the folder was kept"
+up2(){ adb shell wm size $2; adb shell wm density $3; sleep 8; adb shell input keyevent HOME; sleep 5; W=${2%x*}; H=${2#*x}; shot $1_1 0; for k in 2 3 4; do adb shell input swipe $((W*8/10)) $((H*6/10)) $((W/10)) $((H*6/10)) 180; sleep 2; shot $1_$k 0; done; adb shell input keyevent HOME; sleep 2; look; xy=$(pos Folder); [ -n "$xy" ] && adb shell input tap $xy; sleep 2; shot $1_f 0; adb shell input keyevent BACK; sleep 1; }
+up2 tab 800x1280 160; up2 tel 1080x2340 420; up2 kecil 720x1560 320
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 again(){ adb shell am force-stop $P; adb shell pm clear $P >/dev/null; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 11; }
