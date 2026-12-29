@@ -302,6 +302,12 @@ film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp
 shot q0 0; adb shell run-as $P ls -la shared_prefs | grep -i open | sed 's/^/LQ note /'; adb shell input swipe 640 400 640 400 1300; sleep 20
 for k in la lb lc; do adb shell am force-stop $P; adb shell run-as $P rm -f shared_prefs/opening.xml; sleep 1; adb shell run-as $P ls shared_prefs | tr '\n' ' ' | sed 's/^/LQ note /'; echo; adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit 22 /sdcard/$k.mp4" & sleep 1; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 7; adb shell input swipe 640 400 640 400 1300; wait; film2 $k; adb shell settings get global boot_count | sed 's/^/LQ note boots /'; done
 adb logcat -d -s CineOpening | tail -6 | sed 's/^/LQ note /'
+elif [ "$FOCUS" = v97 ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+again(){ adb shell am force-stop $P; adb shell pm clear $P >/dev/null; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 11; }
+for k in 1 2 3; do again; adb shell input swipe 640 400 640 400 1240; adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 7; adb shell dumpsys gfxinfo $P | grep -E "Total frames|percentile:" | tr '\n' ' ' | sed "s/^/LQ note gfx $k /"; echo; sleep 6; done
+again; adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit 13 /sdcard/ma.mp4" & sleep 13; adb shell input swipe 640 400 640 400 1240; wait; film2 ma
+adb logcat -d -s CineOpening | grep Cine | tail -5 | sed 's/^/LQ note /'; adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v95 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 2; press Tetapan 0 3; press "Skrin kunci" 0 3; press "Papar bila skrin dihidupkan" 0 2; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done
