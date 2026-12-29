@@ -82,7 +82,10 @@ object Opening {
     /** Set by the launcher: the screen woke while it was in front already. */
     var woke: (() -> Unit)? = null
     /** The screen has been dark long enough for a greeting. */
-    fun greets() = config.lock && offAt > 0L && (if (onAt > offAt) onAt else SystemClock.elapsedRealtime()) - offAt >= config.minutes * 60_000L
+    fun greets() = !plain && config.lock && offAt > 0L && (if (onAt > offAt) onAt else SystemClock.elapsedRealtime()) - offAt >= config.minutes * 60_000L
+    /** With the Normal Home there is no film, no start page and no greeting. */
+    private var plain = false
+    fun plain(c: Context, on: Boolean) { if (on != plain) { plain = on; kept(c).edit().putBoolean("plain", on).apply(); if (on && act != Act.NONE) end() } }
     private fun kept(c: Context) = c.applicationContext.getSharedPreferences("opening", Context.MODE_PRIVATE)
     fun save(c: Context, next: OpenConfig) { config = next; kept(c).edit().putString("config", next.encode()).apply() }
     private fun boots(c: Context) = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, 0)
@@ -90,7 +93,8 @@ object Opening {
 
     /** Called once when the launcher is made. A start of the tablet that has not been greeted yet brings the opening. */
     fun start(c: Context) { val app = c.applicationContext; config = OpenConfig.decode(kept(c).getString("config", "").orEmpty()); offAt = kept(c).getLong("off", 0L).takeIf { it <= SystemClock.elapsedRealtime() } ?: 0L
-        if (config.boot && kept(c).getInt("boots", -1) != boots(c)) { offAt = 0L; act = Act.READY; tune(app, true) }
+        plain = kept(c).getBoolean("plain", false)
+        if (!plain && config.boot && kept(c).getInt("boots", -1) != boots(c)) { offAt = 0L; act = Act.READY; tune(app, true) }
         if (ear == null) { ear = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { val now = SystemClock.elapsedRealtime(); val alarm = app.getSystemService(AlarmManager::class.java)
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> { if (offAt == 0L || onAt == 0L || !app.getSystemService(KeyguardManager::class.java).isKeyguardLocked) offAt = now /* Else it lit up without being opened: the time goes on */; onAt = 0L; freeAt = 0L; kept(app).edit().putLong("off", offAt).apply(); if (act == Act.LONG || act == Act.BACK || act == Act.DARK) end(); over?.invoke(false)

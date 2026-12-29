@@ -36,7 +36,7 @@ class SetCategory(val id: String, val icon: String, val color: Color, private va
 /** The eleven groups of the sidebar and the pages in each. A group of one page is that page. */
 class SetFamily(val main: SetCategory, val pages: List<String>) { val start get() = if (pages.size == 1) pages[0] else main.id }
 val FAMILIES = listOf(
-    SetFamily(SetCategory("g_pers", "brush", Color(0xFF5B7FD6), "Personalization", "Personalisasi", "", ""), listOf("ostheme", "appearance", "wallpapers", "look", "lockscreen", "opening", "island", "motion", "personal", "studio")),
+    SetFamily(SetCategory("g_pers", "brush", Color(0xFF5B7FD6), "Personalization", "Personalisasi", "", ""), listOf("nhome", "ostheme", "appearance", "wallpapers", "look", "lockscreen", "opening", "island", "motion", "personal", "studio")),
     SetFamily(SetCategory("g_disp", "sun", Color(0xFF4B8FC9), "Display", "Paparan", "", ""), listOf("screen")),
     SetFamily(SetCategory("g_snd", "volume", Color(0xFFC96A5A), "Sound & Haptics", "Bunyi & getaran", "", ""), listOf("audio")),
     SetFamily(SetCategory("g_bell", "bell", Color(0xFFC98A4A), "Notifications", "Notifikasi", "", ""), listOf("alerts")),
@@ -49,6 +49,7 @@ val FAMILIES = listOf(
     SetFamily(SetCategory("g_about", "info", Color(0xFF7D8593), "About CinematicOS", "Tentang CinematicOS", "", ""), listOf("about", "system", "access")))
 val SET_CATEGORIES = listOf(
     SetCategory("studio", "brush", Color(0xFFC23B7E), "Studio", "Studio", "Everything at a glance", "Semua sekali pandang"),
+    SetCategory("nhome", "home", Color(0xFF3F8AD8), "Home screen", "Skrin Utama", "Normal or Cinematic, icons, dock", "Normal atau Cinematic, ikon, dok"),
     SetCategory("ostheme", "layers", Color(0xFF3E6FD8), "OS theme", "Tema OS", "Original, One UI 8, Nothing OS, iOS 27", "Original, One UI 8, Nothing OS, iOS 27"),
     SetCategory("opening", "star4", Color(0xFF7A55C8), "Opening", "Pembukaan", "After a restart and after the lock", "Selepas restart dan selepas kunci"),
     SetCategory("access", "eye", Color(0xFF3F8FA8), "Accessibility", "Kebolehcapaian", "Text size, motion, voice", "Saiz tulisan, gerakan, suara"),

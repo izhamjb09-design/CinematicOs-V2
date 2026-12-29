@@ -349,8 +349,12 @@ class MainActivity : ComponentActivity() {
     private fun Launcher() {
         val apps by vm.apps.collectAsState()
         val prefs by vm.prefs.collectAsState()
+        // The Normal Home belongs to the iOS theme. It is the page the Home key leads to; the Cinematic Home then opens from its dock
+        val normal = prefs.normal.on && LocalLook.current.skin == Skin.IOS; val root = if (normal) "Normal" else "Home"
+        remember(normal) { if (normal) vm.tab.value = "Normal" else if (vm.tab.value == "Normal") vm.tab.value = "Home"; 0 }
         var tab by vm.tab
-        BackHandler { tab = "Home" }
+        SideEffect { Opening.plain(this, normal) }
+        BackHandler { tab = root }
         val sheetWork = rememberCoroutineScope(); val sheet = remember { Sheet(sheetWork) }; SideEffect { panels = sheet }
         val controlFlag = remember(sheet) { SheetFlag(sheet, Side.RIGHT) }; val alertFlag = remember(sheet) { SheetFlag(sheet, Side.LEFT) }
         var controls by controlFlag
@@ -364,8 +368,9 @@ class MainActivity : ComponentActivity() {
         var menu by rememberSaveable { mutableStateOf("") }
         // Where the settings were opened: going back from there closes them
         var menuFirst by rememberSaveable { mutableStateOf("main") }
-        val widgets = remember(prefs.widgets) { decodeWidgets(prefs.widgets) }
-        val saveWidgets = { list: List<HomeWidget> -> vm.update(WIDGETS) { encodeWidgets(list) }; Unit }
+        val onNormal = tab == "Normal"
+        val widgets = remember(prefs.widgets, prefs.normalWidgets, onNormal) { if (!onNormal) decodeWidgets(prefs.widgets) else if (prefs.normalWidgets.isEmpty()) listOf(designed("analog", "glass"), designed("ring", "glass"), designed("player", "glass")) else decodeWidgets(prefs.normalWidgets) }
+        val saveWidgets = { list: List<HomeWidget> -> vm.update(if (onNormal) NORMAL_WIDGETS else WIDGETS) { encodeWidgets(list) }; Unit }
         var widget by remember { mutableIntStateOf(-1) }
         // Look of the widget gallery, "" when it is closed
         var gallery by remember { mutableStateOf("") }
@@ -415,7 +420,7 @@ class MainActivity : ComponentActivity() {
         val pass = remember { Animatable(1f) }; var side by remember { mutableFloatStateOf(1f) }
         fun enter(from: String, to: String) { if (calm || from == to) return; side = if (tabs.indexOf(to) > tabs.indexOf(from)) 1f else -1f; slides.launch { slide.snapTo(0f); pass.snapTo(0f); pass.animateTo(1f, spring(.92f, 210f)) } }
         val goTo: (String) -> Unit = { name -> enter(tab, name); tab = name; if (name == "Kids" && prefs.kidsDirect == 1 && kidsApp != null) open(kidsApp) }
-        LaunchedEffect(tabs) { if (tab !in tabs) tab = "Home" }
+        LaunchedEffect(tabs) { if (tab !in tabs && tab != "Normal") tab = "Home" }
         LaunchedEffect(spoken) {
             if (spoken.isEmpty()) return@LaunchedEffect
             val words = spoken.trim()
@@ -459,7 +464,7 @@ class MainActivity : ComponentActivity() {
             val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full || studio
             studio = false; controls = false; alerts = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false
             switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
-            slide.snapTo(0f); if (!open) tab = "Home"
+            slide.snapTo(0f); if (!open) tab = root
         }
         fun hide(key: String) { windows = windows.split(",").filter { it != key }.joinToString(",") }
         val scene = weatherScene(vp)
@@ -487,7 +492,7 @@ class MainActivity : ComponentActivity() {
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (sys.player == 8 && !look.classic) PosterBackdrop() else MusicTabWallpaper() }
         AnimatedVisibility(tab == "Home" && mods.room, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (isRoom(look.home)) { RoomBackdrop(); RoomLife(); RoomAir() } else HomePaper(look.home) }
-        AnimatedVisibility(tab == "Apps" || tab == "Gaming", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { WallPage(look.wall) {} }
+        AnimatedVisibility(tab == "Apps" || tab == "Gaming" || tab == "Normal", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { WallPage(look.wall) {} }
         val streaming = remember(shown, prefs.videoAdd, prefs.videoRemove) { shown.filter(prefs::isVideo) }
         val streams = rememberStreams(this@MainActivity, tab == "Movies", prefs.movie, streaming)
         AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { Box(Modifier.tilted().drift(LocalPerf.current.moving && !LocalMoves.current.still, 46_000)) { FilmBackdrop(streams, prefs.stream, shown, tab == "Movies" && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty()) } }
@@ -516,13 +521,15 @@ class MainActivity : ComponentActivity() {
         }
         val sliding = Modifier.passes(look.way("tab"), side) { pass.value }.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
         val facts = rememberAppFacts(shown, prefs.details == 1)
-        val clearGlass = !look.classic && look.kind == GlassKind.CLEAR; val roomBehind = clearGlass && tab == "Home" && mods.room && isRoom(look.home); val paperBehind = if (!clearGlass || roomBehind) null else when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }
+        val clearGlass = !look.classic && look.kind == GlassKind.CLEAR; val roomBehind = clearGlass && tab == "Home" && mods.room && isRoom(look.home); val paperBehind = if (!clearGlass || roomBehind) null else when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming", "Normal" -> look.wall; else -> null }
         val seen = if (roomBehind) roomPicture() else paperBehind?.let { rememberSharp(it) }; val sharp = remember(seen, roomBehind) { seen?.let { Behind(it, roomBehind) } }
         // The blurred wallpaper for all glass on this page. Films, songs and the Kids page change behind it, so there the glass is only thinner
-        val paperNow = when (tab) { "Home" -> (if (isRoom(look.home)) look.bed else look.home).takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
+        val paperNow = when (tab) { "Home" -> (if (isRoom(look.home)) look.bed else look.home).takeIf { mods.room }; "Apps", "Gaming", "Normal" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
         val soft = if (look.classic || paperNow == null) null else if (isRoom(paperNow)) roomSoft(paperNow) else rememberSoft(paperNow, dim); SideEffect { softNow.value = soft }
         CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - sheet.open }.standsBack(!calm).windowInsetsPadding(WindowInsets.displayCutout)) {
-            Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
+            if (tab == "Normal") NormalHome(prefs.normal, shown, facts, widgets, prefs.city, widget, vm.homes.intValue, { vm.homeFrom }, saveWidgets, { widget = it }, { a -> groupOf(a.category, prefs.isGame(a), prefs.isVideo(a), a.real in music) },
+                NormalTools({ n -> vm.update(NORMAL) { n.encode() } }, ::open, { tab = "Home" }, { openSettings("main") }, { picker = "search" }, { openControls() }, { openAlerts() }, { a -> deeds(a, prefs) }, { gallery = "all" }), Modifier.weight(1f))
+            else Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
             TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)
             val opened = remember(tab) { android.os.SystemClock.uptimeMillis() }
@@ -638,6 +645,7 @@ class MainActivity : ComponentActivity() {
                 else -> AppPicker(say("Home preview", "Preview di Utama"), shown, { it.pkg in prefs.hero }, { vm.toggle(HERO, it.pkg) }) { picker = "" }
             }
         }
+        HelloLayer(normal && prefs.normal.hello)
         // The search bar takes the place of the dock while it is open
         Passage(picker == "search", look.way("search")) { CompositionLocalProvider(LocalBehind provides soft, LocalSharp provides sharp, LocalAir provides (paperNow == null)) { PanelTheme { SearchDock(shown, { picker = ""; open(it) }) { picker = "" } } } }
         LaunchedEffect(tab) { if (tab != "Music") SongNow.full = false }
@@ -702,7 +710,7 @@ class MainActivity : ComponentActivity() {
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
-                    "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
+                    "nhome" -> NormalPage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
                     "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
                     "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "helpers" -> HelpersPage(host); "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
@@ -794,6 +802,11 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun AddButton(label: String, icon: String = "plus", click: () -> Unit) = GlassChip(label, icon = icon, press = click)
+
+    /** What the menu of an app offers on the Normal Home. */
+    private fun deeds(app: App, prefs: Prefs) = listOfNotNull(Deed(tr("App details"), "info") { start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ownerOf(app.pkg)}"))) },
+        Deed(if (app.pkg in prefs.hidden) tr("Unhide") else tr("Hide"), "hide") { vm.toggle(HIDDEN, app.pkg) },
+        if (!isShortcut(app.pkg) && removable(app.pkg)) Deed(say("Uninstall", "Nyahpasang"), "close", true) { start(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}"))) } else null)
 
     @OptIn(ExperimentalFoundationApi::class)
     @Composable

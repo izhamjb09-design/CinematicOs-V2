@@ -49,6 +49,7 @@ class SetHost(private val vm: LauncherViewModel, val prefs: Prefs, val cc: CcLay
     fun sys(c: SysConfig) = vm.update(SYS) { c.encode() }
     fun glass(l: GlassLook) = vm.update(GLASS) { l.encode() }
     fun cc(c: CcLayout) = vm.update(CC) { c.encode() }
+    fun normal(c: NormalConfig) = vm.update(NORMAL) { c.encode() }
     fun perf(c: PerfConfig) = vm.update(PERF) { c.encode() }
     fun set(key: Preferences.Key<Int>, value: Int) = vm.set(key, value)
     fun reset(vararg keys: Preferences.Key<*>) = vm.reset(keys.toList())

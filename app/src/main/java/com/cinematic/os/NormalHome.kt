@@ -1,0 +1,276 @@
+package com.cinematic.os
+
+import android.content.Context
+import android.content.Intent
+import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/*
+ * The Normal Home: pages of icons, a dock, folders, widgets and an App Library, without a film before it. The Cinematic Home stays as it is and is one press away.
+ * One place watches the finger for holding and dragging, because an icon that moves to another page would lose it.
+ */
+
+/** What the Normal Home may ask of the launcher. */
+class NormalTools(val save: (NormalConfig) -> Unit, val open: (App) -> Unit, val cinema: () -> Unit, val settings: () -> Unit, val search: () -> Unit, val controls: () -> Unit, val alerts: () -> Unit, val deeds: (App) -> List<Deed>, val gallery: () -> Unit)
+
+/** The first dock: the apps Android itself names for browsing, pictures, music and the camera, as far as they are there. */
+fun firstDock(c: Context, apps: List<App>): List<String> { val pm = c.packageManager; val have = apps.map { it.pkg }.toSet()
+    fun who(i: Intent) = runCatching { pm.resolveActivity(i, 0)?.activityInfo?.packageName }.getOrNull()?.takeIf { it in have }
+    fun kind(k: String) = who(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, k))
+    return listOfNotNull(who(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))), kind(Intent.CATEGORY_APP_MESSAGING), kind(Intent.CATEGORY_APP_MUSIC) ?: apps.find { it.real in music }?.pkg, who(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)), kind(Intent.CATEGORY_APP_GALLERY)).distinct().take(5) + TO_CINEMA + TO_SETTINGS }
+
+private class GridAt(val box: Rect, val cw: Float, val ch: Float, val fit: Fit, val start: Int, val count: Int, val icon: Float)
+/** What is held and what is open. */
+private class Desk {
+    var edit by mutableStateOf(false)
+    var held by mutableStateOf<String?>(null)
+    var at by mutableStateOf(Offset.Zero)
+    /** The order while something is dragged; saved when it is let go. */
+    var trial by mutableStateOf<NormalConfig?>(null)
+    /** The icon the held one would form a folder with. */
+    var join by mutableStateOf<String?>(null)
+    var folder by mutableStateOf<String?>(null)
+    var menu by mutableStateOf<String?>(null)
+    val hits = HashMap<String, Rect>(); val grids = HashMap<Int, GridAt>(); var dock = Rect.Zero; var sheet = Rect.Zero
+}
+
+@Composable
+fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: List<HomeWidget>, city: String, chosen: Int, homes: Int, stay: () -> Boolean, saveWidgets: (List<HomeWidget>) -> Unit, choose: (Int) -> Unit, kind: (App) -> String, t: NormalTools, modifier: Modifier = Modifier) {
+    val c = LocalContext.current; val view = LocalView.current; val scope = rememberCoroutineScope(); val desk = remember { Desk() }; val by = remember(apps) { apps.associateBy { it.pkg } }
+    fun known(id: String) = id == TO_CINEMA || id == TO_SETTINGS || id in by
+    val base = remember(cfg, apps) { (if (cfg.made || apps.isEmpty()) cfg else cfg.copy(dock = firstDock(c, apps), made = true)).settled(apps.map { it.pkg }) }
+    LaunchedEffect(cfg.made, apps.isEmpty()) { if (!cfg.made && apps.isNotEmpty()) t.save(base) }
+    val now = desk.trial ?: base; val nowNow by rememberUpdatedState(now); val tools by rememberUpdatedState(t)
+    val spots = remember(now, by) { now.spots.mapNotNull { s -> if (s.folder) s.copy(apps = s.apps.filter(by::containsKey)).takeIf { it.apps.isNotEmpty() } else s.takeIf { known(it.id) } } }
+    val dock = now.dock.filter(::known); val calm = LocalMoves.current.let { it.still || !it.travels }
+    LaunchedEffect(homes) { if (homes > 0) { desk.edit = false; desk.folder = null; desk.menu = null } }
+    BackHandler(desk.edit) { desk.edit = false }
+    val ink = MaterialTheme.colorScheme.onBackground; val shade = if (ink.luminance() > .5f) Shadow(Color(0x73000000), Offset(0f, 2f), 6f) else null
+    WeatherUpdates(city)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wide = maxWidth > maxHeight; val phone = minOf(maxWidth, maxHeight) < 560.dp; val icon = (if (phone) 62.dp else 74.dp) * (cfg.size / 100f); val side = if (phone) 12.dp else 34.dp
+        val dockIcon = (if (phone) 60.dp else 70.dp) * (cfg.dockSize / 100f); val foot = dockIcon + (if (phone) 26.dp else 30.dp) + 62.dp; val top = 58.dp
+        val panel = cfg.clock || widgets.isNotEmpty(); val panelWide = if (wide && panel) minOf(372.dp, maxWidth * .36f) else 0.dp; val gapWide = if (panelWide > 0.dp) 34.dp else 0.dp
+        // Upright the widgets lie above the icons and take at most half of the page
+        val gridAll = maxHeight - top - foot; var panelHigh by remember { mutableStateOf(0.dp) }; val aboveMost = gridAll * .56f; val above = if (!wide && panel) minOf(panelHigh + 14.dp, aboveMost) else 0.dp
+        val firstFit = fit((maxWidth - side * 2 - panelWide - gapWide).value, (gridAll - above).value, icon.value, cfg.names); val moreFit = fit((maxWidth - side * 2).value, gridAll.value, icon.value, cfg.names)
+        val pages = paged(spots, firstFit.count, moreFit.count); val pager = rememberPagerState { pages.size + 1 }; val pagesNow by rememberUpdatedState(pages.size); val wideNow by rememberUpdatedState(with(LocalDensity.current) { maxWidth.toPx() }); val edge = with(LocalDensity.current) { 34.dp.toPx() }
+        LaunchedEffect(homes) { if (homes > 0 && !stay()) { if (calm) pager.scrollToPage(0) else pager.animateScrollToPage(0) } }
+        val angle = if (desk.edit && !calm) rememberInfiniteTransition(label = "edit").animateFloat(-1f, 1f, infiniteRepeatable(tween(150, easing = LinearEasing), RepeatMode.Reverse), label = "edit") else null
+
+        // ---- While something is dragged: waits a moment over a place, so that icons do not flee from the finger ----
+        LaunchedEffect(desk.held, desk.trial != null) { if (desk.held == null || desk.trial == null) return@LaunchedEffect; val id = desk.held!!; var spot = ""; var since = 0L; var flip = 0L
+            while (true) { delay(40); val p = desk.at; val t0 = android.os.SystemClock.uptimeMillis(); val trial = desk.trial ?: break; var aim = ""; var act: (() -> Unit)? = null; var wait = 170L
+                val f = desk.folder
+                if (f != null) { if (!desk.sheet.contains(p)) { desk.folder = null; desk.trial = trial.before(id, null); continue }
+                    val over = trial.spots.find { it.id == f }?.apps.orEmpty().firstOrNull { it != id && desk.hits[it]?.contains(p) == true }
+                    if (over != null) { aim = "f$over"; act = { val list = trial.spots.find { it.id == f }!!.apps; val a = list.indexOf(id); val b = list.indexOf(over); desk.trial = trial.sorted(f, id, if (a < b) list.getOrNull(b + 1) else over) } } }
+                else if (desk.dock.contains(p) && !id.startsWith(FOLDER) && (id in trial.dock || trial.dock.size < DOCK_MOST)) { val before = trial.dock.filter { it != id }.count { (desk.hits[it]?.center?.x ?: 0f) < p.x }; aim = "d$before"; act = { desk.trial = trial.docked(id, before) } }
+                else { if (p.x < edge || p.x > wideNow - edge) { if (flip == 0L) flip = t0; val to = pager.currentPage + if (p.x < edge) -1 else 1; if (t0 - flip > 620 && to in 0 until pagesNow) { flip = t0 + 500; scope.launch { pager.animateScrollToPage(to) } }; desk.join = null; continue } else flip = 0L
+                    val g = desk.grids[pager.currentPage]
+                    if (g != null && !pager.isScrollInProgress && g.box.contains(p)) { val (n, middle) = aim(p.x - g.box.left, p.y - g.box.top, g.cw, g.ch, g.fit, g.icon); val list = trial.spots.filter { s -> if (s.folder) s.apps.any(by::containsKey) else known(s.id) }; val i = (g.start + n).coerceAtMost(maxOf(g.start, list.size)); val there = list.getOrNull(i)
+                        val fits = there != null && there.id != id && !id.startsWith("@") && (there.folder || !there.id.startsWith("@"))
+                        if (fits && middle) { aim = "j${there!!.id}"; wait = 330; act = { desk.join = there.id } }
+                        else if (there?.id != id) { aim = "g$i"; wait = 230; act = { val from = list.indexOfFirst { it.id == id }; val next = if (from in 0 until i) list.getOrNull(i + 1) else there; desk.trial = trial.before(id, next?.id) } } } }
+                if (aim != spot) { spot = aim; since = t0; if (desk.join != null && aim != "j${desk.join}") desk.join = null } else if (aim.isNotEmpty() && since > 0 && t0 - since > wait) { since = 0L; act?.invoke(); if (aim[0] != 'j') spot = "" } } }
+        fun hit(p: Offset): String? { val f = desk.folder; val list = if (f != null) nowNow.spots.find { it.id == f }?.apps.orEmpty() else nowNow.dock + pages.getOrNull(pager.currentPage).orEmpty().map { it.id }; return list.firstOrNull { desk.hits[it]?.contains(p) == true } }
+        val hitNow by rememberUpdatedState(::hit); val homeNow by rememberUpdatedState { p: Offset -> desk.folder == null && pager.currentPage < pagesNow && chosen < 0 && !desk.dock.contains(p) && desk.grids[pager.currentPage]?.box?.contains(p) == true }
+        val hold = Modifier.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(false, PointerEventPass.Initial); if (d.position.y < 40.dp.toPx() || d.position.y > size.height - 14.dp.toPx()) return@awaitEachGesture
+            val id = hitNow(d.position); if (id == null && !homeNow(d.position)) return@awaitEachGesture
+            val moved = withTimeoutOrNull(if (desk.edit && id != null) 170L else 420L) { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val p = e.changes.firstOrNull { it.id == d.id } ?: return@withTimeoutOrNull true; if (!p.pressed || e.changes.size > 1 || (p.position - d.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true }; true }
+            if (moved == true) return@awaitEachGesture
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            if (id == null) desk.edit = true else if (!desk.edit) desk.menu = id else { desk.at = d.position; desk.held = id; desk.trial = nowNow }
+            // From here on the finger belongs to the desk: neither the page nor the icon below it hears of it
+            while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val p = e.changes.firstOrNull { it.id == d.id }; e.changes.forEach { it.consume() }; if (p == null || !p.pressed) break
+                desk.at = p.position; if (id != null && desk.held == null && (p.position - d.position).getDistance() > viewConfiguration.touchSlop * 1.4f) { desk.menu = null; desk.edit = true; desk.held = id; desk.trial = nowNow } }
+            val end = desk.trial; val with = desk.join; if (desk.held != null && end != null) { val f = desk.folder; tools.save(if (with != null && f == null) end.joined(id!!, with, say("Folder", "Folder")) else end) }
+            desk.held = null; desk.join = null; scope.launch { delay(90); if (desk.held == null) desk.trial = null } } }
+
+        @Composable fun Face(id: String, size: Dp, spot: Spot? = null) { val app = by[id]; when { spot?.folder == true -> NormalFolder(spot.apps.mapNotNull(by::get), size, cfg.style, desk.join == id); app != null -> NormalIcon(app, size, cfg.style); else -> NormalSign(id, size) } }
+        fun nameOf(id: String, spot: Spot? = null) = spot?.takeIf { it.folder }?.name ?: by[id]?.name ?: signName(id)
+        fun press(id: String) { if (id.startsWith(FOLDER)) desk.folder = id else if (!desk.edit) when (id) { TO_CINEMA -> t.cinema(); TO_SETTINGS -> t.settings(); else -> by[id]?.let(t.open) } }
+        @Composable fun Piece(id: String, size: Dp, label: Boolean, order: Int, spot: Spot? = null, inFolder: Boolean = false) {
+            val held = desk.held == id; val grow by animateFloatAsState(if (desk.join == id) 1.16f else 1f, spring(.7f, 420f), label = "join"); val touch = remember { MutableInteractionSource() }
+            DisposableEffect(id) { onDispose { desk.hits.remove(id) } }
+            Column(Modifier.graphicsLayer { alpha = if (held) 0f else 1f; rotationZ = (angle?.value ?: 0f) * if (order % 2 == 0) 1.5f else -1.5f; scaleX = grow; scaleY = grow }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box { Box(Modifier.size(size).onGloballyPositioned { desk.hits[id] = it.boundsInRoot() }.clickable(touch, null) { press(id) }.semantics { contentDescription = nameOf(id, spot) }) { Face(id, size, spot) }
+                    if (desk.edit && !inFolder && !(id.startsWith("@") && !id.startsWith(FOLDER) && id !in now.dock)) Box(Modifier.align(Alignment.TopStart).offset((-9).dp, (-9).dp).size(28.dp).clip(CircleShape).clickable { t.save(nowNow.cleared(id)) }.semantics { contentDescription = say("Take off Home: ", "Buang dari Home: ") + nameOf(id, spot) }, Alignment.Center) { Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xE6D9DBE1)), Alignment.Center) { Box(Modifier.size(10.dp, 2.dp).background(Color(0xFF22252B))) } }
+                    val app = by[id]; if (app != null) OriginMenu(desk.menu == id, app, { if (desk.menu == id) desk.menu = null }, listOf(Deed(say("Edit Home", "Susun Home"), "edit") { desk.edit = true }, if (inFolder) Deed(say("Take out of the folder", "Keluarkan dari folder"), "open") { t.save(nowNow.before(id, null)) } else Deed(say("Take off Home", "Buang dari Home"), "hide") { t.save(nowNow.cleared(id)) }) + t.deeds(app))
+                    else if (desk.menu == id) LaunchedEffect(id) { desk.menu = null; desk.edit = true } }
+                if (label) Text(nameOf(id, spot), Modifier.padding(top = 6.dp).widthIn(max = size + 28.dp), color = ink, fontSize = if (phone) 12.5.sp else 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = TextStyle(shadow = shade)) } }
+        @Composable fun Grid(page: Int, list: List<Spot>, start: Int, f: Fit, m: Modifier) = BoxWithConstraints(m.onGloballyPositioned { val b = it.boundsInRoot(); desk.grids[page] = GridAt(b, it.size.width.toFloat() / f.cols, it.size.height.toFloat() / f.rows, f, start, list.size, icon.value * view.resources.displayMetrics.density) }) {
+            val cw = constraints.maxWidth / f.cols; val ch = constraints.maxHeight / f.rows
+            list.forEachIndexed { i, s -> key(s.id) { val goal = IntOffset(i % f.cols * cw, i / f.cols * ch); val at by animateIntOffsetAsState(goal, if (calm || !desk.edit) snap() else spring(.84f, 380f), label = "place")
+                Box(Modifier.offset { at }.size(with(LocalDensity.current) { cw.toDp() }, with(LocalDensity.current) { ch.toDp() }).padding(top = 6.dp), Alignment.TopCenter) { Piece(s.id, icon, cfg.names, i, s) } } } }
+        @Composable fun Front(m: Modifier) = Column(m, Arrangement.spacedBy(16.dp)) { if (cfg.clock) BigClock(ink, shade, phone, t.alerts)
+            if (widgets.isNotEmpty()) WidgetGrid(widgets) { widgets.forEachIndexed { i, w -> key(i, w.type) { Box { WidgetView(w, city, i == chosen, { n -> saveWidgets(widgets.toMutableList().also { it[i] = n }) }, { choose(i) }, if (chosen >= 0 || desk.edit) ({ choose(i) }) else null) } } } }
+            if (desk.edit) GlassChip(say("Add widget", "Tambah widget"), icon = "plus") { t.gallery() } }
+
+        Box(Modifier.fillMaxSize().then(hold)) {
+            val behind by animateFloatAsState(if (desk.folder != null) 1f else 0f, tween(if (calm) 0 else 240), label = "folder")
+            Box(Modifier.fillMaxSize().graphicsLayer { val s = 1f - .05f * behind; scaleX = s; scaleY = s; alpha = 1f - behind }) {
+                QuietWhile { pager.isScrollInProgress }
+                HorizontalPager(pager, Modifier.fillMaxSize().pointerInput(Unit) { var way = 0f; detectVerticalDragGestures(onDragStart = { way = 0f }) { e, dy -> way += dy; if (way > 70.dp.toPx() && !desk.edit) { way = -9999f; e.consume(); tools.search() } } }, beyondViewportPageCount = 1, userScrollEnabled = desk.held == null, key = { it }) { page ->
+                    if (page >= pages.size) Library(apps, facts, kind, cfg, foot, top, phone, ink, desk.edit) { t.open(it) }
+                    else if (page == 0) { if (wide) Row(Modifier.fillMaxSize().padding(start = side, end = side, top = top, bottom = foot)) { if (panelWide > 0.dp) { Front(Modifier.width(panelWide).fillMaxHeight().verticalScroll(rememberScrollState(), flingBehavior = rememberGlide())); Spacer(Modifier.width(gapWide)) }; Grid(0, pages[0], 0, firstFit, Modifier.weight(1f).fillMaxHeight()) }
+                        else Column(Modifier.fillMaxSize().padding(start = side, end = side, top = top, bottom = foot)) { if (panel) { val d = LocalDensity.current; Box(Modifier.fillMaxWidth().heightIn(max = aboveMost).verticalScroll(rememberScrollState(), flingBehavior = rememberGlide())) { Front(Modifier.fillMaxWidth().padding(horizontal = 8.dp).onGloballyPositioned { val h = with(d) { it.size.height.toDp() }; if (h != panelHigh) panelHigh = h }) }; Spacer(Modifier.height(14.dp)) }; Grid(0, pages[0], 0, firstFit, Modifier.fillMaxWidth().weight(1f)) } }
+                    else Grid(page, pages[page], firstFit.count + (page - 1) * moreFit.count, moreFit, Modifier.fillMaxSize().padding(start = side, end = side, top = top, bottom = foot))
+                }
+                // ---- The line at the top ----
+                Row(Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 28.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    val time = rememberTime(); StatusMarks(String.format("%02d:%02d", time.hour, time.minute), ink, Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = tr("Control Center"), onClick = t.controls).padding(horizontal = 10.dp, vertical = 9.dp))
+                    AnimatedVisibility(desk.edit, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) { GlassChip(say("Done", "Siap"), icon = "check") { desk.edit = false } } }
+                // ---- Pages and search, then the dock ----
+                Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (phone) 12.dp else 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+                    Row(Modifier.height(34.dp).crystal(17.dp).clickable(onClickLabel = tr("Search apps"), onClick = t.search).padding(horizontal = 14.dp).semantics(mergeDescendants = true) { contentDescription = tr("Search apps") }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LineIcon("search", ink, 15.dp)
+                        repeat(pages.size + 1) { i -> val on = pager.currentPage == i; if (i == pages.size) Box(Modifier.size(9.dp)) { Column(verticalArrangement = Arrangement.spacedBy(1.5.dp)) { repeat(2) { Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) { repeat(2) { Box(Modifier.size(3.7.dp).clip(RoundedCornerShape(1.2.dp)).background(ink.copy(alpha = if (on) 1f else .42f))) } } } } } else Box(Modifier.size(7.dp).clip(CircleShape).background(ink.copy(alpha = if (on) 1f else .42f))) } }
+                    Row(Modifier.crystal(dockIcon * .5f).onGloballyPositioned { desk.dock = it.boundsInRoot() }.padding(horizontal = if (phone) 13.dp else 15.dp, vertical = if (phone) 12.dp else 14.dp).heightIn(min = dockIcon).widthIn(min = dockIcon), Arrangement.spacedBy(if (phone) 13.dp else 17.dp)) {
+                        // On a narrow phone only as many as fit are shown; the others keep their place
+                        val fits = ((this@BoxWithConstraints.maxWidth - 40.dp) / (dockIcon + if (phone) 13.dp else 17.dp)).toInt().coerceAtLeast(3); val show = if (dock.size <= fits) dock else dock.filter { !it.startsWith("@") }.take((fits - dock.count { it.startsWith("@") }).coerceAtLeast(0)) + dock.filter { it.startsWith("@") }
+                        show.forEachIndexed { i, id -> key(id) { Piece(id, dockIcon, false, i) } } }
+                }
+            }
+            // ---- An open folder ----
+            val lastFolder = remember { mutableStateOf<String?>(null) }; if (desk.folder != null) SideEffect { lastFolder.value = desk.folder }
+            AnimatedVisibility(desk.folder != null, enter = fadeIn(tween(200)) + scaleIn(spring(.82f, 330f), .72f), exit = fadeOut(tween(160)) + scaleOut(tween(180), .8f)) { val f = now.spots.find { it.id == (desk.folder ?: lastFolder.value) }; LaunchedEffect(f == null) { if (f == null) desk.folder = null }
+                BackHandler(desk.folder != null) { desk.folder = null }
+                if (f != null) Column(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { desk.folder = null }.imePadding(), Arrangement.Center, Alignment.CenterHorizontally) { var name by remember(f.id) { mutableStateOf(f.name) }; val focus = LocalFocusManager.current
+                    BasicTextField(name, { name = it.take(30) }, Modifier.widthIn(max = 420.dp).semantics { contentDescription = say("Name of the folder", "Nama folder") }, textStyle = TextStyle(ink, if (phone) 30.sp else 34.sp, FontWeight.SemiBold, textAlign = TextAlign.Center, shadow = shade), singleLine = true, cursorBrush = SolidColor(ink), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { focus.clearFocus(); t.save(nowNow.named(f.id, name.trim())) })
+                    DisposableEffect(f.id) { onDispose { val was = nowNow.spots.find { it.id == f.id }; if (was != null && name.trim() != was.name) tools.save(nowNow.named(f.id, name.trim())) } }
+                    Spacer(Modifier.height(22.dp)); val list = f.apps.filter(by::containsKey)
+                    Box(Modifier.crystal(46.dp).onGloballyPositioned { desk.sheet = it.boundsInRoot() }.clickable(remember { MutableInteractionSource() }, null) {}.padding(if (phone) 20.dp else 30.dp)) {
+                        val col = if (list.size > 9 && !phone) 4 else 3; LazyVerticalGrid(GridCells.Fixed(col), Modifier.width((icon + 36.dp) * col).heightIn(min = icon * 2.2f, max = (icon + 52.dp) * 3 + 10.dp), userScrollEnabled = desk.held == null, flingBehavior = rememberGlide(), verticalArrangement = Arrangement.spacedBy(20.dp)) { items(list, key = { it }) { id -> Box(Modifier.animateItem().fillMaxWidth().padding(top = 8.dp), Alignment.Center) { Piece(id, icon, true, list.indexOf(id), inFolder = true) } } } } } }
+            // ---- The icon under the finger ----
+            desk.held?.let { id -> if (desk.trial != null) { val s = icon * 1.12f; val half = with(LocalDensity.current) { s.toPx() / 2 }; Box(Modifier.offset { IntOffset((desk.at.x - half).roundToInt(), (desk.at.y - half).roundToInt()) }.graphicsLayer { alpha = .94f; shadowElevation = 18f; shape = RoundedCornerShape(50); clip = false }.size(s)) { Face(id, s, now.spots.find { it.id == id }) } } }
+        }
+    }
+}
+
+@Composable
+private fun BigClock(ink: Color, shade: Shadow?, phone: Boolean, press: () -> Unit) { val n = rememberTime(); val place = if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClickLabel = tr("Notifications"), onClick = press).padding(vertical = 2.dp), horizontalAlignment = if (phone) Alignment.CenterHorizontally else Alignment.Start) {
+        Text(String.format("%02d:%02d", n.hour, n.minute), color = ink, fontSize = if (phone) 84.sp else 100.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-3).sp, lineHeight = if (phone) 88.sp else 104.sp, maxLines = 1, softWrap = false, style = TextStyle(shadow = shade))
+        Text(n.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", place)), color = ink, fontSize = if (phone) 17.sp else 20.sp, fontWeight = FontWeight.Medium, style = TextStyle(shadow = shade)) } }
+
+/** All apps in groups. The first three of a group open at once, the small ones show the whole group. */
+@Composable
+private fun Library(apps: List<App>, facts: AppFacts, kind: (App) -> String, cfg: NormalConfig, foot: Dp, top: Dp, phone: Boolean, ink: Color, edit: Boolean, open: (App) -> Unit) {
+    var typed by remember { mutableStateOf("") }; var list by remember { mutableStateOf(false) }; var group by remember { mutableStateOf<Pair<String, List<App>>?>(null) }; val focus = LocalFocusManager.current
+    val hour = java.time.LocalTime.now().hour; val groups = remember(apps, facts, hour) { val often = oftenNow(Helpers.often, hour, 12).mapNotNull { p -> apps.find { it.pkg == p } }; val fresh = apps.filter { (facts.apps[it.pkg]?.installed ?: 0L) > 0 }.sortedByDescending { facts.apps[it.pkg]!!.installed }.take(12); val by = apps.groupBy(kind)
+        (listOf(say("Often used now", "Kerap guna waktu ini") to often, say("Recently added", "Baru ditambah") to fresh) + listOf("social" to say("Social", "Sosial"), "video" to say("Movies", "Filem"), "music" to say("Music", "Muzik"), "game" to say("Games", "Permainan"), "photo" to say("Photos", "Gambar"), "work" to say("Work", "Kerja"), "news" to say("News", "Berita"), "maps" to say("Maps", "Peta"), "other" to say("Others", "Lain-lain")).map { (k, n) -> n to by[k].orEmpty() }).filter { it.second.isNotEmpty() } }
+    BackHandler(list || group != null) { if (group != null) group = null else { list = false; typed = ""; focus.clearFocus() } }
+    Box(Modifier.fillMaxSize().padding(top = top, start = if (phone) 14.dp else 60.dp, end = if (phone) 14.dp else 60.dp)) {
+        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
+            Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(48.dp).crystal(24.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { LineIcon("search", ink, 18.dp)
+                Box(Modifier.weight(1f)) { if (typed.isEmpty()) Say(say("App Library", "Pustaka App"), 16, ink.copy(alpha = .8f)); BasicTextField(typed, { typed = it; list = true }, Modifier.fillMaxWidth().semantics { contentDescription = tr("Search apps") }, textStyle = TextStyle(ink, 16.sp), singleLine = true, cursorBrush = SolidColor(ink), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions { findApps(apps, typed).firstOrNull()?.let(open) }) }
+                Box(Modifier.size(36.dp).clip(CircleShape).clickable { if (list) { list = false; typed = ""; focus.clearFocus() } else list = true }.semantics { contentDescription = if (list) say("Groups", "Kumpulan") else say("From A to Z", "Dari A hingga Z") }, Alignment.Center) { LineIcon(if (list) "close" else "list", ink, 18.dp) } }
+            if (list) { val found = if (typed.isBlank()) apps.sortedBy { it.name.lowercase() } else findApps(apps, typed)
+                LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxWidth().weight(1f).crystal(30.dp), contentPadding = PaddingValues(vertical = 10.dp), flingBehavior = rememberGlide()) { if (found.isEmpty()) item { Say(tr("No matches."), 15, ink, Modifier.padding(20.dp)) }
+                    items(found, key = { it.pkg }) { a -> Row(Modifier.fillMaxWidth().clickable { open(a) }.padding(horizontal = 18.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { NormalIcon(a, 46.dp, cfg.style); Say(a.name, 16, ink) } } }; Spacer(Modifier.height(if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) 0.dp else foot - 18.dp)) }
+            else LazyVerticalGrid(GridCells.Adaptive(if (phone) 160.dp else 206.dp), Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = foot), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp), flingBehavior = rememberGlide()) { items(groups, key = { it.first }) { g -> val s = if (phone) 60.dp else 72.dp
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) { Column(Modifier.crystal(40.dp).padding(if (phone) 14.dp else 18.dp), Arrangement.spacedBy(14.dp)) { val few = g.second.size <= 4
+                    repeat(2) { r -> Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { repeat(2) { q -> val i = r * 2 + q; if (i == 3 && !few) Box(Modifier.size(s).clip(RoundedCornerShape(16.dp)).clickable { group = g }.semantics { contentDescription = g.first }, Alignment.Center) { Column(verticalArrangement = Arrangement.spacedBy(s * .1f)) { repeat(2) { y -> Row(horizontalArrangement = Arrangement.spacedBy(s * .1f)) { repeat(2) { x -> Box(Modifier.size(s * .42f)) { g.second.getOrNull(3 + y * 2 + x)?.let { NormalIcon(it, s * .42f, if (cfg.style == 4) 0 else cfg.style) } } } } } } }
+                        else Box(Modifier.size(s)) { g.second.getOrNull(i)?.let { a -> Box(Modifier.clip(RoundedCornerShape(s * .235f)).clickable { open(a) }.semantics { contentDescription = a.name }) { NormalIcon(a, s, cfg.style) } } } } } } }
+                    Say(g.first, 14, ink) } } }
+        }
+        AnimatedVisibility(group != null, enter = fadeIn(tween(180)) + scaleIn(spring(.84f, 340f), .8f), exit = fadeOut(tween(140))) { val g = remember { group }; val shown = group ?: g; if (shown != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { group = null }.padding(bottom = foot), Alignment.Center) {
+            Column(Modifier.widthIn(max = 620.dp).crystal(44.dp).background(MaterialTheme.colorScheme.background.copy(alpha = .55f)).clickable(remember { MutableInteractionSource() }, null) {}.padding(24.dp), Arrangement.spacedBy(16.dp)) { Say(shown.first, 22, ink, weight = FontWeight.SemiBold)
+                LazyVerticalGrid(GridCells.Adaptive(if (phone) 78.dp else 104.dp), Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(16.dp), flingBehavior = rememberGlide()) { items(shown.second, key = { it.pkg }) { a -> Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { open(a) }.padding(4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { NormalIcon(a, if (phone) 58.dp else 68.dp, cfg.style); Say(a.name, 12.5f, ink) } } } } } }
+    }
+}
+
+/** A short greeting. Only when it is switched on, and only when the launcher starts. */
+object Hello { var show by mutableStateOf(false); var said = false }
+@Composable
+fun HelloLayer(on: Boolean) { LaunchedEffect(Unit) { if (on && !Hello.said) Hello.show = true; Hello.said = true }
+    LaunchedEffect(Hello.show) { if (Hello.show) { delay(1250); Hello.show = false } }
+    AnimatedVisibility(Hello.show, enter = fadeIn(tween(260)), exit = fadeOut(tween(420))) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(remember { MutableInteractionSource() }, null) { Hello.show = false }, Alignment.Center) { Text("Hello", color = MaterialTheme.colorScheme.onBackground, fontSize = 92.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp) } } }
+
+// ---- Settings ----
+
+@Composable
+fun NormalPage(h: SetHost) { val n = h.prefs.normal; val l = LocalLook.current; val t = tintOf(Tone.FOLLOW)
+    SetGroup(say("Which Home", "Pilihan Home"), SetKind.OWN, say("Normal comes with the iOS 27 theme and starts at once, without a film. Cinematic is the Home you know; nothing in it changes.", "Normal datang dengan tema iOS 27 dan terus masuk tanpa pembukaan. Cinematic ialah Home yang awak kenal; tiada apa di dalamnya berubah.")) {
+        val on = n.on && l.skin == Skin.IOS
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(14.dp)) { listOf(true, false).forEach { normal -> val here = on == normal
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(t.ink.copy(alpha = if (here) .16f else .07f)).then(if (here) Modifier.borderOf(t.accent) else Modifier).clickable { h.normal(n.copy(on = normal)); if (normal && l.skin != Skin.IOS) h.glass(l.copy(skin = Skin.IOS)) }.padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { HomeSketch(normal, t.ink, Modifier.fillMaxWidth().aspectRatio(1.7f)); Say(if (normal) "Home Normal" else "Home Cinematic", 16, t.ink, weight = FontWeight.SemiBold); Say(if (normal) say("Icons, dock, widgets", "Ikon, dok, widget") else say("Tabs, aircond, films", "Tab, aircond, filem"), 13, t.ink.copy(alpha = .7f)) } } } }
+    SetGroup(say("Icons", "Ikon"), SetKind.OWN) { val ex = h.apps.take(6); Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.SpaceEvenly) { ex.forEach { NormalIcon(it, 54.dp, n.style) } }
+        PanelChoice(say("Style", "Gaya"), listOf(say("Classic", "Klasik"), say("Light", "Cerah"), say("Dark", "Gelap"), say("Tinted", "Berwarna"), say("Glass", "Kaca"), say("Grey", "Kelabu")), n.style) { h.normal(n.copy(style = it)) }
+        SetSlider(say("Size", "Saiz"), n.size, 80..120) { h.normal(n.copy(size = it)) }; PanelSwitch(say("Names below the icons", "Nama di bawah ikon"), "", n.names) { h.normal(n.copy(names = it)) } }
+    SetGroup(say("Page and dock", "Halaman dan dok"), SetKind.OWN, say("Hold an icon to move it, onto another one to make a folder. Hold an empty place to arrange everything.", "Tekan lama ikon untuk alihkan, letak atas ikon lain untuk buat folder. Tekan lama tempat kosong untuk susun semua.")) {
+        PanelSwitch(say("Large clock", "Jam besar"), "", n.clock) { h.normal(n.copy(clock = it)) }; SetSlider(say("Dock size", "Saiz dok"), n.dockSize, 80..115) { h.normal(n.copy(dockSize = it)) }
+        PanelRow(say("Hidden apps", "App tersembunyi"), "${h.prefs.hidden.size}") { h.leave("hidden") }
+        PanelRow(say("Arrange anew", "Susun semula dari awal"), say("Order, folders and dock as at first", "Susunan, folder dan dok seperti asal")) { h.normal(n.copy(spots = emptyList(), dock = emptyList(), off = emptySet(), made = false)) } }
+    SetGroup(say("Greeting", "Sapaan"), SetKind.OWN) { PanelSwitch("Hello", say("Short, only when the launcher starts", "Ringkas, hanya semasa launcher bermula"), n.hello) { h.normal(n.copy(hello = it)) }; PanelRow(say("Preview", "Pratonton"), "Hello") { Hello.show = true } }
+}
+private fun Modifier.borderOf(c: Color) = border(2.5.dp, c, RoundedCornerShape(24.dp))
+/** A small drawing of each Home. */
+@Composable
+private fun HomeSketch(normal: Boolean, ink: Color, m: Modifier) = androidx.compose.foundation.Canvas(m.clip(RoundedCornerShape(14.dp)).background(ink.copy(alpha = .10f))) { val w = size.width; val h = size.height; val r = androidx.compose.ui.geometry.CornerRadius(w * .02f)
+    fun box(x: Float, y: Float, a: Float, b: Float, o: Float, c: androidx.compose.ui.geometry.CornerRadius = r) = drawRoundRect(ink.copy(alpha = o), Offset(w * x, h * y), androidx.compose.ui.geometry.Size(w * a, h * b), c)
+    if (normal) { box(.05f, .1f, .24f, .14f, .8f); box(.05f, .3f, .11f, .2f, .4f); box(.18f, .3f, .11f, .2f, .4f); box(.05f, .55f, .24f, .2f, .4f); repeat(3) { y -> repeat(6) { x -> box(.36f + x * .102f, .1f + y * .22f, .062f, .062f * w / h, .62f) } }; box(.27f, .82f, .46f, .13f, .32f, androidx.compose.ui.geometry.CornerRadius(h * .05f)) }
+    else { box(.05f, .07f, .4f, .08f, .5f, androidx.compose.ui.geometry.CornerRadius(h * .04f)); box(.3f, .3f, .4f, .34f, .3f); box(.05f, .72f, .22f, .08f, .6f, androidx.compose.ui.geometry.CornerRadius(h * .04f)); box(.05f, .85f, .38f, .09f, .6f, androidx.compose.ui.geometry.CornerRadius(h * .04f)); box(.62f, .85f, .33f, .09f, .6f, androidx.compose.ui.geometry.CornerRadius(h * .04f)) } }

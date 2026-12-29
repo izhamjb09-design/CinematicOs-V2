@@ -89,6 +89,9 @@ val LINK_KEYS = stringPreferencesKey("aircond_keys")
 val MODS = stringPreferencesKey("modules")
 val GLASS = stringPreferencesKey("liquid_glass")
 val LOCK = stringPreferencesKey("lock_screen")
+/** The Normal Home and the widgets on it. Kept apart from the Cinematic Home. */
+val NORMAL = stringPreferencesKey("normal_home")
+val NORMAL_WIDGETS = stringPreferencesKey("normal_widgets")
 
 private const val ART = 144
 
