@@ -389,6 +389,21 @@ look; xy=$(pos Utama); [ -n "$xy" ] && adb shell input tap $xy; sleep 3; adb she
 adb shell input swipe $((W*8/10)) 5 $((W*8/10)) $((H/2)) 400; sleep 3; shot $1_cc 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe $((W*2/10)) 5 $((W*2/10)) $((H/2)) 400; sleep 3; shot $1_note 0; adb shell input keyevent BACK; sleep 2; look; xy=$(pos Tetapan); [ -n "$xy" ] && adb shell input tap $xy; sleep 4; shot $1_set 0; adb shell input keyevent BACK; sleep 2; }
 upright tab 800x1280 160; upright tel 1080x2340 420
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9f ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+foc(){ adb shell dumpsys window | grep -m1 mCurrentFocus | sed "s/^/LQ note $1 /"; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3; adb shell appops set $P GET_USAGE_STATS allow; adb shell cmd package set-home-activity $P/.MainActivity
+adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 5
+adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural; sleep 10
+open3(){ for a in com.android.settings com.android.contacts com.android.deskclock com.android.calendar; do adb shell monkey -p $a -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; done; }
+holdup(){ adb shell "input motionevent DOWN 640 798; for y in 760 720 680 640 600 570 550 540; do input motionevent MOVE 640 \$y; done; sleep 1.2; input motionevent MOVE 640 539; input motionevent UP 640 539"; }
+open3; foc app; film ua 14; holdup; sleep 4; foc "hold in an app"; wait; film2 ua; shot u_hold 0
+adb shell input keyevent BACK; sleep 2; adb shell monkey -p com.android.contacts -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; adb shell input swipe 640 798 640 200 120; sleep 4; foc quick; shot u_quick 0
+holdup; sleep 4; shot u_home_hold 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe 640 798 640 200 120; sleep 3; shot u_home_quick 0
+open3; adb shell input keyevent 187; sleep 4; foc key; shot u_key 0; film ub 10; adb shell input tap 640 748; sleep 5; wait; film2 ub
+adb logcat -d | grep -iE "Background activity start|Abort background" | grep cinematic | tail -3 | cut -c1-220 | sed 's/^/LQ note /'
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 again(){ adb shell am force-stop $P; adb shell pm clear $P >/dev/null; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 11; }
