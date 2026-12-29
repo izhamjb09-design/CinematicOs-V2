@@ -84,7 +84,7 @@ private fun Dashboard(store: HubStore, poll: Int, open: (Module) -> Unit) {
     }
     val theater = audioOutputs(context).firstOrNull { it.link != Link.SPEAKER }
     val paired = if (bluetoothAllowed(context)) bondedDevices(context).size.toString() else say("permission needed", "perlu kebenaran")
-    LazyVerticalGrid(GridCells.Adaptive(300.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(300.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = rememberGlide()) {
         items(Module.entries.toList()) { m ->
             HubCard(Modifier.clickable { open(m) }.heightIn(min = 120.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

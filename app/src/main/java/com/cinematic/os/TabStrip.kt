@@ -87,7 +87,7 @@ fun TabStrip(tabs: List<String>, tab: String, select: (String) -> Unit) {
     val ink = colors.onBackground
     val mark = CinematicThemeEngine.mark; val pill = mark ?: if (colors.background.luminance() < .5f) Color.White else ink
     val row: @Composable () -> Unit = {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(if (style == 2) 0.dp else 4.dp).pointerInput(style) {
+        Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()).padding(if (style == 2) 0.dp else 4.dp).pointerInput(style) {
             // The mark itself can be pulled to another tab
             awaitEachGesture { val down = awaitFirstDown(requireUnconsumed = false); val a = minOf(left.value, right.value); val b = maxOf(left.value, right.value); if (!placed || down.position.x !in a..b) return@awaitEachGesture
                 var x = a; val c = awaitHorizontalTouchSlopOrCancellation(down.id) { p, over -> p.consume(); x += over } ?: return@awaitEachGesture; val far = (places.values.maxOfOrNull { it.second } ?: b) - (b - a)

@@ -34,14 +34,14 @@ private fun Module(vp: Vp, key: String, title: String, save: (String) -> Unit, c
 
 @Composable
 private fun Picks(names: List<String>, selected: Int, pick: (Int) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         names.forEachIndexed { i, name -> FilterChip(selected == i, { pick(i) }, { Text(name) }) }
     }
 }
 
 @Composable
 private fun Swatches(selected: Long, pick: (Long) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(0xFF8AB4F8, 0xFF7AA2FF, 0xFFFF9E6B, 0xFF5EE0A8, 0xFFC58CFF, 0xFFF4C95D, 0xFFF2B5A7, 0xFF3B2A6B, 0xFF0C4A3A, 0xFF5A2A3A).forEach { c ->
             Box(Modifier.size(36.dp).clip(CircleShape).background(Color(c)).clickable { pick(c) }, contentAlignment = Alignment.Center) {
                 if (c == selected) Text("✓", color = Color.Black)
@@ -127,10 +127,10 @@ fun VisualCenter(vp: Vp, wall: String, city: String, save: (String) -> Unit, set
                 "pins" to say("App Pinning", "Semat Aplikasi")).forEach { (key, title) ->
                 Module(vp, key, title, save) { OutlinedButton({ show(key) }, enabled = vp.on("$key.on")) { Text(say("Open", "Buka")) } }
             }
-            Module(vp, "tasks", say("3D Task Switcher", "Penukar Tugas 3D"), save) {
+            Module(vp, "tasks", say("Recent apps", "App terkini"), save) {
                 Text(say("Depth", "Kedalaman"))
                 Slider(vp.num("tasks.depth", 50).toFloat(), { save(vp.with("tasks.depth" to it.toInt())) }, valueRange = 0f..100f)
-                OutlinedButton({ show("tasks") }, enabled = vp.on("tasks.on")) { Text(say("Open", "Buka")) }
+                OutlinedButton({ show("tasks") }) { Text(say("Open", "Buka")) }
             }
             Spacer(Modifier.height(24.dp))
         }

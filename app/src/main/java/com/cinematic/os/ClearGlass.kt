@@ -98,9 +98,9 @@ fun Modifier.lensOn(b: Behind, radius: Dp, width: Dp = 14.dp): Modifier = compos
     // Dark words stand on light glass, so the wall shows only faintly in its edge there
     val most = if (MaterialTheme.colorScheme.background.luminance() > .5f) .22f else 1f; var where by remember { mutableStateOf(Offset.Unspecified) }; val screen = LocalView.current.rootView
     onGloballyPositioned { where = it.positionInRoot() }.drawWithCache {
-        if (CinematicThemeEngine.now == Skin.IOS) { val r = minOf(radius.toPx(), size.minDimension / 2); val net = Melt(size, r, minOf(width.toPx() * 1.7f, r, size.minDimension * .46f).coerceAtLeast(1f)); return@drawWithCache onDrawBehind { if (where != Offset.Unspecified) melt(b, net, where, screen.width.toFloat(), screen.height.toFloat(), most) } }
+        if (CinematicThemeEngine.now == Skin.IOS) { val r = minOf(radius.toPx(), size.minDimension / 2); val net = Melt(size, r, minOf(width.toPx() * 1.7f, r, size.minDimension * .46f).coerceAtLeast(1f)); return@drawWithCache onDrawBehind { if (!MotionEngine.lean && where != Offset.Unspecified) melt(b, net, where, screen.width.toFloat(), screen.height.toFloat(), most) } }
         val e = minOf(width.toPx(), size.minDimension * .3f); val r = minOf(radius.toPx(), size.minDimension / 2); val rings = List(3) { ring(size, r, e * RINGS[it * 2]) to RINGS[it * 2 + 1] }
-        onDrawBehind { if (where != Offset.Unspecified) bend(b, rings, where, screen.width.toFloat(), screen.height.toFloat()) }
+        onDrawBehind { if (!MotionEngine.lean && where != Offset.Unspecified) bend(b, rings, where, screen.width.toFloat(), screen.height.toFloat()) }
     }
 }
 /** The light on clear glass: a fine line all around, bright at the top left and at the bottom right. */

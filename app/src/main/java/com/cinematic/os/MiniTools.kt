@@ -89,7 +89,7 @@ fun Stopwatch(timer: Boolean) {
         style = MaterialTheme.typography.displayMedium)
     if (timer) {
         fun set(ms: Long) { ToolClock.timerEnd = 0; ToolClock.timerLeft = ms }
-        Row(Modifier.horizontalScroll(rememberScrollState())) { listOf(1, 5, 10, 25).forEach { m -> TextButton({ set(m * 60_000L) }) { Text("$m min") } } }
+        Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide())) { listOf(1, 5, 10, 25).forEach { m -> TextButton({ set(m * 60_000L) }) { Text("$m min") } } }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, Modifier.width(110.dp), singleLine = true,
                 label = { Text("min") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -182,7 +182,7 @@ private fun WorldClock() {
 @Composable
 fun ColumnScope.MiniTools() {
     var tool by rememberSaveable { mutableIntStateOf(0) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(say("Calculator", "Kalkulator"), say("Stopwatch", "Jam randik"), say("Timer", "Pemasa"), say("Converter", "Penukar"),
             say("Calendar", "Kalendar"), say("World clock", "Jam dunia")).forEachIndexed { i, name -> FilterChip(tool == i, { tool = i }, { Text(name) }) }
     }

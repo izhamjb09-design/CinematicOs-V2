@@ -217,7 +217,7 @@ private fun Missing(entry: KidsEntry) {
         !VirtualAppBridge.home -> say("If it is in $names, first make CinematicOS the default launcher. Android lets only that one receive shortcuts.", "Jika ia ada dalam $names, jadikan CinematicOS launcher utama dahulu. Android hanya membenarkan launcher utama menerima shortcut.")
         else -> say("If it is in $names, its shortcut has to be made once. Android cannot see inside.", "Jika ia ada dalam $names, buat shortcutnya sekali sahaja. Android tidak dapat melihat ke dalamnya.")
     }, color = Color.White.copy(alpha = .92f), maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), Arrangement.spacedBy(12.dp)) {
         if (native?.enabled == false) KidsButton(say("Open its settings", "Buka tetapannya"), true) { start(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$YT_KIDS")), "") }
         if (hosts.isNotEmpty() && !VirtualAppBridge.home) KidsButton(say("Set default launcher", "Tetapkan launcher utama"), true) { openHomeSetting(context) }
         hosts.forEach { h -> KidsButton(say("Open ", "Buka ") + h.name, VirtualAppBridge.home) { VirtualAppBridge.open(context, h.pkg, h.name) } }

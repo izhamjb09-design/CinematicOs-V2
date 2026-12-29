@@ -101,8 +101,9 @@ class LauncherViewModel(app: Application, private val kept: SavedStateHandle) : 
         viewModelScope.launch { getApplication<Application>().store.edit { block(it) } }
 
     fun opened(pkg: String) = edit {
+        Recents.opened(getApplication(), pkg)
         val old = it[RECENT].orEmpty().split(",").filter { p -> p.isNotEmpty() && p != pkg }
-        it[RECENT] = (listOf(pkg) + old).take(8).joinToString(",")
+        it[RECENT] = (listOf(pkg) + old).take(14).joinToString(",")
     }
     fun togglePin(pkg: String) = edit {
         val s = it[PINNED].orEmpty()

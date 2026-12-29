@@ -114,7 +114,7 @@ fun FilmApps(apps: List<App>, current: String?, open: (App) -> Unit, change: () 
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         Text(tr("Your streaming apps"), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
         if (apps.isEmpty()) TextButton(change) { Text(say("Add streaming apps", "Tambah aplikasi strim")) }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), Arrangement.spacedBy(8.dp)) {
             CompositionLocalProvider(LocalIconPack provides 8, LocalIconLook provides IconLook(round = 100, form = 2)) {
                 apps.forEach { a ->
                     Column(Modifier.width(96.dp).clip(RoundedCornerShape(Radius.medium)).combinedClickable(onLongClick = change) { open(a) }.padding(vertical = 6.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) {

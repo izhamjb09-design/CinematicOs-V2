@@ -470,7 +470,7 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
                         StandBar(if (volume <= 0f) "mute" else "volume", say("Volume", "Kelantangan"), volume, Modifier.layoutId("snd").then(minis.mark("snd")), { minis.open = "snd" }) { v, done -> loud(v, done) }
                         order.forEach { id -> key(id) { val k = tool(id)
                             SheetKey(ctl, k.icon, k.name, k.on != null, k.able, edit, Modifier.layoutId("k-$id").then(minis.mark(id)), { if (!edit) press(id) else if (spare.size > 4) save(layout.toggle(id)) else toast(context, say("At least four shortcuts stay", "Sekurang-kurangnya empat pintasan kekal")) }, { long(id) }) { by, done -> drag(id, by / part, done) } } }
-                        if (edit) Row(Modifier.layoutId("tray").glassPane(28.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                        if (edit) Row(Modifier.layoutId("tray").glassPane(28.dp).horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()).padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                             val rest = layout.order.filter { it in layout.hidden && it !in OWN_PLACE }
                             if (rest.isEmpty()) SheetText(say("Every shortcut is shown", "Semua pintasan sudah dipapar"), 14f, color = SHEET_SOFT)
                             rest.forEach { id -> val k = tool(id); Column(Modifier.width(72.dp).clickable { save(layout.toggle(id).let { n -> n.move(id, n.visible.size) }) }.semantics(mergeDescendants = true) { contentDescription = say("Add ", "Tambah ") + k.name }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {

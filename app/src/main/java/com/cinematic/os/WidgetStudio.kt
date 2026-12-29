@@ -134,7 +134,7 @@ fun BoxScope.WidgetEditor(list: List<HomeWidget>, index: Int, city: String, save
         Button({ select(-1) }, Modifier.weight(1f)) { Text(say("Done", "Selesai")) }
     }) {
         key(index, o.design) { Content(w, city, setCity, { picture.launch(arrayOf("image/*")) }) { change(it) } }
-        Opt(say("Style", "Gaya")) { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(LOOKS.keys.toList()) { k -> LookCard(k, o.look == k) { own(style(k, o.design).copy(size = o.size, align = o.align)) } } } }
+        Opt(say("Style", "Gaya")) { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), flingBehavior = rememberGlide()) { items(LOOKS.keys.toList()) { k -> LookCard(k, o.look == k) { own(style(k, o.design).copy(size = o.size, align = o.align)) } } } }
         Opt(say("Design", "Reka bentuk")) { Picks(DESIGNS.filter { it.value.group == d.group && (it.value.type == d.type || d.group != "Tools") }.map { it.key to designName(it.value) }, o.design) { id -> val n = DESIGNS.getValue(id); change(w.copy(type = n.type, size = w.size.takeIf { it in n.sizes } ?: n.sizes[0], own = o.copy(design = id))) } }
         if (d.sizes.size > 1) Opt(say("Size on Home", "Saiz di Utama")) { Picks(d.sizes.sorted().map { it to sizeNames[it] }, w.size) { change(w.copy(size = it)) } }
         Opt(say("Place on Home", "Kedudukan di Utama")) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,7 +182,7 @@ fun WidgetGallery(first: String, city: String, add: (HomeWidget) -> Unit, close:
         Image(ImageBitmap.imageResource(R.drawable.room_soft), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = .7f)))
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) { Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 32.dp).padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { IconButton(close, Modifier.semantics { contentDescription = say("Back", "Kembali") }) { LineIcon("left") }; Text(say("Add widget", "Tambah widget"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge); Text(say("${DESIGNS.size} designs, ${LOOKS.size} styles", "${DESIGNS.size} reka bentuk, ${LOOKS.size} gaya"), style = MaterialTheme.typography.bodySmall) }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(listOf("") + LOOKS.keys) { k -> LookCard(k, look == k) { look = k } } }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), flingBehavior = rememberGlide()) { items(listOf("") + LOOKS.keys) { k -> LookCard(k, look == k) { look = k } } }
             Picks(listOf("" to tr("All")) + GROUPS.map { it.first to say(it.first, it.second) }, group) { group = it }
             val list = remember(look, group) { DESIGNS.filter { group.isEmpty() || it.value.group == group }.keys.map { designed(it, look) } }
             Column(Modifier.smoothScroll().padding(bottom = 40.dp)) { WidgetGrid(list) { list.forEach { w -> Box(Modifier.semantics { contentDescription = designName(DESIGNS.getValue(w.own!!.design)) }) { WidgetView(w, city, tap = { add(w); Toast.makeText(c, designName(DESIGNS.getValue(w.own!!.design)) + say(" added to Home", " ditambah ke Utama"), Toast.LENGTH_SHORT).show() }) } } } }

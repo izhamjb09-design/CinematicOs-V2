@@ -77,10 +77,14 @@ class PerfEvent(val time: Long, val code: Int, val a: Int, val b: Int, val times
         FREED -> say("Launcher cache cleared: $a MB before, $b MB after", "Cache launcher dikosongkan: $a MB sebelum, $b MB selepas")
         RATE -> if (a == 0) say("Refresh rate left to the tablet", "Kadar segar semula diserah kepada tablet") else say("Asked the screen for $a Hz", "Minta skrin guna $a Hz")
         OFF -> say("Screen off: animations and listeners stopped", "Skrin padam: animasi dan pendengar dihentikan")
+        STILL -> say("Decorative animations paused", "Animasi hiasan dihentikan")
+        BLUR -> if (a == 0) say("Blur switched off for now", "Kabur dimatikan buat sementara") else say("Blur quality reduced", "Kualiti kabur dikurangkan")
+        WIDGETS -> say("Widgets and weather now update $a times less often", "Widget dan cuaca kini dikemas kini $a kali lebih jarang")
+        STRAIN -> if (a >= 0) say("Scrolling was short of $a% of its frames: lighter glass while pages move", "Skrol kekurangan $a% bingkai: kaca lebih ringan semasa halaman bergerak") else say("Scrolling is steady again: full glass is back", "Skrol kembali stabil: kaca penuh kembali")
         ON -> say("Screen on: profile and updates resumed", "Skrin hidup: profil dan kemas kini disambung")
         else -> ""
     } + if (times > 1) " (×$times)" else ""
-    companion object { const val START = 1; const val PROFILE = 2; const val SAVE = 3; const val STRONG = 4; const val END = 5; const val MEMORY = 6; const val FREED = 7; const val RATE = 8; const val OFF = 9; const val ON = 10 }
+    companion object { const val START = 1; const val PROFILE = 2; const val SAVE = 3; const val STRONG = 4; const val END = 5; const val MEMORY = 6; const val FREED = 7; const val RATE = 8; const val OFF = 9; const val ON = 10; const val STILL = 11; const val BLUR = 12; const val WIDGETS = 13; const val STRAIN = 14 }
 }
 
 /** The last things that happened, on this tablet only. */
@@ -120,7 +124,7 @@ fun profileName(m: PerfMode) = when (m) { PerfMode.CINEMATIC -> say("Smooth", "L
  * reports: there is no service and no timer that keeps running. Its listeners exist once and only while the launcher is on the screen;
  * Android's memory calls cost nothing until Android makes them. Only the launcher's own resources are touched, never another app.
  */
-object SmartPerformanceEngine {
+object CinematicPerformanceEngine {
     private var app: Context? = null
     private val main = Handler(Looper.getMainLooper())
     var config by mutableStateOf(PerfConfig())
@@ -129,6 +133,25 @@ object SmartPerformanceEngine {
         private set
     var step by mutableStateOf(BatteryStep.NONE)
         private set
+    /** What all screens follow at this moment. */
+    var state = PerfState(); internal set
+    /** The last scrolls were short of frames, so glass is lighter while a page moves. */
+    var strained by mutableStateOf(false)
+        private set
+    /** Frames missing in the last scroll, in percent, and how many scrolls were measured since the start. */
+    var missing by mutableStateOf<Int?>(null)
+        private set
+    var scrolls by mutableIntStateOf(0)
+        private set
+    private val judge = StrainJudge()
+    /** A scroll ended. [short]: the frames that were missing in it, counted while it ran; null when it was too short to tell. */
+    fun scrolled(short: Int?) { if (short == null) return; missing = short; scrolls++; if (config.auto && judge.add(short)) { strained = judge.strained; PerfLog.add(PerfEvent.STRAIN, if (strained) short else -1) } else if (!config.auto && strained) { strained = false } }
+    /** Writes down what is really different now for the screens. */
+    private fun note(a: PerfState, b: PerfState) {
+        if (a.moving && !b.moving) PerfLog.add(PerfEvent.STILL)
+        if (b.blur < a.blur) PerfLog.add(PerfEvent.BLUR, b.blur)
+        if (b.updateFactor > a.updateFactor) PerfLog.add(PerfEvent.WIDGETS, b.updateFactor)
+    }
     /** In degrees, null when the tablet does not say. */
     var heat by mutableStateOf<Float?>(null)
         private set
@@ -211,8 +234,9 @@ object SmartPerformanceEngine {
     private fun think() {
         val next = batteryStep(config, signs, step)
         if (next == step) return
-        val before = step
+        val before = step; val was = resolvePerf(config, signs, before)
         step = next
+        note(was, resolvePerf(config, signs, next))
         when (next) {
             BatteryStep.STRONG -> PerfLog.add(PerfEvent.STRONG, signs.battery)
             BatteryStep.SAVE -> if (before == BatteryStep.NONE) PerfLog.add(PerfEvent.SAVE, signs.battery)
@@ -238,7 +262,9 @@ object SmartPerformanceEngine {
         if (m != MemStep.OK && shown) main.postDelayed(again, 20_000)
         if (m == signs.memory) return
         val worse = m > signs.memory
+        val was = resolvePerf(config, signs, step)
         signs = signs.copy(memory = m)
+        if (worse) note(was, resolvePerf(config, signs, step))
         if (!config.auto || !config.ram) return
         PerfLog.add(PerfEvent.MEMORY, m.ordinal)
         if (worse) release(if (m == MemStep.CRITICAL) 2 else 1, true)
@@ -301,16 +327,16 @@ object SmartPerformanceEngine {
 /** The state all screens follow. [covered]: a full-screen panel hides the scenery, so it stops moving underneath. */
 @Composable
 fun rememberPerf(config: PerfConfig, fromDisk: Boolean, reducedMotion: Boolean, covered: Boolean): PerfState {
-    val e = SmartPerformanceEngine
+    val e = CinematicPerformanceEngine
     LaunchedEffect(config, fromDisk) { e.use(config, fromDisk) }
     val signs = e.signs; val step = e.step
-    return remember(config, signs, step, reducedMotion, covered, still) { resolvePerf(config, signs.copy(reducedMotion = reducedMotion, covered = covered || still, resting = still), step) }
+    return remember(config, signs, step, reducedMotion, covered, still) { resolvePerf(config, signs.copy(reducedMotion = reducedMotion, covered = covered || still, resting = still), step) }.also { SideEffect { e.state = it } }
 }
 
 /** Asks the screen for the rate that suits what is going on. */
 @Composable
 fun RateKeeper(activity: Activity) {
-    val e = SmartPerformanceEngine
+    val e = CinematicPerformanceEngine
     val wish = wishRate(e.config, LocalPerf.current, e.rates, resting)
     LaunchedEffect(wish, e.rates) { e.ask(activity, wish) }
 }

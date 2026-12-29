@@ -190,7 +190,7 @@ fun StreamHero(state: StreamState, config: StreamConfig, apps: List<App>, active
             // Five posters of this app, how far along they are, and what can be done with this one
             val list = state.list.orEmpty(); val at = list.indexOfFirst { it.key == t?.key }.coerceAtLeast(0); val first = (at / 5 * 5).coerceAtMost((list.size - 5).coerceAtLeast(0))
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Row(Modifier.weight(1f, false).then(if (list.size > 1) Modifier.thinGlass(24.dp) else Modifier).padding(8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(9.dp)) { list.drop(first).take(5).forEach { c -> val on = c.key == t?.key; val shape = RoundedCornerShape(14.dp); Box(Modifier.size(112.dp, 72.dp).clip(shape).then(if (on) Modifier.border(2.dp, Color.White, shape) else Modifier).clickable(onClickLabel = c.title) { state.alone = 0; state.show(c) }.semantics { contentDescription = c.title; selected = on }) { ContentPicture(c, 2, Modifier.fillMaxSize().graphicsLayer { alpha = if (on) 1f else .62f }) } } }
+                Row(Modifier.weight(1f, false).then(if (list.size > 1) Modifier.thinGlass(24.dp) else Modifier).padding(8.dp).horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), Arrangement.spacedBy(9.dp)) { list.drop(first).take(5).forEach { c -> val on = c.key == t?.key; val shape = RoundedCornerShape(14.dp); Box(Modifier.size(112.dp, 72.dp).clip(shape).then(if (on) Modifier.border(2.dp, Color.White, shape) else Modifier).clickable(onClickLabel = c.title) { state.alone = 0; state.show(c) }.semantics { contentDescription = c.title; selected = on }) { ContentPicture(c, 2, Modifier.fillMaxSize().graphicsLayer { alpha = if (on) 1f else .62f }) } } }
                 if (t != null) Row(Modifier.padding(start = 16.dp), Arrangement.spacedBy(14.dp)) { val saved = t.title in watch; listOf(Triple(if (saved) "heartf" else "heart", if (saved) say("In watchlist", "Dalam senarai tonton") else say("Add to watchlist", "Tambah ke senarai tonton")) { keep(t.title) }, Triple("info", say("Details", "Butiran")) { details = true }).forEach { (icon, name, click) -> Box(Modifier.size(54.dp).thinGlass(27.dp).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { ModIcon(icon, 24.dp, Color.White) } } } }
                 if (list.size > 1) { val k by animateFloatAsState((at + 1f) / list.size, tween(420), label = "place"); androidx.compose.foundation.Canvas(Modifier.size(150.dp, 3.dp)) { val r = androidx.compose.ui.geometry.CornerRadius(size.height); drawRoundRect(Color.White.copy(alpha = .28f), cornerRadius = r); drawRoundRect(Color.White, size = androidx.compose.ui.geometry.Size(size.width * k, size.height), cornerRadius = r) } } } }, top = {
         // The apps stand right below the tabs
@@ -313,7 +313,7 @@ private fun ContentDetails(t: Content, quality: Int, saved: Boolean, keep: () ->
                 Text(t.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall)
                 Text((listOf(t.source, t.channel).distinct() + t.facts).filter { it.isNotEmpty() }.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                 Column(Modifier.weight(1f).smoothScroll()) { Text(t.about.ifBlank { say("The source gave no description.", "Sumber ini tidak memberi sinopsis.") }) }
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(keep) { Text(if (saved) say("In watchlist", "Dalam senarai tonton") else say("Add to watchlist", "Tambah ke senarai tonton")) }
                     if (t.link.isNotEmpty() && (t.video.isEmpty() || t.poster.isNotEmpty())) TextButton({ view(context, t.link) }) { Text(if (t.source == "iTunes") "iTunes" else "TVmaze") }
                     TextButton(close) { Text(say("Close", "Tutup")) }
@@ -366,7 +366,7 @@ fun CategoryRow(sources: List<Source>, quality: Int, now: String?, watch: Set<St
     if (sources.none { it.guide.isNotEmpty() }) return
     val feed = rememberFeed(Triple(at, if (at == 9) watch else null, sources.map { it.name })) { loadCategory(context, at, watch, sources) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { categories.forEach { (i, name) -> GlassChip(name, at == i) { at = i } } }
+        Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), Arrangement.spacedBy(8.dp)) { categories.forEach { (i, name) -> GlassChip(name, at == i) { at = i } } }
         val list = feed.data
         // Room for the row stays the same while it loads, so nothing jumps
         Box(Modifier.fillMaxWidth().heightIn(min = 296.dp)) {

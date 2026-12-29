@@ -198,7 +198,7 @@ private fun Cover(track: Track?, app: App?, apps: List<App>, selected: String, m
             if (!track?.artist.isNullOrEmpty()) Text(track!!.artist, color = Color.White.copy(alpha = .86f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
         }
         val sources = remember(apps) { musicApps(context, apps) }
-        if (choosing) Column(Modifier.fillMaxSize().background(if (CinematicThemeEngine.plain) Color(0xF0101319) else CinematicThemeEngine.menu(false).copy(alpha = 1f)).clickable(remember { MutableInteractionSource() }, null) { choose(false) }.padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 14.dp).verticalScroll(rememberScrollState())) {
+        if (choosing) Column(Modifier.fillMaxSize().background(if (CinematicThemeEngine.plain) Color(0xF0101319) else CinematicThemeEngine.menu(false).copy(alpha = 1f)).clickable(remember { MutableInteractionSource() }, null) { choose(false) }.padding(top = 14.dp, start = 14.dp, end = 14.dp, bottom = 14.dp).verticalScroll(rememberScrollState(), flingBehavior = rememberGlide())) {
             @Composable fun choice(name: String, icon: ImageBitmap?, on: Boolean, click: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) CinematicThemeEngine.chosen(Color.White) else Color.Transparent).clickable { click(); choose(false) }.heightIn(min = 52.dp).padding(horizontal = 14.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 if (icon != null) Image(icon, null, Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)), colorFilter = CinematicThemeEngine.grey) else Box(Modifier.size(28.dp), Alignment.Center) { LineIcon("music", Color.White, 20.dp) }

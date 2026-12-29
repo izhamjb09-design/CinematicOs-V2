@@ -71,7 +71,7 @@ fun IconShapeSettings(samples: List<App>, look: IconLook, cards: Boolean, round:
     LaunchedEffect(now) { if (now != look.round) { kotlinx.coroutines.delay(250); round(now) } }
     val live = look.copy(round = now)
     CompositionLocalProvider(LocalIconLook provides live) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(14.dp), Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()).padding(14.dp), Arrangement.spacedBy(14.dp)) {
             samples.forEach { app ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppIcon(app, app.name, 66.dp * live.scale)

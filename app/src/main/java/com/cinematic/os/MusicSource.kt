@@ -145,7 +145,7 @@ fun AppMusic(pkg: String, name: String) {
 }
 
 @Composable
-private fun Shelf(items: List<MediaBrowser.MediaItem>, library: Library) = LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Shelf(items: List<MediaBrowser.MediaItem>, library: Library) = LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberGlide()) {
     itemsIndexed(items) { _, item ->
         val d = item.description
         MediaCard(d.title?.toString().orEmpty(), d.subtitle?.toString().orEmpty(), d.iconBitmap ?: d.iconUri, false, !item.isPlayable) { library.open(item) }
@@ -164,7 +164,7 @@ private fun PlayedSongs(pkg: String, name: String) {
         Text(say("Played in $name", "Pernah dimainkan di $name"), style = MaterialTheme.typography.titleLarge)
         TextButton({ Played.clear(context) }) { Text(say("Clear", "Kosongkan")) }
     }
-    LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberGlide()) {
         itemsIndexed(songs) { _, s -> MediaCard(s.second, s.third, null, false, false) { scope.launch { sendSong(context, pkg, s.second, s.third) } } }
     }
 }

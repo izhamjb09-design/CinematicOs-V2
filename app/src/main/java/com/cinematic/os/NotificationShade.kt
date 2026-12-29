@@ -121,7 +121,7 @@ private fun BoxScope.ReadWhole(n: StatusBarNotification?, close: () -> Unit, ope
     Box(Modifier.matchParentSize().drawBehind { val e = 200.dp.toPx(); drawRect(Color.Black.copy(alpha = .34f * k.coerceIn(0f, 1f)), androidx.compose.ui.geometry.Offset(-e, -e), androidx.compose.ui.geometry.Size(size.width + 2 * e, size.height + 2 * e)) }.clickable(quiet, null) { close() })
     Column(Modifier.align(Alignment.Center).padding(16.dp).widthIn(max = 600.dp).fillMaxWidth().graphicsLayer { alpha = k.coerceIn(0f, 1f); val z = .9f + .1f * k; scaleX = z; scaleY = z }.glassPane(32.dp).background(Color(0x8C1B1E2A)).clickable(quiet, null) {}.padding(24.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { from.icon?.let { Image(it, null, Modifier.size(48.dp).clip(noteShape(14.dp)), colorFilter = CinematicThemeEngine.grey) }; Column(Modifier.weight(1f)) { SheetText(from.name, 17f, weight = FontWeight.SemiBold); SheetText(DateFormat.getDateFormat(context).format(Date(m.postTime)) + ", " + DateFormat.getTimeFormat(context).format(Date(m.postTime)), 13.5f, color = SHEET_SOFT, weight = FontWeight.Normal) }; SheetRound("close", tr("Close")) { close() } }
-        Column(Modifier.fillMaxWidth().weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f, false).verticalScroll(rememberScrollState(), flingBehavior = rememberGlide()), Arrangement.spacedBy(12.dp)) {
             if (title.isNotEmpty()) Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge)
             Text(wholeText(m.notification).ifEmpty { say("The app sent no text.", "App ini tidak menghantar teks.") }, style = MaterialTheme.typography.bodyLarge)
             picture?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Fit) }
@@ -173,7 +173,7 @@ private fun ColumnScope.ShadeList(ctl: Sheet, sys: SysConfig, past: Boolean, sav
     AnimatedVisibility(large) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("all" to tr("All"), "apps" to tr("Apps"), "system" to say("System", "Sistem")).forEach { (key, name) -> Pill(name, filter == key) { filter = key } } } }
     LaunchedEffect(large) { if (!large) filter = "all" }
     if (list.isEmpty()) Text(tr("No notifications."), Modifier.padding(vertical = 10.dp), color = SOFT)
-    LazyColumn(Modifier.weight(1f, false).clip(RoundedCornerShape(26.dp)), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    LazyColumn(Modifier.weight(1f, false).clip(RoundedCornerShape(26.dp)), verticalArrangement = Arrangement.spacedBy(9.dp), flingBehavior = rememberGlide()) {
         var turn = 2
         groups.forEach { (id, items) -> val at = turn; turn += if (open["g$id"] == true) items.size + 1 else if (items.size > 1) 2 else 1
             val whole = items.size == 1 || open["g$id"] == true
@@ -272,7 +272,7 @@ fun PastList(sys: SysConfig, settings: (String) -> Unit) {
     if (!sys.past) { Text(say("The history is off.", "Sejarah dimatikan."), color = SOFT); Pill(tr("Settings"), false) { settings("alerts") }; return }
     if (list.isEmpty()) Text(say("Nothing yet. Cleared messages appear here until the tablet restarts.", "Belum ada. Mesej yang dibuang akan keluar di sini sehingga tablet dimulakan semula."), color = SOFT)
     androidHistory(context)?.let { i -> Pill(say("Android's own history", "Sejarah Android sendiri"), false) { go(context, i) } }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), flingBehavior = rememberGlide()) {
         items(list) { p ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .07f)).padding(10.dp), Arrangement.spacedBy(10.dp)) {
                 p.from.icon?.let { Image(it, null, Modifier.size(28.dp).clip(noteShape(8.dp)), colorFilter = CinematicThemeEngine.grey) }

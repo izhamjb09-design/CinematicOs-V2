@@ -73,6 +73,6 @@ fun BatteryPill(percent: Int, charging: Boolean, ink: Color, modifier: Modifier 
 /** Clock, Wi-Fi, battery: the tablet's own bar is hidden. */
 @Composable
 fun StatusMarks(time: String, ink: Color, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-    val s = SmartPerformanceEngine.signs
+    val s = CinematicPerformanceEngine.signs
     Say(time, 15, ink, weight = FontWeight.SemiBold); WifiMark(rememberWifi(), ink); if (s.battery in 0..100) BatteryPill(s.battery, s.charging, ink)
 }

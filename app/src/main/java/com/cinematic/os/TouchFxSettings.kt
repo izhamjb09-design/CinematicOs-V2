@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 private fun Choices(title: String, names: List<String>, selected: Int, pick: (Int) -> Unit) {
     Column {
         Text(title)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             names.forEachIndexed { i, name -> FilterChip(selected == i, { pick(i) }, { Text(name) }) }
         }
     }
@@ -38,7 +38,7 @@ fun TouchFxSettings(config: FxConfig, save: (FxConfig) -> Unit, close: () -> Uni
                     Text(say("Effects enabled", "Kesan dihidupkan"), Modifier.weight(1f))
                     Switch(config.on, { save(config.copy(on = it)) })
                 }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(config.ripple, { save(config.copy(ripple = !config.ripple)) }, { Text("Ripple") })
                     FilterChip(config.particles, { save(config.copy(particles = !config.particles)) }, { Text(say("Particles", "Zarah")) })
                     FilterChip(config.glow, { save(config.copy(glow = !config.glow)) }, { Text(say("Glow", "Cahaya")) })

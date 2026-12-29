@@ -224,7 +224,7 @@ private fun Extras(s: AcState, t: Tint, width: Dp, close: () -> Unit) {
     val c = LocalContext.current; val list: List<AcPart?> = EXTRAS.filter(s::offers) + null
     Sheet(say("Smart functions", "Fungsi pintar"), "", t, width, close) {
         val wide = width > 420.dp; val columns = if (wide) 4 else 3
-        Column(Modifier.fillMaxSize().then(if (wide) Modifier else Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())), Arrangement.spacedBy(3.dp)) { list.chunked(columns).forEach { row -> Row(Modifier.fillMaxWidth().then(if (wide) Modifier.weight(1f) else Modifier.height(50.dp)), Arrangement.spacedBy(6.dp)) { row.forEach { p -> Box(Modifier.weight(1f).fillMaxHeight()) { Extra(p, s, t, c) } }; repeat(columns - row.size) { Spacer(Modifier.weight(1f)) } } } } }
+        Column(Modifier.fillMaxSize().then(if (wide) Modifier else Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState(), flingBehavior = rememberGlide())), Arrangement.spacedBy(3.dp)) { list.chunked(columns).forEach { row -> Row(Modifier.fillMaxWidth().then(if (wide) Modifier.weight(1f) else Modifier.height(50.dp)), Arrangement.spacedBy(6.dp)) { row.forEach { p -> Box(Modifier.weight(1f).fillMaxHeight()) { Extra(p, s, t, c) } }; repeat(columns - row.size) { Spacer(Modifier.weight(1f)) } } } } }
 }
 @Composable
 private fun Extra(p: AcPart?, s: AcState, t: Tint, c: android.content.Context) {

@@ -199,7 +199,7 @@ private fun BoxScope.Face(w: HomeWidget, o: Own, city: String, live: Boolean, ch
 }
 
 @Composable
-fun rememberCharge(): Battery { val c = LocalContext.current; var b by remember { mutableStateOf(battery(c)) }; val sign = SmartPerformanceEngine.signs; LaunchedEffect(sign.battery, sign.charging) { b = battery(c) }; WhileVisible(Unit) { while (true) { b = battery(c); delay(30_000) } }; return b }
+fun rememberCharge(): Battery { val c = LocalContext.current; var b by remember { mutableStateOf(battery(c)) }; val sign = CinematicPerformanceEngine.signs; LaunchedEffect(sign.battery, sign.charging) { b = battery(c) }; WhileVisible(Unit) { while (true) { b = battery(c); delay(30_000) } }; return b }
 
 /** Only what the tablet itself reports: its own battery and that of keyboards and mice that share it. */
 @Composable

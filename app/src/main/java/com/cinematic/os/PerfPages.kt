@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
  * What Android does not tell an ordinary app is said to be unavailable.
  */
 
-private val E get() = SmartPerformanceEngine
+private val E get() = CinematicPerformanceEngine
 private val TEAL = Color(0xFF4FC3B0); private val SKY = Color(0xFF6FA8F5); private val GOLD = Color(0xFFE6B35A)
 @Composable private fun ticks(ms: Long): Int { var t by remember { mutableIntStateOf(0) }; WhileVisible(ms) { while (true) { delay(ms); t++ } }; return t }
 /** Measured again every few seconds while a page shows it. */
@@ -57,7 +57,15 @@ private fun whyText(w: RateWish) = when (w.why) {
     RateWish.Why.SAVER -> say("battery saver", "penjimat bateri"); RateWish.Why.MODE -> say("profile", "ikut profil"); RateWish.Why.LEFT_ALONE -> say("automatic rate is off", "kadar automatik dimatikan"); RateWish.Why.UNSUPPORTED -> say("this screen does not have the chosen rate", "skrin ini tiada kadar yang dipilih")
 }
 private fun wishText(w: RateWish) = if (w.hz == 0) say("Left to the tablet", "Diserah kepada tablet") else "${w.hz} Hz"
-private fun rateName(hz: Int) = if (hz == 0) "Auto" else "$hz Hz"
+private fun rateName(hz: Int) = if (hz == 0) say("120Hz preferred", "Utamakan 120Hz") else "$hz Hz"
+/** "Active" is only said of a rate that was measured. */
+private fun rateWord(hz: Float?): String { val w = E.wish; return when (rateStatus(w, E.rates, hz)) {
+    RateStatus.ACTIVE -> "${w.hz}Hz Active"; RateStatus.FREE -> say("${hz!!.roundToInt()}Hz Active, chosen by the tablet", "${hz!!.roundToInt()}Hz Active, pilihan tablet"); RateStatus.ASKED -> "${w.hz}Hz Requested"
+    RateStatus.LIMITED -> "System Limited"; RateStatus.UNSUPPORTED -> "Unsupported"; RateStatus.UNKNOWN -> say("Measuring…", "Mengukur…") } }
+private fun scrollWord(p: PerfState) = if (p.glide == Glides.SMOOTH) say("Smooth", "Lancar") else say("Light", "Ringan") + if (E.config.scroll == 1) say(" for now", " buat sementara") else ""
+private fun blurWord(p: PerfState) = when { p.blur == 0 || !p.glass -> say("Off for now", "Mati buat sementara"); p.glassy == 0 -> say("Light", "Ringan"); p.glassy == 2 -> say("High", "Tinggi"); else -> say("Balanced", "Seimbang") } + if (E.strained && p.glassy == 1) say(", lighter while scrolling", ", lebih ringan semasa skrol") else ""
+@Composable private fun BlurQuality(h: SetHost) { PanelChoice(say("Blur quality", "Kualiti kabur"), listOf(say("Light", "Ringan"), say("Balanced", "Seimbang"), say("High", "Tinggi")), h.perf.glassy) { h.perf(h.perf.copy(glassy = it)) } }
+@Composable private fun Smooth(h: SetHost) { PanelSwitch(say("Smooth scrolling", "Skrol lancar"), say("Lists slow down evenly. Off: Android's own way", "Senarai perlahan dengan sekata. Mati: cara asal Android"), h.perf.scroll == 1) { h.perf(h.perf.copy(scroll = if (it) 1 else 0)) } }
 
 /** What the engine does at this moment, in a few words. */
 @Composable
@@ -104,7 +112,7 @@ fun PerfHome(h: SetHost) {
     val context = LocalContext.current
     val c = h.perf; val s = E.signs
     val t = ticks(4000); val hz = rememberHz()
-    val m = remember(t) { memory(context) }
+    val m = remember(t) { memory(context) }; val p = LocalPerf.current; val own by produceState<Int?>(null, t) { value = withContext(Dispatchers.Default) { E.ownMemory() } }
     val used = (m.totalMem - m.availMem) / m.totalMem.coerceAtLeast(1).toFloat()
     val best = E.rates.maxOrNull() ?: 60
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.onBackground.copy(alpha = .05f)).padding(20.dp), Arrangement.spacedBy(18.dp)) {
@@ -118,8 +126,17 @@ fun PerfHome(h: SetHost) {
         PanelRow(say("Profile", "Profil"), profileName(c.mode) + if (E.step != BatteryStep.NONE) say(", held back by the battery saver", ", ditahan oleh penjimat bateri") else "") { h.go("perfmode") }
         SetValue(say("Memory available", "Memori tersedia"), "${formatBytes(m.availMem)} / ${formatBytes(m.totalMem)}")
         SetValue(say("Battery temperature", "Suhu bateri"), E.heat?.let { "$it °C" } ?: notAvailable())
-        SetValue(say("Refresh rate asked for", "Kadar yang diminta"), wishText(E.wish))
-        SetValue(say("Refresh rate measured", "Kadar yang diukur"), if (hz == null) say("Measuring…", "Mengukur…") else hzText(hz))
+        SetValue(say("Scrolling", "Skrol"), scrollWord(p))
+        SetValue(say("Blur", "Kabur"), blurWord(p))
+        SetValue(say("CinematicOS memory", "Memori CinematicOS"), own?.let { "$it MB" } ?: "…")
+        SetValue(say("Refresh rate", "Kadar segar semula"), rateWord(hz))
+        SetValue(say("Asked for · measured", "Diminta · diukur"), wishText(E.wish) + " · " + if (hz == null) "…" else hzText(hz))
+        if (E.scrolls > 0) SetValue(say("Last scroll", "Skrol terakhir"), E.missing.let { if (it == 0) say("no frame missing", "tiada bingkai tertinggal") else say("$it% of its frames missing", "$it% bingkai tertinggal") })
+    }
+    SetGroup(say("Quick controls", "Kawalan pantas"), SetKind.OWN, say("The same in all four themes. Fast scrolling leaves out fine glass edges and soft shadows; they are back when it slows down.", "Sama dalam keempat-empat tema. Skrol laju meninggalkan tepi kaca halus dan bayang lembut; semuanya kembali bila perlahan.")) {
+        Smooth(h); BlurQuality(h)
+        PanelChoice(say("Refresh rate", "Kadar segar semula"), HZ.map(::rateName), HZ.indexOf(c.hz)) { h.perf(c.copy(hz = HZ[it])) }
+        PanelRow(say("Battery saver", "Penjimat bateri"), say("Starts at ${c.low}%", "Bermula pada ${c.low}%")) { h.go("perfbat") }
     }
     SetGroup(say("Automatic", "Automatik"), SetKind.OWN, say("Works by itself on what Android reports. Only CinematicOS is changed; other apps are never closed.", "Berjalan sendiri ikut laporan Android. Hanya CinematicOS diubah; app lain tidak pernah ditutup.")) {
         PanelSwitch(say("Automatic optimisation", "Pengoptimuman automatik"), say("Main switch", "Suis utama"), c.auto) { h.perf(c.copy(auto = it)) }
@@ -138,7 +155,7 @@ fun PerfHome(h: SetHost) {
 }
 
 @Composable
-private fun PerfReset(h: SetHost) = ResetRow(say("All settings of the Performance Center go back to how they were first: automatic on, rate on Auto, saver at 30% and 15%.", "Semua tetapan Pusat Prestasi kembali seperti asal: automatik hidup, kadar Auto, penjimat pada 30% dan 15%.")) { h.reset(PERF) }
+private fun PerfReset(h: SetHost) = ResetRow(say("All settings of the Performance Center go back to how they were first: automatic on, smooth scrolling, balanced blur, 120Hz preferred, saver at 30% and 15%.", "Semua tetapan Pusat Prestasi kembali seperti asal: automatik hidup, skrol lancar, kabur seimbang, utamakan 120Hz, penjimat pada 30% dan 15%.")) { h.reset(PERF) }
 
 @Composable
 fun PerfMemory(h: SetHost) {
@@ -215,12 +232,13 @@ fun PerfRate(h: SetHost) {
     val has = E.rates
     fun there(r: Int) = r == 0 || has.any { it in r - 1..r + 1 }
     SetGroup(say("Refresh rate", "Kadar segar semula"), SetKind.OWN, say("This is a request for CinematicOS's own window. The tablet decides, and other apps keep their own rate.", "Ini permintaan untuk tetingkap CinematicOS sahaja. Tablet yang membuat keputusan, dan app lain kekal dengan kadarnya sendiri.")) {
-        PanelChoice(say("Wanted", "Pilihan"), HZ.map { (if (it == 0) "Auto" else "$it Hz") + if (there(it)) "" else say(" · not on this screen", " · tiada pada skrin ini") }, HZ.indexOf(c.hz)) { h.perf(c.copy(hz = HZ[it])) }
+        PanelChoice(say("Wanted", "Pilihan"), HZ.map { rateName(it) + if (there(it)) "" else say(" · not on this screen", " · tiada pada skrin ini") }, HZ.indexOf(c.hz)) { h.perf(c.copy(hz = HZ[it])) }
         SetValue(say("What it means", "Maksudnya"), when (c.hz) { 0 -> say("Highest while you touch, the tablet's own choice at rest", "Tertinggi semasa disentuh, pilihan tablet semasa rehat"); 60 -> say("Battery saving", "Jimat bateri"); 90 -> say("Balanced", "Seimbang"); else -> say("Smoothest", "Paling lancar") })
     }
     SetGroup(say("Three different things", "Tiga perkara berbeza"), SetKind.OWN) {
         SetValue(say("1. You chose", "1. Anda pilih"), rateName(c.hz))
         SetValue(say("2. CinematicOS asks for", "2. CinematicOS minta"), wishText(E.wish) + " · " + whyText(E.wish))
+        SetValue("Status", rateWord(hz))
         SetValue(say("3. The screen really runs at", "3. Skrin sebenarnya berjalan pada"), if (hz == null) say("Measuring…", "Mengukur…") else say("${hzText(hz)}, measured", "${hzText(hz)}, diukur"))
         if (hz != null && E.wish.hz > 0 && hz < E.wish.hz - 6) SetValue(say("Not granted", "Tidak diberi"), say("The tablet keeps a lower rate. Check its own display setting below.", "Tablet kekalkan kadar lebih rendah. Semak tetapan paparannya di bawah."))
     }
@@ -275,6 +293,7 @@ fun PerfProfiles(h: SetHost) {
     }
     if (E.step != BatteryStep.NONE) SetGroup { SetValue(say("Held back now", "Ditahan sekarang"), say("The battery saver is working. Your profile comes back by itself.", "Penjimat bateri sedang berjalan. Profil anda kembali sendiri.")) }
     if (c.mode == PerfMode.CUSTOM) SetGroup(profileName(PerfMode.CUSTOM), SetKind.OWN) {
+        Smooth(h); BlurQuality(h)
         PanelChoice(say("Refresh rate", "Kadar segar semula"), HZ.map(::rateName), HZ.indexOf(c.hz)) { h.perf(c.copy(hz = HZ[it])) }
         val levels = listOf(AnimLevel.LOW, AnimLevel.MEDIUM, AnimLevel.HIGH)
         PanelChoice(say("Animation", "Animasi"), listOf(say("Little", "Sedikit"), say("Medium", "Sederhana"), say("Full", "Penuh")), levels.indexOf(c.anim ?: AnimLevel.HIGH)) { h.perf(c.copy(anim = levels[it])) }

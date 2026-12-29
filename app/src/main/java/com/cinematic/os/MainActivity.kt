@@ -32,6 +32,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -210,8 +211,8 @@ class MainActivity : ComponentActivity() {
             finish(); overridePendingTransition(0, 0)
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)); return
         }
-        SmartPerformanceEngine.start(this)
-        SmartPerformanceEngine.holder("icons") { if (it > 0) vm.trim() }
+        CinematicPerformanceEngine.start(this)
+        CinematicPerformanceEngine.holder("icons") { if (it > 0) vm.trim() }
         lastMode = resources.configuration.uiMode
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // The gesture line lies on the launcher's own picture
@@ -257,7 +258,7 @@ class MainActivity : ComponentActivity() {
             val bright = look.light(theme.light, hour, !androidx.compose.foundation.isSystemInDarkTheme())
             SideEffect { SpeedScale.scaleFactor = 100f / look.speed }
             val colours = if (skin != Skin.ORIGINAL) CinematicThemeEngine.scheme(skin, bright) else adapt(theme.shaded(bright), Vp(prefs.vp)).let { if (look.classic) it.classic(SCHEMES[look.scheme], bright) else it }.let { val own = if (look.accent != 0) Color(look.accent) else if (sys.accent > 0) Color(ACCENTS[sys.accent - 1]) else return@let it; val main = if (bright && own.luminance() > .35f) androidx.compose.ui.graphics.lerp(own, Color.Black, .45f) else own; it.copy(primary = main, onPrimary = if (main.luminance() > .3f) Color(0xFF0C1018) else Color.White) }
-            val density = LocalDensity.current
+            val density = LocalDensity.current; SideEffect { MotionEngine.fit(density.density) }
             val mods = remember(prefs.mods) { ModConfig.decode(prefs.mods) }
             val lockOn = remember(prefs.lock) { LockConfig.decode(prefs.lock).on }
             LaunchedEffect(prefs === Prefs.FIRST, lockOn) { if (prefs !== Prefs.FIRST) { Climate.load(prefs.air); LockGate.follow(this@MainActivity, lockOn) } }
@@ -306,8 +307,8 @@ class MainActivity : ComponentActivity() {
     /** The window still holds the picture from before the screen went dark. It stays unseen until the greeting has been drawn in its place. */
     private fun veil(part: Float) { if (window.attributes.alpha != part) window.attributes = window.attributes.apply { alpha = part } }
     private fun unveil(left: Int) { if (left == 0) veil(1f) else window.decorView.postOnAnimation { unveil(left - 1) } }
-    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
-    override fun onStop() { SmartPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
+    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; CinematicPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
+    override fun onStop() { CinematicPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
@@ -379,8 +380,8 @@ class MainActivity : ComponentActivity() {
         // The lock screen in its editor
         var studio by rememberSaveable { mutableStateOf(false) }
         // What battery, memory and profile leave of the blur
-        val allowed = SmartPerformanceEngine.run { resolvePerf(config, signs, step) }
-        SideEffect { SmartPerformanceEngine.holder("panels") { if (sheet.side == null) screen = null } }
+        val allowed = CinematicPerformanceEngine.run { resolvePerf(config, signs, step) }
+        SideEffect { CinematicPerformanceEngine.holder("panels") { if (sheet.side == null) screen = null } }
         val softNow = remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
         /** Where no blurred wallpaper is known, as over a film, a small picture of the page is taken for the glass. */
         fun shoot() { if (softNow.value == null) blurredScreen(this@MainActivity, if (allowed.glass) cc.quality else GlassQuality.LITE, minOf(sys.blur, allowed.blur)) { screen = it } }
@@ -433,7 +434,7 @@ class MainActivity : ComponentActivity() {
         var center by rememberSaveable { mutableStateOf(false) }
         val perfConfig = remember(prefs.perf) { PerfConfig.decode(prefs.perf) }
         // A full-screen panel hides the scenery, so it stops moving underneath
-        val perf = rememberPerf(perfConfig, prefs !== Prefs.FIRST, !motionAllowed(), controls || connect || system || center || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full || studio || Opening.act != Act.NONE)
+        val perf = rememberPerf(perfConfig, prefs !== Prefs.FIRST, !motionAllowed(), controls || connect || system || center || alerts || gallery.isNotEmpty() || menu.isNotEmpty() || SongNow.full || studio || switcher || Opening.act != Act.NONE)
         val effects = fxConfig.on && perf.touchEffects && !typing
                 var switcher by rememberSaveable { mutableStateOf(false) }
         // Names of the open floating windows, comma separated
@@ -453,6 +454,8 @@ class MainActivity : ComponentActivity() {
             val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full || studio
             studio = false; controls = false; alerts = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false
             switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
+            // Home was pressed while Home was there already, at its top and with nothing open: the recent apps
+            if (!open && tab == "Home" && sys.recents && Opening.act == Act.NONE && Room.scroll() < 8f) { switcher = true; return@LaunchedEffect }
             slide.snapTo(0f); if (!open) tab = "Home"
         }
         fun hide(key: String) { windows = windows.split(",").filter { it != key }.joinToString(",") }
@@ -468,7 +471,7 @@ class MainActivity : ComponentActivity() {
         RestWatcher(perfConfig.auto && perfConfig.idle && Opening.act == Act.NONE) { lastTouch }
         RateKeeper(this@MainActivity); TiltKeeper()
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
-        Box(Modifier.fillMaxSize().watchTouches(fx, fxConfig, effects)
+        Box(Modifier.fillMaxSize().nestedScroll(MotionEngine).watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
 
         Wallpaper(prefs.wall)
@@ -550,7 +553,7 @@ class MainActivity : ComponentActivity() {
                         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeWidgets(widgets, prefs.city, widget, saveWidgets, { widget = it }) { gallery = "all" } } }
                         item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.reveal()) { HomeCards(look, { n -> vm.update(GLASS) { n.encode() } }, ::openAlerts) } }
                         val favourites = shown.filter { it.pkg in prefs.fav }; if (favourites.isNotEmpty()) section(say("Favourites", "Kegemaran"), favourites, "")
-                        val recent = prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }
+                        val recent = prefs.recent.take(8).mapNotNull { p -> shown.find { it.pkg == p } }
                         if (recent.isNotEmpty()) section("Recently opened", recent, "")
                     }
                     "Movies" -> {
@@ -648,7 +651,7 @@ class MainActivity : ComponentActivity() {
                 DropdownMenu(quickMenu, { quickMenu = false }) {
                     listOf("notes" to say("Quick Notes", "Nota Pantas"), "tools" to say("Mini Tools", "Alatan Mini"),
                         "clip" to say("Clipboard", "Papan Klip"), "pins" to say("App Pins", "Aplikasi Disemat"),
-                        "tasks" to say("Task Switcher", "Penukar Tugas")).filter { vp.on("${it.first}.on") }.forEach { (key, name) ->
+                        "tasks" to say("Recent apps", "App terkini")).filter { vp.on("${it.first}.on") }.forEach { (key, name) ->
                         DropdownMenuItem({ Text(name) }, { quickMenu = false; show(key) })
                     }
                 }
@@ -673,12 +676,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        AnimatedVisibility(switcher && vp.on("tasks.on"), enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
+        AnimatedVisibility(switcher, enter = fadeIn(tween(200)), exit = fadeOut(tween(170))) {
             BackHandler { switcher = false }
-            PanelTheme { TaskSwitcher(prefs.recent.mapNotNull { p -> shown.find { it.pkg == p } }, vp.num("tasks.depth", 50),
-                { switcher = false; open(it) },
-                { pkg -> vm.update(RECENT) { old -> old.split(",").filter { it != pkg }.joinToString(",") } },
-                { vm.update(RECENT) { "" } }, { switcher = false }) }
+            PanelTheme { RecentApps(shown, prefs.recent, vp.num("tasks.depth", 50), softNow.value, { switcher = false; open(it) }) { switcher = false } }
         }
         AnimatedVisibility(center, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { VisualCenter(vp, prefs.wall, prefs.city, { value -> vm.update(VP) { value } }, vm::setCity,
@@ -769,7 +769,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(lifted, calm) { if (calm) Depth.step.snapTo(0f) else if (vm.visible) Depth.step.animateTo(if (lifted) 1f else 0f, spring(.86f, 260f)) }
         LaunchedEffect(Depth.back) { if (Depth.back > 0 && !calm) { Depth.step.snapTo(1.4f); Depth.step.animateTo(if (lifted) 1f else 0f, spring(.84f, 150f)) } }
         if (look.pop && !look.classic) MessageCard(look, controls || alerts || lifted || studio || SongNow.full || connect || system || center || Diving.now != null || widget >= 0)
-        CompositionLocalProvider(LocalSharp provides sharp) { LiveIsland(if (look.pop && !look.classic) mods.copy(isles = mods.isles - Isle.NOTES) else mods, controls || alerts || studio || menu.isNotEmpty() && menu != "island" || gallery.isNotEmpty() || SongNow.full || connect || system || center || widget >= 0 || picker.isNotEmpty() || tab == "Music" || tab == "Kids", false) }
+        CompositionLocalProvider(LocalSharp provides sharp) { LiveIsland(if (look.pop && !look.classic) mods.copy(isles = mods.isles - Isle.NOTES) else mods, controls || alerts || studio || switcher || menu.isNotEmpty() && menu != "island" || gallery.isNotEmpty() || SongNow.full || connect || system || center || widget >= 0 || picker.isNotEmpty() || tab == "Music" || tab == "Kids", false) }
         if (ClimateLink.picking) PanelTheme { AircondPicker(apps, ::open) { menu = "climate" } }
         Beam(tab, !calm && perf.moving); SideArrow(sideBack); WaterDive()
         if (effects) TouchFxLayer(fx, if (perf.particles) fxConfig else fxConfig.copy(particles = false), Modifier.fillMaxSize())

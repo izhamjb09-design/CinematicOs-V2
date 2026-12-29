@@ -38,7 +38,7 @@ fun Screensaver(minutes: Int, style: Int, chargeClock: Boolean, wall: String, la
         }
     }
     val context = LocalContext.current
-    val plugged = SmartPerformanceEngine.signs.charging
+    val plugged = CinematicPerformanceEngine.signs.charging
     // Only plugging in shows the clock, not opening the launcher while it is already charging
     var watching by remember { mutableStateOf(false) }
     var byCharger by remember { mutableStateOf(false) }

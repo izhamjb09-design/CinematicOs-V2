@@ -212,6 +212,8 @@ fun DrawScope.screenPicture(b: ImageBitmap, where: Offset, w: Float, h: Float, a
 fun Modifier.plainCard(look: GlassLook, light: Boolean, radius: Dp): Modifier { val c = SCHEMES[look.scheme].of(light); val shape = RoundedCornerShape(minOf(radius, 20.dp)); return softShadow(look.shadow / 2, radius).clip(shape).background(Color(c[1] or (0xFF shl 24))).border(1.dp, Color(c[2] or (0xFF shl 24)), shape) }
 /** Falls below the pane only: glass would show a shadow under itself. */
 fun Modifier.softShadow(percent: Int, radius: Dp): Modifier = if (percent == 0) this else drawBehind { val a = percent / 100f * .3f; val r = radius.toPx(); val w = 3.dp.toPx()
+    // One wide ring is enough while the page flies past
+    if (MotionEngine.lean) { drawRoundRect(Color.Black.copy(alpha = a * .5f), Offset(-w, 0f), Size(size.width + w * 2, size.height + w), CornerRadius(r + w), Stroke(w * 2)); return@drawBehind }
     // Rings that begin at the edge, so that nothing has to be cut out below the glass
     for (i in 0 until 4) { val g = w * i + w / 2; drawRoundRect(Color.Black.copy(alpha = a * (1f - i / 4f) * .8f), Offset(-g * .6f, -g * .1f), Size(size.width + g * 1.2f, size.height + g * 1.1f), CornerRadius(r + g), Stroke(w)) } }
 /** A pane of the chosen glass over the wallpaper of the page. [sheen]: the passing light crosses it. */
@@ -305,7 +307,7 @@ fun RoomAir() { val any by remember { androidx.compose.runtime.derivedStateOf { 
 
 /** All wallpapers to choose from, and a picture of the person's own. */
 @Composable
-fun WallChoice(now: String, own: (() -> Unit)?, list: List<Paper> = PAPERS, pick: (String) -> Unit) = androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+fun WallChoice(now: String, own: (() -> Unit)?, list: List<Paper> = PAPERS, pick: (String) -> Unit) = androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp), flingBehavior = rememberGlide()) {
     val o = if (own == null) 0 else 1; items(list.size + o) { i -> val line = Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)); val p = list.getOrNull(i - o); val on = if (p == null) now.startsWith("own:") && now.length > 4 else p.id == now
         androidx.compose.foundation.layout.Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { if (p == null) own?.invoke() else pick(p.id) }, androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp), androidx.compose.ui.Alignment.CenterHorizontally) {
             Box(Modifier.size(124.dp, 78.dp).clip(RoundedCornerShape(16.dp)).then(if (on) line else Modifier), androidx.compose.ui.Alignment.Center) { if (p != null) PaperPicture(p.id, small = true) else { if (on) PaperPicture(now, small = true) else Box(Modifier.fillMaxSize().background(LocalContentColor.current.copy(alpha = .1f))); LineIcon("plus") } }

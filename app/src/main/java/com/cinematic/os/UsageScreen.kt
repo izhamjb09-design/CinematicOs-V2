@@ -104,7 +104,7 @@ fun UsageScreen(apps: List<App>, refresh: Int) {
     val top = apps.maxOfOrNull { time(it.pkg) }?.coerceAtLeast(1L) ?: 1L
     val dayName = SimpleDateFormat("EEE", Locale(if (malay) "ms" else "en"))
 
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp), flingBehavior = rememberGlide()) {
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
@@ -128,7 +128,7 @@ fun UsageScreen(apps: List<App>, refresh: Int) {
         }
         item {
             OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(say("Search apps", "Cari aplikasi")) })
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!weekly, { weekly = false }, { Text(say("Today", "Hari ini")) })
                 FilterChip(weekly, { weekly = true }, { Text(say("7 days", "7 hari")) })
                 listOf(say("Longest used", "Paling lama"), say("Most opened (7 days)", "Paling kerap (7 hari)"),

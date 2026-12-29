@@ -1,7 +1,7 @@
 package com.cinematic.os
 
 /*
- * The rules of the Smart Performance Engine. No Android code here, so every rule can be checked on an ordinary computer.
+ * The rules of the Cinematic Performance Engine. No Android code here, so every rule can be checked on an ordinary computer.
  * What the person chose is never overwritten: battery, memory and rest only lower it for as long as they last.
  */
 
@@ -34,10 +34,14 @@ data class PerfConfig(
     val glass: Boolean = true,
     /** Waiting time of widgets and of wallpaper movement: 0 often, 1 normal, 2 seldom. */
     val widgets: Int = 1, val wall: Int = 1,
-    val background: Boolean = true
+    val background: Boolean = true,
+    /** How lists run on: 0 light, 1 smooth. */
+    val scroll: Int = 1,
+    /** Glass while pages move: 0 light, 1 balanced, 2 always full. */
+    val glassy: Int = 1
 ) {
     fun encode() = "${mode.name};${anim?.name.orEmpty()};${saver.name};" + listOf("auto" to auto.bit, "ram" to ram.bit, "bat" to battery.bit, "rate" to rate.bit, "idle" to idle.bit, "hz" to hz, "low" to low, "strong" to strong, "son" to strongOn.bit,
-        "free" to chargeFree.bit, "vis" to visual.bit, "tell" to tell.bit, "blur" to blur, "glass" to glass.bit, "wid" to widgets, "wall" to wall, "bg" to background.bit).joinToString(",") { "${it.first}=${it.second}" }
+        "free" to chargeFree.bit, "vis" to visual.bit, "tell" to tell.bit, "blur" to blur, "glass" to glass.bit, "wid" to widgets, "wall" to wall, "bg" to background.bit, "scr" to scroll, "gq" to glassy).joinToString(",") { "${it.first}=${it.second}" }
 
     companion object {
         private val Boolean.bit get() = if (this) 1 else 0
@@ -50,7 +54,7 @@ data class PerfConfig(
             val low = num("low", d.low, 10..60)
             return PerfConfig(PerfMode.entries.find { it.name == p.getOrNull(0) } ?: d.mode, AnimLevel.entries.find { it.name == p.getOrNull(1) }, SaverChoice.entries.find { it.name == p.getOrNull(2) } ?: d.saver,
                 on("auto", d.auto), on("ram", d.ram), on("bat", d.battery), on("rate", d.rate), on("idle", d.idle), v["hz"]?.takeIf { it in HZ } ?: 0, low, num("strong", d.strong, 5..30).coerceAtMost(low - 5), on("son", d.strongOn),
-                on("free", d.chargeFree), on("vis", d.visual), on("tell", d.tell), num("blur", d.blur, 0..3), on("glass", d.glass), num("wid", d.widgets, 0..2), num("wall", d.wall, 0..2), on("bg", d.background))
+                on("free", d.chargeFree), on("vis", d.visual), on("tell", d.tell), num("blur", d.blur, 0..3), on("glass", d.glass), num("wid", d.widgets, 0..2), num("wall", d.wall, 0..2), on("bg", d.background), num("scr", d.scroll, 0..1), num("gq", d.glassy, 0..2))
         }
     }
 }
@@ -59,6 +63,8 @@ val HZ = listOf(0, 60, 90, 120)
 /** What the tablet reports right now. */
 data class PerfSigns(val battery: Int = -1, val charging: Boolean = false, val powerSave: Boolean = false, val memory: MemStep = MemStep.OK, val reducedMotion: Boolean = false, val covered: Boolean = false, val resting: Boolean = false)
 
+enum class Glides { SMOOTH, LIGHT }
+
 /** What the screens actually do, after profile, battery, memory and accessibility settings. */
 data class PerfState(val level: AnimLevel = AnimLevel.HIGH, val saving: Boolean = false, val reducedMotion: Boolean = false, val covered: Boolean = false, val step: BatteryStep = BatteryStep.NONE, val memory: MemStep = MemStep.OK,
     /** Most blur allowed now, and whether glass may be drawn with it. */
@@ -66,7 +72,10 @@ data class PerfState(val level: AnimLevel = AnimLevel.HIGH, val saving: Boolean 
     /** How much longer widgets wait between updates, and pictures of moving scenery. */
     val updateFactor: Int = 1, val wallFactor: Int = 1,
     /** Updates the person did not ask for, such as new posters. */
-    val background: Boolean = true) {
+    val background: Boolean = true,
+    val glide: Glides = Glides.SMOOTH,
+    /** Glass while pages move, 0 light, 1 balanced, 2 always full. */
+    val glassy: Int = 1) {
     /** Background scenery keeps moving only when it is visible and allowed. */
     val moving get() = level != AnimLevel.LOW && !reducedMotion && !covered && memory != MemStep.CRITICAL
     val endlessEffects get() = level == AnimLevel.HIGH && !reducedMotion && !covered && memory == MemStep.OK
@@ -101,13 +110,63 @@ fun resolvePerf(c: PerfConfig, s: PerfSigns, step: BatteryStep = batteryStep(c, 
     val often = if (custom) listOf(1, 1, 3)[c.widgets] else if (lite) 3 else 1
     val drift = if (custom) listOf(1, 1, 2)[c.wall] else 1
     return PerfState(level, step != BatteryStep.NONE, s.reducedMotion, s.covered, step, memory,
-        when { calm || step == BatteryStep.STRONG || lite || memory == MemStep.CRITICAL -> 0; custom -> c.blur; c.mode == PerfMode.BALANCED -> 2; else -> 3 },
+        when { calm || step == BatteryStep.STRONG || lite || memory == MemStep.CRITICAL -> 0; custom -> if (c.glassy == 0) minOf(c.blur, 1) else c.blur; c.glassy == 0 -> 1; c.mode == PerfMode.BALANCED -> 2; else -> 3 },
         !(calm || step == BatteryStep.STRONG || lite || memory == MemStep.CRITICAL) && (!custom || c.glass),
         maxOf(often, when (step) { BatteryStep.NONE -> 1; BatteryStep.SAVE -> 3; BatteryStep.STRONG -> 6 }), if (step == BatteryStep.NONE) drift else 2,
-        (!custom || c.background) && !lite && step == BatteryStep.NONE && memory == MemStep.OK)
+        (!custom || c.background) && !lite && step == BatteryStep.NONE && memory == MemStep.OK,
+        if (c.scroll == 0 || lite || step != BatteryStep.NONE) Glides.LIGHT else Glides.SMOOTH, if (lite || step != BatteryStep.NONE || memory != MemStep.OK) 0 else c.glassy)
+}
+
+// ---- Scrolling ----
+
+/** Friction of the smooth run, the speed at which it ends and the fastest start, both in dp a second. It takes about as long as Android's own run and only slows down more evenly. */
+const val GLIDE_DRAG = .62f
+const val GLIDE_END = 24f
+const val GLIDE_MOST = 7200f
+/** From this speed on, in dp a second, the finer glass is left out; it comes back below the second one. */
+const val LEAN_ON = 1500f
+const val LEAN_OFF = 650f
+
+/** The speed of a scroll in dp a second, evened out over some pictures. */
+class ScrollPace {
+    private var speed = 0f; private var last = 0L; private var fast = false
+    fun begin(now: Long) { speed = 0f; last = now - 16; fast = false }
+    /** Whether it is fast now. It becomes fast and slow at different speeds, so it does not switch to and fro. */
+    fun add(dp: Float, now: Long): Boolean { val dt = (now - last).coerceIn(4, 100); last = now; speed += (dp * 1000f / dt - speed) * .3f; fast = if (fast) speed > LEAN_OFF else speed > LEAN_ON; return fast }
+}
+/** Whether the finer glass waits: never at full quality, always while a page moves in the light one or when the tablet does not keep up. */
+fun leanWhile(p: PerfState, fast: Boolean, moving: Boolean, strained: Boolean) = moving && when (p.glassy) { 2 -> false; 0 -> true; else -> fast || strained }
+
+/** Counts the pictures of one scroll. */
+class FrameWatch {
+    private var last = 0L; private var all = 0; private val gaps = ArrayList<Long>()
+    fun begin() { last = 0L; all = 0; gaps.clear() }
+    fun frame(nanos: Long) { if (last > 0) { gaps += nanos - last; all++ }; last = nanos }
+    /** The part of the time in which a picture was missing, in percent; null when the scroll was too short to tell. */
+    fun end(): Int? { if (all < 20) return null
+        // The screen's own beat is the shortest gap that really came, and at least 60 a second: a tablet that keeps its screen at 60 Hz is not called slow for it
+        val beat = minOf(gaps.sorted()[gaps.size / 20].toDouble(), 1e9 / 59).coerceAtLeast(1e9 / 165); val due = gaps.sumOf { Math.round(it / beat).coerceAtLeast(1) }; return ((due - all) * 100 / due).toInt().coerceIn(0, 100) }
+}
+/** Three poor scrolls in a row ask for lighter glass, six good ones take it back. */
+class StrainJudge(var strained: Boolean = false) {
+    private var poor = 0; private var good = 0
+    /** True when the judgement changed. */
+    fun add(missing: Int): Boolean { if (missing > 30) { poor++; good = 0 } else if (missing < 12) { good++; poor = 0 }
+        if (!strained && poor >= 3) { strained = true; return true }; if (strained && good >= 6) { strained = false; good = 0; return true }; return false }
 }
 
 // ---- Refresh rate ----
+
+enum class RateStatus { ACTIVE, ASKED, LIMITED, UNSUPPORTED, FREE, UNKNOWN }
+/** What may be said about the refresh rate. "Active" only from a measurement. [measured] null: not measured yet. */
+fun rateStatus(wish: RateWish, rates: List<Int>, measured: Float?): RateStatus = when {
+    rates.isEmpty() -> RateStatus.UNKNOWN
+    wish.why == RateWish.Why.UNSUPPORTED -> RateStatus.UNSUPPORTED
+    wish.hz == 0 -> if (measured == null) RateStatus.UNKNOWN else RateStatus.FREE
+    measured == null -> RateStatus.ASKED
+    measured >= wish.hz * .94f -> RateStatus.ACTIVE
+    else -> RateStatus.LIMITED
+}
 
 /** What is asked of the screen. [hz] 0 leaves the choice to the tablet. */
 data class RateWish(val hz: Int, val why: Why) { enum class Why { CHOSEN, TOUCH, REST, SAVER, MODE, LEFT_ALONE, UNSUPPORTED } }

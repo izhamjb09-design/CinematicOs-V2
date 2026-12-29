@@ -204,7 +204,7 @@ fun NearbyScreen(store: HubStore) {
     val bonded = if (allowed) bondedDevices(context) else emptyList()
     val devices = (bonded.map { it.address to (it to bt.found[it.address]?.second) } +
         bt.found.filterKeys { a -> bonded.none { it.address == a } }.map { it.key to it.value }).map { it.second }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), flingBehavior = rememberGlide()) {
         item {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(say("Search devices", "Cari peranti")) })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,7 +248,7 @@ fun BluetoothScreen(store: HubStore) {
     var text by remember { mutableStateOf("") }
     bt.tick
     val adapter = adapterOf(context)
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), flingBehavior = rememberGlide()) {
         item { HubCard { Heading("Bluetooth: " + if (adapter?.isEnabled == true) say("ON", "HIDUP") else say("OFF", "MATI"))
             Text(say("Android does not let apps switch Bluetooth, or connect and disconnect audio devices. Those actions open Android settings.",
                 "Android tidak membenarkan aplikasi menghidupkan Bluetooth, atau menyambung dan memutuskan peranti audio. Tindakan itu membuka tetapan Android."))

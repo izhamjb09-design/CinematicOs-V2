@@ -48,7 +48,7 @@ fun AircondPicker(apps: List<App>, open: (App) -> Unit, more: () -> Unit) = Dial
                 Row(verticalAlignment = Alignment.CenterVertically) { Text(say("Aircond app", "App aircond"), Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.titleLarge); IconButton({ close() }, Modifier.semantics { contentDescription = say("Close", "Tutup") }) { LineIcon("close") } }
                 val others = remember(apps) { val own = DOOR_APPS.values.flatten(); apps.filter { it.pkg !in own }.sortedWith(compareByDescending<App> { it.pkg == k.pkg }.thenByDescending { HOMELY.containsMatchIn(it.pkg) || HOMELY.containsMatchIn(it.name) }.thenBy { it.name.lowercase() }) }
                 @Composable fun head(t: String) = Text(t, Modifier.padding(start = 6.dp, top = 12.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                LazyColumn(Modifier.weight(1f, wide)) {
+                LazyColumn(Modifier.weight(1f, wide), flingBehavior = rememberGlide()) {
                     item { head(say("Controls without opening the app", "Kawal tanpa membuka app")) }
                     items(DOORS) { d -> Choice(d.label, if (ClimateLink.has(d)) say("Key saved, ready to use", "Kunci disimpan, sedia diguna") else say("Needs a key once", "Perlu kunci sekali"), k.door == d, apps.find { it.pkg in DOOR_APPS.getValue(d) }, DOOR_COLOUR.getValue(d)) { ClimateLink.choose(d) } }
                     item { Choice(say("None", "Tiada"), say("Demo, nothing is sent", "Demo, tiada isyarat dihantar"), k.door == Door.NONE, null, DOOR_COLOUR.getValue(Door.NONE)) { ClimateLink.choose(Door.NONE) } }
@@ -80,7 +80,7 @@ private fun KeyDialog(d: Door, close: () -> Unit) {
     AlertDialog(close, title = { Text(d.label) }, text = {
         KeepFullScreen()
         // While the keyboard is up the steps make room, so that the buttons stay in sight
-        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState(), flingBehavior = rememberGlide()), Arrangement.spacedBy(10.dp)) {
             if (!writing) Text(help(d), style = MaterialTheme.typography.bodyMedium)
             d.keys.forEachIndexed { i, n -> val open = n.endsWith("ddress")
                 OutlinedTextField(typed[i], { v -> typed = typed.toMutableList().also { it[i] = v.replace("\n", "").take(600) } }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) writing = true }, label = { Text(n) }, singleLine = true, visualTransformation = if (open) VisualTransformation.None else PasswordVisualTransformation(),

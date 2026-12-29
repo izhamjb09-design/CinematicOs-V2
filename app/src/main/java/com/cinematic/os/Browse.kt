@@ -86,7 +86,7 @@ fun AppPicker(title: String, apps: List<App>, chosen: (App) -> Boolean, toggle: 
                 }
                 SearchField(query, { query = it }, tr("Search apps"))
                 LazyVerticalGrid(GridCells.Adaptive(220.dp), Modifier.heightIn(max = 440.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberGlide()) {
                     items(apps.filter { it.name.contains(query.trim(), true) }, key = { it.pkg }) { app ->
                         val on = chosen(app)
                         Surface({ toggle(app) }, shape = RoundedCornerShape(Radius.small),
@@ -279,7 +279,7 @@ fun ShowBrowser(sources: List<Source>, watch: Set<String>, apps: List<App>, open
         }
         if (watch.isNotEmpty()) {
             Text(tr("Watchlist"), style = MaterialTheme.typography.titleLarge)
-            LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberGlide()) {
                 items(watch.sorted()) { InputChip(true, { toggle(it) }, { Text(it) }, trailingIcon = { LineIcon("close", size = 14.dp) }) }
             }
         }

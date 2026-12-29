@@ -1,6 +1,5 @@
 package com.cinematic.os
 
-import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -14,13 +13,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
-/** Lists run on after the finger lets go exactly as everywhere else in Android. */
-@Composable
-fun rememberGlide(): FlingBehavior = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
 
 /** True while a page scrolls. Moving scenery behind it waits, so every frame goes to the list. */
-var scrolling by mutableStateOf(false)
-    private set
+val scrolling get() = paged || MotionEngine.live
+private var paged by mutableStateOf(false)
 
 /** Nobody has touched the launcher for a while: scenery draws fewer pictures and the screen leaves its fastest rate. */
 var resting by mutableStateOf(false)
@@ -58,8 +54,8 @@ fun rememberSlowLoop(millis: Int, on: Boolean): State<Float>? {
 
 @Composable
 fun QuietWhile(moving: () -> Boolean) {
-    LaunchedEffect(Unit) { snapshotFlow { moving() }.collect { scrolling = it } }
-    DisposableEffect(Unit) { onDispose { scrolling = false } }
+    LaunchedEffect(Unit) { snapshotFlow { moving() }.collect { paged = it } }
+    DisposableEffect(Unit) { onDispose { paged = false } }
 }
 
 fun Modifier.smoothScroll(given: androidx.compose.foundation.ScrollState? = null): Modifier = composed {

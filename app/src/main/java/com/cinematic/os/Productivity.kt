@@ -7,9 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -45,7 +42,7 @@ fun NotesPanel(raw: String, defaultColor: Long, update: ((String) -> String) -> 
     }) { Text(say("+ New note", "+ Nota baharu")) }
     OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(say("Search", "Cari")) })
     val shown = notes(raw).filter { it.text.contains(search, true) }.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.id })
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), flingBehavior = rememberGlide()) {
         if (shown.isEmpty()) item { Text(say("No notes.", "Tiada nota.")) }
         items(shown, key = { it.id }) { note ->
             // Local text keeps the cursor steady while each change is saved
@@ -126,7 +123,7 @@ fun PinPanel(raw: String, apps: List<App>, update: ((String) -> String) -> Unit,
     TextButton({ editing = !editing }) { Text(if (editing) say("Done", "Selesai") else say("Edit shortcuts", "Ubah pintasan")) }
     if (!editing) {
         val categories = saved.map { it.category }.filter { it.isNotBlank() }.distinct()
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf("") + categories).forEach { FilterChip(category == it, { category = it }, { Text(it.ifEmpty { say("All", "Semua") }) }) }
         }
         val current = if (category in categories) category else ""
@@ -184,48 +181,6 @@ fun PinPanel(raw: String, apps: List<App>, update: ((String) -> String) -> Unit,
                     AppIcon(app, null, 32.dp); Text("+ ${app.name}")
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun TaskSwitcher(recent: List<App>, depth: Int, open: (App) -> Unit, remove: (String) -> Unit, clear: () -> Unit, close: () -> Unit) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = .76f), contentColor = MaterialTheme.colorScheme.onBackground) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(say("3D Task Switcher", "Penukar Tugas 3D"), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                TextButton(clear) { Text(say("Clear all", "Padam semua")) }
-                TextButton(close) { Text(tr("Close")) }
-            }
-            if (recent.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(say("No recent apps. Open an app first.", "Tiada aplikasi terkini. Buka aplikasi dahulu."))
-            } else {
-                val pager = rememberPagerState { recent.size }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val card = if (maxWidth < 420.dp) maxWidth * .75f else 300.dp
-                    HorizontalPager(pager, Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = (maxWidth - card) / 2),
-                        pageSize = PageSize.Fixed(card), verticalAlignment = Alignment.CenterVertically) { page ->
-                        val app = recent[page]
-                        Card(Modifier.fillMaxWidth().padding(8.dp).heightIn(max = 260.dp).graphicsLayer {
-                            val off = (pager.currentPage - page) + pager.currentPageOffsetFraction
-                            rotationY = off.coerceIn(-1f, 1f) * depth * .7f
-                            val s = 1f - off.absoluteValue.coerceAtMost(2f) * depth / 500f
-                            scaleX = s; scaleY = s
-                            alpha = 1f - off.absoluteValue.coerceAtMost(3f) * .2f
-                            cameraDistance = 14f * density
-                        }.clickable { open(app) }) {
-                            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                AppIcon(app, null, 72.dp)
-                                Text(app.name, style = MaterialTheme.typography.titleMedium)
-                                TextButton({ remove(app.pkg) }) { Text(say("Remove card", "Buang kad")) }
-                            }
-                        }
-                    }
-                }
-            }
-            Text(say("Shows apps opened from this launcher. Android does not let a launcher close other apps.",
-                "Aplikasi yang dibuka dari launcher ini. Android tidak benarkan launcher menutup aplikasi lain."), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

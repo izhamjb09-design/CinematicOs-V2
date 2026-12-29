@@ -52,7 +52,7 @@ fun SystemCenter(apps: List<App>, close: () -> Unit) {
             }
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(say("Search system information", "Cari maklumat sistem")) })
-            Row(Modifier.padding(vertical = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(vertical = 8.dp).horizontalScroll(rememberScrollState(), flingBehavior = rememberGlide()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 names.forEachIndexed { i, name -> FilterChip(module == i && query.isBlank(), { module = i; query = "" }, { Text(name) }) }
             }
             if (query.isNotBlank()) SearchResults(query.trim(), refresh)
@@ -72,7 +72,7 @@ fun SystemCenter(apps: List<App>, close: () -> Unit) {
 @Composable
 fun CardGrid(content: LazyGridScope.() -> Unit) {
     LazyVerticalGrid(GridCells.Adaptive(300.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp), content = content)
+        verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp), content = content, flingBehavior = rememberGlide())
 }
 
 fun LazyGridScope.wide(content: @Composable () -> Unit) = item(span = { GridItemSpan(maxLineSpan) }) { content() }
