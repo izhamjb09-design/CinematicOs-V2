@@ -130,6 +130,10 @@ private class Paint9(val light: Boolean, val ground: Color, val accent: Color)
 private fun rememberPaint(id: String): Paint9 { val s = MaterialTheme.colorScheme; val top = LocalThemeTop.current; val light = s.background.luminance() > .5f
     return remember(id, light, top, s.primary) { if (id != "theme") Paint9(light, top, s.primary) else if (top.luminance() > .4f) Paint9(false, lerp(s.primary, Color.Black, .55f), lerp(s.primary, Color.White, .35f)) else Paint9(false, top, s.primary) } }
 private fun DrawScope.drawn(id: String, p: Paint9) = if (id == "theme") themePaper(p.ground, p.accent, p.light) else skinPaper(id, p.light)
+/** The wallpaper as it is, for the edge of clear glass. A drawn one is drawn into a picture once. */
+@Composable
+fun rememberSharp(id: String): ImageBitmap? { if (id !in DRAWN) return rememberPaper(id, Part.FULL); val p = rememberPaint(id); val skin = CinematicThemeEngine.now; val v = LocalView.current.rootView; val d = LocalContext.current.resources.displayMetrics; val wide = (if (v.width > 0) v.width else d.widthPixels) / 2; val high = (if (v.height > 0) v.height else d.heightPixels) / 2
+    return remember(id, p, skin, wide, high) { ImageBitmap(wide, high).also { b -> androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(d.density / 2), androidx.compose.ui.unit.LayoutDirection.Ltr, Canvas(b), Size(wide.toFloat(), high.toFloat())) { drawn(id, p) } } } }
 @Composable
 fun rememberSoft(id: String, veil: Color): ImageBitmap? { if (id in DRAWN) { val p = rememberPaint(id); val skin = CinematicThemeEngine.now
         return remember(id, p, skin) { ImageBitmap(200, 125).also { b -> androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, Canvas(b), Size(200f, 125f)) { drawn(id, p) } } } }
@@ -172,7 +176,7 @@ fun WallPage(id: String, modifier: Modifier = Modifier, /** Dark also under the 
     val light = !night && MaterialTheme.colorScheme.background.luminance() > .5f; val v = if (night) Color(0x1F15121A) else if (id in DRAWN) Color.Transparent else veil(light); val go = alive() && !night; val lively = LocalLook.current.live == 2
     Box(modifier.fillMaxSize().clipToSize().background(if (night) Color(0xFF564F4B) else MaterialTheme.colorScheme.background)) {
         val part = LocalLook.current.through / 100f; PaperPicture(id, Modifier.drift(go, if (lively) 46_000 else 92_000)); if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
-        val sharp = if (LocalLook.current.kind == GlassKind.CLEAR) rememberPaper(id, Part.FULL) else null
+        val sharp = if (LocalLook.current.kind == GlassKind.CLEAR) rememberSharp(id) else null
         CompositionLocalProvider(LocalAir provides false, LocalBehind provides rememberSoft(id, v), LocalSharp provides remember(sharp) { sharp?.let { Behind(it, false) } }) { SheenClock(); content() }
     }
 }
@@ -217,7 +221,7 @@ fun Modifier.crystal(size: Dp, tone: Tone = Tone.FOLLOW, kind: GlassKind? = null
     val ground = MaterialTheme.colorScheme.background; val p = rememberPane(t, kind ?: LocalLook.current.kind); val soft = LocalBehind.current; val screen = LocalView.current.rootView
     var where by remember { mutableStateOf(Offset.Zero) }; val shape = RoundedCornerShape(radius); val brush = remember(p) { p.brush() }; val show = p.blurred && soft != null; val clear = (kind ?: look.kind) == GlassKind.CLEAR; val air = LocalAir.current
     (if (show || sheen) Modifier.onGloballyPositioned { val p = it.positionInRoot(); if (!scrolling || (p - where).getDistanceSquared() > GLASS_STEP) where = p } else Modifier).softShadow(look.shadow, radius).clip(shape).drawBehind {
-        if (show) { screenPicture(soft!!, where, screen.width.toFloat(), screen.height.toFloat()); if (look.through < 100) drawRect(ground.copy(alpha = 1f - look.through / 100f)) } else if (clear) drawRect(if (t.light) Color(0x2EFFFFFF) else if (sheen) Color(0x6612121E) else Color(0x38121018)) else if (soft == null && air) drawRect(if (t.light) Color(0x59F4F1EE) else Color(0x4D141722)) else if (soft == null) drawRect(if (t.light) Color(0xB8F4F1EE) else Color(0xB81B1E2C))
+        if (show) { screenPicture(soft!!, where, screen.width.toFloat(), screen.height.toFloat()); if (look.through < 100) drawRect(ground.copy(alpha = 1f - look.through / 100f)) } else if (clear) drawRect(if (t.light) Color(0x2EFFFFFF) else if (look.skin == Skin.IOS) Color(0x1F14121A) else if (sheen) Color(0x6612121E) else Color(0x38121018)) else if (soft == null && air) drawRect(if (t.light) Color(0x59F4F1EE) else Color(0x4D141722)) else if (soft == null) drawRect(if (t.light) Color(0xB8F4F1EE) else Color(0xB81B1E2C))
         drawRect(brush)
     }.then(if (clear) Modifier.lens(radius) else Modifier).drawWithContent { drawContent(); if (clear) clearRim(radius.toPx(), t.light, p.shine) else rim(p, radius.toPx())
         if (sheen && Sheen.at >= 0f) { val x = (Sheen.at * 1.5f - .25f) * screen.width - where.x; val w = 90.dp.toPx(); if (x > -w && x < this.size.width + w) drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .13f), Color.Transparent), Offset(x - w, 0f), Offset(x + w, w * .5f))) } }

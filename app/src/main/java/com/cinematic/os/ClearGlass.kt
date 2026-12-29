@@ -59,6 +59,30 @@ private val RINGS = floatArrayOf(1f, .26f, .62f, .36f, .3f, .55f)
 private fun ring(size: Size, radius: Float, width: Float) = Path().apply { fillType = PathFillType.EvenOdd; addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius)))
     val r = (radius - width).coerceAtLeast(0f); if (size.width > width * 2 && size.height > width * 2) addRoundRect(RoundRect(width, width, size.width - width, size.height - width, CornerRadius(r))) }
 
+/**
+ * The rounded edge of thick clear glass, for iOS 27. The nearer to the rim, the further inside the pane lies what is seen there, so lines of the wallpaper turn
+ * round before they reach it. Drawn as a fine net over the edge only; the middle is the page itself. Works from Android 10 on, without a shader of its own.
+ */
+private const val DEEP = 9
+private fun DrawScope.melt(b: Behind, mesh: Melt, where: Offset, w: Float, h: Float) {
+    val p = b.picture; val s = maxOf(w / p.width, h / p.height) * Tilt.room; var x = (w - p.width * s) / 2 + w * Tilt.dx; var y = (h - p.height * s) / 2 + h * Tilt.dy; var sx = s; var sy = s; var part = 1f
+    if (b.home) { val at = Room.place(p.width, p.height, w, h); x = at[0]; y = at[1] - Room.scroll().coerceAtMost(h * 3) * .3f; sx = at[2] / p.width; sy = at[3] / p.height; part = 1f - Room.part(density) }
+    if (part <= .02f) return; val maxX = p.width - 1f; val maxY = p.height - 1f
+    for (i in 0 until mesh.from.size / 2) { mesh.seen[i * 2] = ((mesh.from[i * 2] + where.x - x) / sx).coerceIn(0f, maxX); mesh.seen[i * 2 + 1] = ((mesh.from[i * 2 + 1] + where.y - y) / sy).coerceIn(0f, maxY) }
+    val paint = mesh.paint(p); val c = drawContext.canvas.nativeCanvas
+    for (k in 0 until DEEP) { paint.alpha = (255 * part * (1f - (k / DEEP.toFloat()).let { it * it * it })).toInt(); c.drawVertices(android.graphics.Canvas.VertexMode.TRIANGLE_STRIP, mesh.at.size, mesh.at, 0, mesh.seen, 0, null, 0, mesh.order, k * mesh.strip, mesh.strip, paint) }
+}
+/** The net for one size of pane. */
+private class Melt(size: Size, radius: Float, width: Float) {
+    private val round = 10; private val n = 4 * (round + 1); val strip = (n + 1) * 2; val at = FloatArray(n * (DEEP + 1) * 2); val from = FloatArray(at.size); val seen = FloatArray(at.size); val order = ShortArray(strip * DEEP); private var kept: ImageBitmap? = null; private val brush = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    fun paint(p: ImageBitmap) = brush.also { if (kept !== p) { kept = p; it.shader = android.graphics.BitmapShader(p.asAndroidBitmap(), android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP) } }
+    init { val r = radius.coerceAtLeast(1f)
+        for (i in 0 until n) { val corner = i / (round + 1); val a = ((corner + (i % (round + 1)) / round.toFloat()) * Math.PI / 2).toFloat(); val nx = kotlin.math.cos(a); val ny = kotlin.math.sin(a)
+            val cx = if (corner == 0 || corner == 3) size.width - r else r; val cy = if (corner < 2) size.height - r else r
+            for (k in 0..DEEP) { val u = k / DEEP.toFloat(); val d = width * u * u; val bow = 1f - d / width; val into = d + width * 1.5f * (1f - kotlin.math.sqrt((1f - bow * bow).coerceAtLeast(0f))); val j = (k * n + i) * 2
+                at[j] = cx + nx * (r - d); at[j + 1] = cy + ny * (r - d); from[j] = cx + nx * (r - into); from[j + 1] = cy + ny * (r - into) } }
+        for (k in 0 until DEEP) for (i in 0..n) { order[k * strip + i * 2] = (k * n + i % n).toShort(); order[k * strip + i * 2 + 1] = ((k + 1) * n + i % n).toShort() } }
+}
 /** Draws the bent edge. [where] is the pane's place on the screen of [w] by [h]. */
 private fun DrawScope.bend(b: Behind, rings: List<Pair<Path, Float>>, where: Offset, w: Float, h: Float) {
     val p = b.picture; val s = maxOf(w / p.width, h / p.height) * Tilt.room; var x: Float; var y: Float; var iw = p.width * s; var ih = p.height * s; var part = 1f
@@ -73,12 +97,17 @@ fun Modifier.lensOn(b: Behind, radius: Dp, width: Dp = 14.dp): Modifier = compos
     if (!LocalPerf.current.glass || LocalPerf.current.level == AnimLevel.LOW) return@composed this
     var where by remember { mutableStateOf(Offset.Unspecified) }; val screen = LocalView.current.rootView
     onGloballyPositioned { where = it.positionInRoot() }.drawWithCache {
+        if (CinematicThemeEngine.now == Skin.IOS) { val r = minOf(radius.toPx(), size.minDimension / 2); val net = Melt(size, r, minOf(width.toPx() * 1.7f, r, size.minDimension * .46f).coerceAtLeast(1f)); return@drawWithCache onDrawBehind { if (where != Offset.Unspecified) melt(b, net, where, screen.width.toFloat(), screen.height.toFloat()) } }
         val e = minOf(width.toPx(), size.minDimension * .3f); val r = minOf(radius.toPx(), size.minDimension / 2); val rings = List(3) { ring(size, r, e * RINGS[it * 2]) to RINGS[it * 2 + 1] }
         onDrawBehind { if (where != Offset.Unspecified) bend(b, rings, where, screen.width.toFloat(), screen.height.toFloat()) }
     }
 }
 /** The light on clear glass: a fine line all around, bright at the top left and at the bottom right. */
 fun DrawScope.clearRim(radius: Float, light: Boolean, shine: Float = 1f) { val r = minOf(radius, size.minDimension / 2); val one = 1.dp.toPx()
+    if (CinematicThemeEngine.now == Skin.IOS) { fun line(inset: Float, wide: Float, brush: Brush) = drawRoundRect(brush, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), CornerRadius((r - inset).coerceAtLeast(0f)), style = Stroke(wide))
+        // A dark hair line, a bright one that is strongest above and below, and a soft glow inside it
+        line(one * .3f, one * .6f, SolidColor(Color.Black.copy(alpha = if (light) .14f else .34f))); line(one * 3f, one * 4f, Brush.verticalGradient(listOf(Color.White.copy(alpha = .10f), Color.White.copy(alpha = .02f), Color.White.copy(alpha = .08f))))
+        line(one * 1.1f, one, Brush.linearGradient(0f to Color.White.copy(alpha = .34f + .42f * shine), .22f to Color.White.copy(alpha = .5f), .5f to Color.White.copy(alpha = .16f), .78f to Color.White.copy(alpha = .3f), 1f to Color.White.copy(alpha = .28f + .4f * shine))); return }
     drawRoundRect(Color.Black.copy(alpha = if (light) .10f else .22f), size = size, cornerRadius = CornerRadius(r), style = Stroke(one * .7f))
     drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = .30f + .45f * shine), .3f to Color.White.copy(alpha = .22f), .7f to Color.White.copy(alpha = .16f), 1f to Color.White.copy(alpha = .18f + .32f * shine)), Offset(one, one), Size(size.width - 2 * one, size.height - 2 * one), CornerRadius((r - one).coerceAtLeast(0f)), style = Stroke(1.25.dp.toPx())) }
 
@@ -118,14 +147,14 @@ fun Modifier.thinGlass(radius: Dp, on: Boolean = false): Modifier = clip(Rounded
 /** A choice or an action on glass, for pages with a wallpaper or a film behind. */
 @Composable
 fun GlassChip(text: String, on: Boolean = false, icon: String? = null, press: () -> Unit) { val t = tintOf(Tone.FOLLOW); val classic = LocalLook.current.classic; val main = MaterialTheme.colorScheme.primary
-    Row(Modifier.height(44.dp).crystal(22.dp).drawBehind { if (on) drawRect(if (classic) main.copy(alpha = .3f) else if (t.light) Color(0xB3FFFFFF) else Color(0x4DFFFFFF)) }.clickable(onClick = press).semantics { selected = on; role = Role.Button }.padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (icon != null) LineIcon(icon, t.ink, 17.dp); Say(text, 15, t.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium) } }
+    Row(Modifier.height(44.dp).crystal(22.dp).drawBehind { if (on) drawRect(if (classic) main.copy(alpha = .3f) else if (CinematicThemeEngine.mark != null) CinematicThemeEngine.face else if (t.light) Color(0xB3FFFFFF) else Color(0x4DFFFFFF)) }.clickable(onClick = press).semantics { selected = on; role = Role.Button }.padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (icon != null) LineIcon(icon, t.ink, 17.dp); Say(text, 15, t.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Medium) } }
 
 // ---- The name of a movie app, in its own colour ----
 
 private val APP_INK = mapOf("Netflix" to 0xFFFF5A62, "Viu" to 0xFFFFC93A, "iQIYI" to 0xFF3FE07A, "bilibili" to 0xFF4FCDF5, "YouTube" to 0xFFFF6060)
 /** Colours of the best-known services; for every other app the strongest colour of its own icon. */
 @Composable
-fun appInk(name: String, app: App?): Color = APP_INK.entries.firstOrNull { it.key.equals(name, true) }?.let { Color(it.value) } ?: if (app == null) Color.White else remember(app.pkg, app.icon) { runCatching { val b = app.icon.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }; val s = Bitmap.createScaledBitmap(b, 32, 32, true); val a = IntArray(1024); s.getPixels(a, 0, 32, 0, 0, 32, 32); Color(strongColour(a)) }.getOrDefault(Color.White) }
+fun appInk(name: String, app: App?): Color = if (CinematicThemeEngine.now == Skin.NOTHING) Color.White else APP_INK.entries.firstOrNull { it.key.equals(name, true) }?.let { Color(it.value) } ?: if (app == null) Color.White else remember(app.pkg, app.icon) { runCatching { val b = app.icon.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }; val s = Bitmap.createScaledBitmap(b, 32, 32, true); val a = IntArray(1024); s.getPixels(a, 0, 32, 0, 0, 32, 32); Color(strongColour(a)) }.getOrDefault(Color.White) }
 /** The ground of the movie app button. It goes with the style of the tabs above: 0 icons, 1 glass, 2 large words, 3 neon. */
 fun Modifier.pillGround(style: Int, ink: Color): Modifier = when (style) {
     0 -> clip(RoundedCornerShape(24.dp)).drawWithContent { drawRect(Color(0xE012151F)); drawContent(); drawRoundRect(Color.White.copy(alpha = .26f), cornerRadius = CornerRadius(size.height / 2), style = Stroke(1.dp.toPx())) }

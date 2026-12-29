@@ -107,7 +107,7 @@ fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /
         val ink = dressed?.second ?: if (pack != 11 && paper.luminance() > .45f) Color(0xFF22252B) else Color.White
         val width = size * look.ratio
         val shape = look.corner(size)
-        if (pack == 12 && skin == Skin.ORIGINAL) { ClearIcon(app, width, size, size / 2 * (look.round.coerceIn(0, 100) / 100f), modifier.semantics(mergeDescendants = true) { label?.let { contentDescription = it } }); return }
+        if (pack == 12 && skin == Skin.ORIGINAL || skin == Skin.IOS && look.name != 1) { ClearIcon(app, width, size, size / 2 * (look.round.coerceIn(0, 100) / 100f), modifier.semantics(mergeDescendants = true) { label?.let { contentDescription = it } }); return }
         val fill = remember(paper) { if (pack == 11) SolidColor(paper) else if (pack >= 12) Brush.linearGradient(listOf(lerp(paper, Color.White, .35f).copy(alpha = .8f), paper.copy(alpha = .64f), lerp(paper, Color.White, .2f).copy(alpha = .72f))) else Brush.verticalGradient(listOf(lerp(paper, Color.White, .1f), paper, lerp(paper, Color.Black, .1f))) }
         Box(modifier.size(width, size).clip(shape).background(dressed?.first ?: fill).then(if (skin == Skin.NOTHING) Modifier.border(1.dp, Color.White.copy(alpha = .3f), shape) else if (pack >= 12 && skin == Skin.ORIGINAL || skin == Skin.IOS) Modifier.drawWithContent { drawContent(); glassEdge(look.round / 100f) } else Modifier.border(1.dp, Color.White.copy(alpha = .12f), shape))
             .semantics(mergeDescendants = true) { label?.let { contentDescription = it } }, Alignment.Center) {

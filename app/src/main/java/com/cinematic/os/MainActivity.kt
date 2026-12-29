@@ -508,7 +508,7 @@ class MainActivity : ComponentActivity() {
         val sliding = Modifier.passes(look.way("tab"), side) { pass.value }.graphicsLayer { translationX = slide.value; alpha = (1f - kotlin.math.abs(slide.value) / (size.width * .3f).coerceAtLeast(1f)).coerceIn(0f, 1f) }
         val facts = rememberAppFacts(shown, prefs.details == 1)
         val clearGlass = !look.classic && look.kind == GlassKind.CLEAR; val roomBehind = clearGlass && tab == "Home" && mods.room && isRoom(look.home); val paperBehind = if (!clearGlass || roomBehind) null else when (tab) { "Home" -> look.home.takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }
-        val seen = if (roomBehind) roomPicture() else paperBehind?.let { rememberPaper(it, Part.FULL) }; val sharp = remember(seen, roomBehind) { seen?.let { Behind(it, roomBehind) } }
+        val seen = if (roomBehind) roomPicture() else paperBehind?.let { rememberSharp(it) }; val sharp = remember(seen, roomBehind) { seen?.let { Behind(it, roomBehind) } }
         // The blurred wallpaper for all glass on this page. Films, songs and the Kids page change behind it, so there the glass is only thinner
         val paperNow = when (tab) { "Home" -> (if (isRoom(look.home)) look.bed else look.home).takeIf { mods.room }; "Apps", "Gaming" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
         val soft = if (look.classic || paperNow == null) null else if (isRoom(paperNow)) roomSoft(paperNow) else rememberSoft(paperNow, dim); SideEffect { softNow.value = soft }

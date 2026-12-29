@@ -310,6 +310,17 @@ adb shell input keyevent 223; sleep 75; film gb 9; adb shell input keyevent 224;
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell input keyevent 223; sleep 75; film gc 8; adb shell input keyevent 224; wait; film2 gc; foc otherapp; shot n4 0
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 5; adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 75; adb shell input keyevent 224; sleep 3; foc pin; shot n5 0; adb shell input swipe 640 700 640 150 250; sleep 2; adb shell input text 1234; adb shell input keyevent 66; sleep 7; look; has "Home after the PIN" "Utama"; shot n6 0; adb shell locksettings clear --old 1234; adb shell svc power stayon true
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v92 ]; then
+seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 150 650 150 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+out(){ for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan\|Personalisasi" /tmp/u.xml || break; done; }
+wear(){ press Tetapan 0 3; if [ -z "$SKIN" ]; then press Personalisasi 0 2; press "Tema OS" 0 3; else seek3 "Tema OS"; fi; press "$1" 0 5; [ "$1" = "CinematicOS Original" ] && SKIN= || SKIN=1; out; }
+walk(){ tab Utama; adb shell input keyevent HOME; sleep 2; shot $1_home 0; adb shell input swipe 1000 650 1000 250 500; shot $1_home2 1; adb shell input keyevent HOME; sleep 1; tab Filem; shot $1_mv 6; tab Kids; shot $1_kd 3; tab Muzik; shot $1_mu 4; adb shell input swipe 1000 700 1000 250 500; shot $1_mu2 1; tab Permainan; shot $1_ga 3; tab Aplikasi; shot $1_ap 3
+ adb shell input swipe 1100 5 1100 430 700; sleep 2; shot $1_cc 0; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; adb shell input swipe 200 5 200 430 700; sleep 2; shot $1_no 0; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1; press Tetapan 0 3; shot $1_set 0; out; }
+sleep 9; for i in 1 2; do adb shell "cmd notification post -S bigtext -t 'Hanif $i' n$i 'Jom tengok filem malam ni pukul sembilan di rumah.'"; done
+for k in "d:iOS 27" "c:Nothing OS" "b:One UI 8"; do n=${k%%:*}; echo "LQ 330 $n"; wear "${k#*:}"; walk $n; done
+styles(){ for s in Pembaris Kapsul Gelombang Dail Kaset Neon Titik; do press Tetapan 0 3; seek3 "Muzik"; look; xy=$(pos "Gaya bar.*|Gaya pemain.*|Bar kawalan.*"); adb shell input tap $xy; sleep 2; press "$s" 0 2; out; tab Muzik; shot $1_$s 1; done; }
+styles b; wear "iOS 27"; press Tetapan 0 3; seek3 "Tema OS"; seek3x(){ :; }; press "Cerah atau gelap, .*" 0 2; press "Cerah" 0 4; out; tab Aplikasi; shot l_ap 2; tab Utama; shot l_home 2; tab Muzik; shot l_mu 2; wear "CinematicOS Original"; walk e
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v90 ] || [ "$FOCUS" = v90b ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 1280x800 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }

@@ -104,7 +104,7 @@ import kotlinx.coroutines.withContext
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 private val SIGNAL = Color(0xFF2F7FE6)
-private val GREEN = Color(0xFF34C759)
+private val GREEN get() = CinematicThemeEngine.good
 private val SKY = Color(0xFF55A2FF)
 /** Keys only HarmonyOS may switch; a press shows their state and the way to its page. */
 private val SYSTEM_KEYS = setOf("plane", "location", "hotspot", "eye")

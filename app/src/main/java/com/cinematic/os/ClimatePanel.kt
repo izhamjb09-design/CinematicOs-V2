@@ -59,7 +59,7 @@ private val lit = Shadow(Color(0x99000000), Offset(0f, 2f), 14f)
 /** Words that stand on the picture itself. */
 @Composable
 private fun Lit(text: String, size: Number, weight: FontWeight = FontWeight.Medium, modifier: Modifier = Modifier, tight: Float = 0f) { val s = with(LocalDensity.current) { size.toFloat().dp.toSp() }
-    Text(text, modifier, Color.White, maxLines = 1, softWrap = false, style = TextStyle(fontSize = s, lineHeight = s * 1.12f, fontWeight = weight, letterSpacing = s * tight, fontFeatureSettings = "tnum", shadow = lit, platformStyle = PlatformTextStyle(includeFontPadding = false))) }
+    Text(text, modifier, Color.White, maxLines = 1, softWrap = false, style = TextStyle(fontSize = s, lineHeight = s * 1.12f, fontWeight = weight, letterSpacing = s * tight, fontFamily = if (size.toFloat() >= 30f) CinematicThemeEngine.dots else null, fontFeatureSettings = "tnum", shadow = lit, platformStyle = PlatformTextStyle(includeFontPadding = false))) }
 @Composable
 private fun LitIcon(name: String, size: Dp, line: Float = 1.8f) = Box { Box(Modifier.offset(y = 1.5.dp)) { ModIcon(name, size, Color(0x73000000), line + .5f) }; ModIcon(name, size, Color.White, line) }
 
@@ -144,7 +144,7 @@ fun ClimatePanel(tone: Tone, high: Dp) {
                 Lead("wind", "Air Flow", open == "air", t) { flip("air") }
                 Row(Modifier.clip(CircleShape).clickable { if (s.lock) locked(c) else if (!s.on) Climate.tell(c, why(AcPart.SWING, AcBar.OFF)) else Climate.change(c, if (sweeps) s.aim(if (ud) 5 else s.vane, if (lr) 3 else s.side) else s.aim(if (ud) 0 else s.vane, if (lr) 0 else s.side)) }.alpha(if (mayAim) 1f else .45f).padding(8.dp).semantics(mergeDescendants = true) { role = Role.Switch; toggleableState = androidx.compose.ui.state.ToggleableState(sweeps) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     if (!narrow) Say("Auto Swing", 17, t.ink); val on by animateFloatAsState(if (sweeps) 1f else 0f, spring(.7f, 500f), label = "swing")
-                    Canvas(Modifier.size(58.dp, 34.dp)) { drawRoundRect(lerp(t.faint, t.strong, on), cornerRadius = CornerRadius(size.height / 2)); drawCircle(Color.White, size.height * .4f, Offset(size.height / 2 + (size.width - size.height) * on, size.height / 2)) } } } }
+                    Canvas(Modifier.size(58.dp, 34.dp)) { drawRoundRect(lerp(t.faint, CinematicThemeEngine.let { it.mark ?: it.switchOn } ?: t.strong, on), cornerRadius = CornerRadius(size.height / 2)); drawCircle(Color.White, size.height * .4f, Offset(size.height / 2 + (size.width - size.height) * on, size.height / 2)) } } } }
         // Fan speed
         if (s.offers(AcPart.FAN)) Bar(t, cold, hot, time, 3, Modifier.align(Alignment.BottomEnd).width(half).height(62.dp)) {
             fun set(f: AcFan) { if (s.lock) locked(c) else s.bar(AcPart.FAN)?.let { Climate.tell(c, why(AcPart.FAN, it)) } ?: if (f == AcFan.TURBO && s.bar(AcPart.TURBO) != null) Climate.tell(c, why(AcPart.TURBO, s.bar(AcPart.TURBO)!!)) else if (f == AcFan.QUIET && s.bar(AcPart.QUIET) != null) Climate.tell(c, why(AcPart.QUIET, s.bar(AcPart.QUIET)!!)) else Climate.change(c, s.fan(f)) }
