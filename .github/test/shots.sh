@@ -311,7 +311,10 @@ seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sl
 wear(){ press Tetapan 0 3; if [ -z "$SKIN" ]; then press Personalisasi 0 2; press "Tema OS" 0 3; else seek3 "Tema OS"; fi; press "$1" 0 5; SKIN=1; out; }
 tab Utama; press "Hidupkan aircond" 0 2; press "Eco" 0 1
 for k in "a:" "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; [ -n "${k#*:}" ] && wear "${k#*:}"; tab Utama; sleep 6; shot k${n}_ac 0; press "Mode" 0 2; shot k${n}_mode 0; press "Mode" 0 1; press "Air Flow" 0 2; shot k${n}_flow 0; press "Air Flow" 0 1; press "Smart" 0 2; shot k${n}_smart 0; adb shell input keyevent BACK; sleep 1; done
-tab Filem; sleep 5; shot mv 0; adb shell input swipe 1000 650 1000 250 500; shot mv2 1; }
+wear "Nothing OS"; tab Filem; sleep 5; shot mv 0; adb shell input swipe 1000 650 1000 250 500; shot mv2 1; tab Muzik; sleep 2; press "Tukar" 0 2; shot mu_pick 0; press "Auto: app yang sedang main" 0 2; shot mu 0
+tab Utama; film ic 12; adb shell "cmd notification post -S bigtext -t 'Hanif' pop1 'Jom tengok filem malam ni pukul sembilan di rumah.'"; wait; film2 ic
+for i in 1 2 3; do adb shell "cmd notification post -S bigtext -t 'Mesej $i' q$i 'Contoh mesej untuk ujian susunan kad.'"; done; sleep 12
+film id 9; adb shell input swipe 200 5 200 430 700; sleep 2; adb shell input keyevent BACK; wait; film2 id; }
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v93 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }

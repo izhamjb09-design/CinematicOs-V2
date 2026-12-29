@@ -87,16 +87,16 @@ fun NotificationShade(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, screen: 
         val quiet = remember { MutableInteractionSource() }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column(Modifier.layout { m, c -> val q = ctl.grown; val w = (404.dp + (minOf(640.dp, far) - 404.dp) * q).coerceAtMost(far).roundToPx(); val h = (room * (.66f + .34f * q)).roundToPx(); val b = m.measure(c.copy(minWidth = w, maxWidth = w, minHeight = 0, maxHeight = h)); layout(b.width, b.height) { b.place(0, 0) } }
-                .graphicsLayer { val k = ctl.open; alpha = k; val z = .9f + .1f * k; scaleX = z; scaleY = z; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.2f, 0f) }.clickable(quiet, null) {}.pullsSheet(ctl).nestedScroll(scroll), Arrangement.spacedBy(12.dp)) {
+                .graphicsLayer { alpha = (ctl.open * 3f).coerceAtMost(1f) }.clickable(quiet, null) {}.pullsSheet(ctl).nestedScroll(scroll), Arrangement.spacedBy(12.dp)) {
                 val connected = MediaListener.service != null; val time = rememberTime()
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.falls(ctl, 0).fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { SheetText("%02d:%02d".format(time.hour, time.minute), 60f, weight = FontWeight.Light); SheetText(time.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH)), 16f, color = SHEET_SOFT) }
                     WhenGrown(ctl) {
                         if (!past && connected && MediaListener.active.any { it.isClearable && it.packageName !in sys.muted && it.key !in Cleared.keys }) SheetPill(tr("Clear all")) { Cleared.clear(MediaListener.active.filter { it.isClearable && it.packageName !in sys.muted }.map { it.key }) }
                         SheetRound("restore", say("History", "Sejarah"), past) { past = !past }; SheetRound("settings", say("Notification settings", "Tetapan notifikasi")) { settings("alerts") }
                     }
                 }
-                if (sys.shadeMedia) ShadeMedia(u)
+                if (sys.shadeMedia) Box(Modifier.falls(ctl, 1)) { ShadeMedia(u) }
                 if (!connected) Column(Modifier.fillMaxWidth().glassPane(28.dp).padding(18.dp), Arrangement.spacedBy(10.dp)) {
                     Text(say("Notifications need your permission", "Notifikasi perlukan izin anda"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                     Text(say("Allow notification access for Cinematic OS so they can be shown here. They stay on this tablet.", "Benarkan akses notifikasi untuk Cinematic OS supaya ia boleh dipaparkan di sini. Ia kekal dalam tablet ini."), color = SOFT)
@@ -108,6 +108,9 @@ fun NotificationShade(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, screen: 
         }
     }
 }
+
+/** The cards fall into place one after another, and go up again in turn. It follows the finger, because it reads how far the panel is pulled. */
+private fun Modifier.falls(ctl: Sheet, turn: Int) = graphicsLayer { val i = turn.coerceAtMost(7); val p = ((ctl.open * 1.7f) - i * .1f).coerceIn(0f, 1f); if (p >= 1f) return@graphicsLayer; val a = (1f - p).let { it * it * it }; translationY = -a * (56 + i * 30).dp.toPx(); val z = 1f - .1f * a; scaleX = z; scaleY = z; alpha = (p * 1.8f).coerceAtMost(1f); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f) }
 
 /** The whole text of one message in a glass window. */
 @Composable
@@ -171,11 +174,12 @@ private fun ColumnScope.ShadeList(ctl: Sheet, sys: SysConfig, past: Boolean, sav
     LaunchedEffect(large) { if (!large) filter = "all" }
     if (list.isEmpty()) Text(tr("No notifications."), Modifier.padding(vertical = 10.dp), color = SOFT)
     LazyColumn(Modifier.weight(1f, false).clip(RoundedCornerShape(26.dp)), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        groups.forEach { (id, items) ->
+        var turn = 2
+        groups.forEach { (id, items) -> val at = turn; turn += if (open["g$id"] == true) items.size + 1 else if (items.size > 1) 2 else 1
             val whole = items.size == 1 || open["g$id"] == true
             if (items.size > 1) item(key = "g$id") {
                 val from = senderOf(context, items.first())
-                Row((if (moves.travels) Modifier.animateItem() else Modifier).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { open["g$id"] = !whole }.padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Row((if (moves.travels) Modifier.animateItem().falls(ctl, at) else Modifier).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { open["g$id"] = !whole }.padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     from.icon?.let { Image(it, null, Modifier.size(26.dp).clip(noteShape(7.dp)), colorFilter = CinematicThemeEngine.grey) }
                     Text(from.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (whole) say("Fold", "Lipat") else say("${items.size} messages", "${items.size} mesej"), color = SOFT, style = MaterialTheme.typography.labelLarge)
@@ -183,7 +187,7 @@ private fun ColumnScope.ShadeList(ctl: Sheet, sys: SysConfig, past: Boolean, sav
                 }
             }
             items(if (whole) items else items.take(1), key = { it.key }) { n ->
-                NoteItem(n, sys, locked, large, { read(n) }, open[n.key] == true, if (moves.travels) Modifier.animateItem() else Modifier, { open[n.key] = open[n.key] != true }, { save(sys.copy(muted = sys.muted + n.packageName)) }, close)
+                NoteItem(n, sys, locked, large, { read(n) }, open[n.key] == true, if (moves.travels) Modifier.animateItem().falls(ctl, at + (if (items.size > 1) 1 else 0) + (if (whole) items.indexOf(n) else 0)) else Modifier, { open[n.key] = open[n.key] != true }, { save(sys.copy(muted = sys.muted + n.packageName)) }, close)
             }
         }
     }
