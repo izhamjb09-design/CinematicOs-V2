@@ -75,7 +75,7 @@ class LockActivity : ComponentActivity() {
     /** The screen was dark long enough for the greeting: no lock face, only the ground on which the greeting begins. */
     private var passes by mutableStateOf(false)
     override fun onStart() { passes = Opening.greets(); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); super.onStart() }
-    override fun onResume() { super.onResume(); through(0) }
+    override fun onResume() { super.onResume(); through(0); if (passes) window.decorView.postDelayed({ passes = false }, 2500) /* Whatever the tablet answers, nobody is left without a lock face to swipe */ }
     /** Goes on to the launcher by itself. A PIN, pattern or password is still asked for by Android. */
     private fun through(turn: Int) { if (!passes || isFinishing || turn > 40) return; if (getSystemService(android.os.PowerManager::class.java).isInteractive) open { } else window.decorView.postDelayed({ through(turn + 1) }, 50) }
     override fun onCreate(state: Bundle?) {

@@ -297,6 +297,19 @@ adb shell input keyevent 223; sleep 75; film fc 9; adb shell input keyevent 224;
 echo "LQ 324 with a PIN"; adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 75; adb shell input keyevent 224; sleep 3; shot pin 0; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note pin /'; adb shell input text 1234; adb shell input keyevent 66; sleep 1; shot pin2 0; sleep 4; look; has "Home after the PIN" "Utama"; adb shell locksettings clear --old 1234; adb shell svc power stayon true
 adb shell am force-stop $P; film rc 8; adb shell am start -n $P/.MainActivity >/dev/null; wait; film2 rc
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v91b ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 960x600 --bit-rate 3000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+foc(){ adb shell dumpsys window | grep -m1 mCurrentFocus | sed "s/^/LQ note $1 /"; }
+adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 3
+press Tetapan 0 3; press "Skrin kunci" 0 3; press "Papar bila skrin dihidupkan" 0 2; adb shell input keyevent BACK; sleep 1; press Personalisasi 0 2; press "Pembukaan" 0 3; press "Skrin mati sekurang-kurangnya, .*" 0 2; press "1 minit" 0 2; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done
+adb shell svc power stayon false; adb shell locksettings set-disabled false
+adb shell input keyevent 223; sleep 8; adb shell input keyevent 224; sleep 3; foc short; look; has "short lock keeps the lock face" "Skrin kunci CinematicOS"; shot n1 0; adb shell input swipe 640 700 640 150 250; sleep 3; look; has "swipe opens Home" "Utama"; shot n2 0
+adb shell input keyevent 223; sleep 75; film ga 9; adb shell input keyevent 224; wait; film2 ga; foc long; look; hasnt "no lock face after a long lock" "Skrin kunci CinematicOS"; has "Home by itself" "Utama"; shot n3 0
+adb shell input keyevent 223; sleep 75; film gb 9; adb shell input keyevent 224; wait; film2 gb; look; has "Home by itself 2" "Utama"
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell input keyevent 223; sleep 75; film gc 8; adb shell input keyevent 224; wait; film2 gc; foc otherapp; shot n4 0
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 5; adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 75; adb shell input keyevent 224; sleep 3; foc pin; shot n5 0; adb shell input swipe 640 700 640 150 250; sleep 2; adb shell input text 1234; adb shell input keyevent 66; sleep 7; look; has "Home after the PIN" "Utama"; shot n6 0; adb shell locksettings clear --old 1234; adb shell svc power stayon true
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v90 ] || [ "$FOCUS" = v90b ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 film(){ adb shell "screenrecord --size 1280x800 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
