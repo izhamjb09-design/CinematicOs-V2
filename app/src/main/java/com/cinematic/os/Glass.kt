@@ -96,6 +96,8 @@ private fun DrawScope.behind(g: Glass, at: Offset, zoom: Float) {
 /** Clear glass: the blurred launcher behind it, bent at the rim, with a light edge. */
 @Composable
 fun Modifier.glassPane(radius: Dp): Modifier {
+    if (LocalLook.current.skin.let { it == Skin.ONEUI || it == Skin.NOTHING }) return crystal(radius / Radius.part, Tone.DARK)
+    if (LocalSharp.current != null || LocalBehind.current != null) return crystal(radius / Radius.part, Tone.DARK, GlassKind.CLEAR.takeIf { LocalLook.current.kind == GlassKind.CLEAR })
     val g = LocalGlass.current
     var at by remember { mutableStateOf(Offset.Zero) }
     val shape = RoundedCornerShape(radius)
@@ -137,6 +139,7 @@ private val SOLID = mapOf(
     "timer" to ("M8 8l5.500 3.500a1.600 1.600 0 0 1-2.200 2.200z" to "M12 3.500v0a8.700 8.700 0 1 1-7 4"),
     "record" to ("M12 7.500a4.500 4.500 0 1 0 .01 0z" to "M12 3a9 9 0 1 0 .01 0"),
     "screenshot" to ("M12 9a3 3 0 1 0 .01 0z" to "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"),
+    "edit" to ("" to "M4 20l1-4.500L16 4.500a2 2 0 0 1 2.800 0l.7.700a2 2 0 0 1 0 2.800L8.500 19z"), "gear" to ("" to "M12 8.800a3.200 3.200 0 1 0 .01 0M12 2.800v2.700M12 18.500v2.700M2.800 12h2.700M18.500 12h2.700M5.500 5.500l1.900 1.900M16.600 16.600l1.900 1.900M18.500 5.500l-1.900 1.900M7.400 16.600l-1.900 1.900"),
     "focus" to ("M20.500 14.500A9 9 0 1 1 9.500 3.500a7 7 0 0 0 11 11z" to ""),
     "battery" to ("M5 9.500h7v5H5z" to "M3 7.500h15v9H3zM21 11v2"),
     "location" to ("M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7zM12 6.500a2.500 2.500 0 1 0 .01 0z" to ""), "auto" to ("" to "M6 19l6-14 6 14M8.300 14h7.400"),

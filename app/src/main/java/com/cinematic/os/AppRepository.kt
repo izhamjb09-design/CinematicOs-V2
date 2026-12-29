@@ -82,6 +82,13 @@ val TOUCH = stringPreferencesKey("touch_fx")
 val SIDE = intPreferencesKey("dock_side")
 val PERF = stringPreferencesKey("performance")
 val CC = stringPreferencesKey("control_center")
+val AIR = stringPreferencesKey("aircond")
+/** The chosen aircond app, and its keys, encrypted. Neither goes into a backup file. */
+val LINK = stringPreferencesKey("aircond_link")
+val LINK_KEYS = stringPreferencesKey("aircond_keys")
+val MODS = stringPreferencesKey("modules")
+val GLASS = stringPreferencesKey("liquid_glass")
+val LOCK = stringPreferencesKey("lock_screen")
 
 private const val ART = 144
 

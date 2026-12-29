@@ -52,25 +52,29 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** One widget on Home. [data] holds what the person typed or picked for it. */
-data class HomeWidget(val type: String, val style: String, val size: Int, val data: String = "") {
-    val columns get() = if (size == 0) 1 else 2
-    val rows get() = if (size == 2) 2 else 1
+data class HomeWidget(val type: String, val style: String, val size: Int, val data: String = "", /** Design and own choices; null for widgets of version 67 and before, which stay as they were. */ val own: Own? = null) {
+    val columns get() = if (size == 0 || size == 3) 1 else 2
+    val rows get() = if (size >= 2) 2 else 1
 }
 val WIDGET_TYPES = listOf("clock", "weather", "calendar", "battery", "music", "todo", "timer", "storage", "toggles", "photo", "count", "note")
 val WIDGET_STYLES = listOf("ios" to "iOS", "pixel" to "Pixel", "sam" to "Samsung", "noth" to "Nothing")
 private val WIDE = setOf("music", "todo", "storage", "toggles", "note")
-const val DEFAULT_WIDGETS = "clock|pixel|0|,weather|ios|0|,calendar|noth|0|,music|sam|1|,battery|noth|0|"
+val FIRST_WIDGETS get() = listOf("digital" to "glass", "hours" to "glass", "tile" to "edit", "ring" to "noth", "analog" to "mini", "vinyl" to "room", "todo" to "paper", "words" to "edit", "count" to "neon").map { (d, l) -> designed(d, l) }
+/** A new widget in one of the designs. */
+fun designed(design: String, look: String = ""): HomeWidget { val d = DESIGNS.getValue(design); return HomeWidget(d.type, "own", d.sizes[0], "", style(look, design)) }
 
 fun widgetName(type: String) = when (type) {
     "clock" -> say("Clock", "Jam"); "weather" -> say("Weather", "Cuaca"); "calendar" -> say("Calendar", "Kalendar"); "battery" -> say("Battery", "Bateri")
     "music" -> say("Music", "Muzik"); "todo" -> say("To-do", "Tugasan"); "timer" -> say("Focus timer", "Pemasa fokus"); "storage" -> say("Storage", "Storan")
-    "toggles" -> say("Quick switches", "Suis pantas"); "photo" -> say("Photo", "Gambar"); "count" -> say("Countdown", "Kira detik"); else -> say("Note", "Nota")
+    "toggles" -> say("Quick switches", "Suis pantas"); "photo" -> say("Photo", "Gambar"); "count" -> say("Countdown", "Kira detik"); "air" -> "Aircond"; else -> say("Note", "Nota")
 }
 fun newWidget(type: String, style: String) = HomeWidget(type, style, if (type in WIDE) 1 else 0)
-fun encodeWidgets(list: List<HomeWidget>) = list.joinToString(",") { "${it.type}|${it.style}|${it.size}|${Uri.encode(it.data)}" }.ifEmpty { "-" }
-fun decodeWidgets(text: String): List<HomeWidget> = text.ifEmpty { DEFAULT_WIDGETS }.split(",").mapNotNull { row ->
+fun encodeWidgets(list: List<HomeWidget>) = list.joinToString(",") { "${it.type}|${it.style}|${it.size}|${Uri.encode(it.data)}" + it.own?.let { o -> "|" + Uri.encode(o.encode()) }.orEmpty() }.ifEmpty { "-" }
+fun decodeWidgets(text: String): List<HomeWidget> = if (text.isEmpty()) FIRST_WIDGETS else text.split(",").mapNotNull { row ->
     val p = row.split("|")
-    if (p.size < 4 || p[0] !in WIDGET_TYPES || WIDGET_STYLES.none { it.first == p[1] }) null
+    val own = p.getOrNull(4)?.let { Own.decode(Uri.decode(it)) }
+    if (own != null) HomeWidget(DESIGNS.getValue(own.design).type, "own", p[2].toIntOrNull()?.takeIf { it in DESIGNS.getValue(own.design).sizes } ?: DESIGNS.getValue(own.design).sizes[0], Uri.decode(p[3]), own)
+    else if (p.size < 4 || p[0] !in WIDGET_TYPES || WIDGET_STYLES.none { it.first == p[1] }) null
     else HomeWidget(p[0], p[1], p[2].toIntOrNull()?.coerceIn(0, 2) ?: 0, Uri.decode(p[3]))
 }
 
@@ -151,9 +155,9 @@ private fun Ring(part: Float, text: String, color: Color, ink: Color) = Box(Modi
 }
 
 @Composable
-private fun rememberTime(): LocalDateTime {
+fun rememberTime(): LocalDateTime {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    WhileVisible(Unit) { while (true) { now = LocalDateTime.now(); delay(5_000) } }
+    WhileVisible(Unit) { while (true) { now = LocalDateTime.now(); delay(60_000L - System.currentTimeMillis() % 60_000 + 40) } }
     return now
 }
 
@@ -173,12 +177,13 @@ fun WeatherUpdates(city: String) {
     }
 }
 
-private fun todos(data: String) = data.lines().filter { it.length > 1 }.map { (it[0] == '1') to it.drop(1) }
-private fun saveTodos(list: List<Pair<Boolean, String>>) = list.joinToString("\n") { (if (it.first) "1" else "0") + it.second }
+fun todos(data: String) = data.lines().filter { it.length > 1 }.map { (it[0] == '1') to it.drop(1) }
+fun saveTodos(list: List<Pair<Boolean, String>>) = list.joinToString("\n") { (if (it.first) "1" else "0") + it.second }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WidgetView(w: HomeWidget, city: String, selected: Boolean = false, change: (HomeWidget) -> Unit = {}, hold: (() -> Unit)? = null, tap: (() -> Unit)? = null) {
+    if (w.own != null) return OwnWidget(w, w.own, city, selected, change, hold, tap)
     val context = LocalContext.current
     val look = lookOf(w)
     val shape = RoundedCornerShape(look.radius)
@@ -346,17 +351,15 @@ fun WidgetView(w: HomeWidget, city: String, selected: Boolean = false, change: (
 @Composable
 private fun MusicWidget(w: HomeWidget, look: Look, body: Modifier) {
     val context = LocalContext.current
-    var player by remember { mutableStateOf<MediaController?>(null) }
-    var tick by remember { mutableIntStateOf(0) }
-    WhileVisible(Unit) { while (true) { player = musicSessions(context)?.firstOrNull(); tick++; delay(1500) } }
-    tick
-    val data = player?.metadata
-    val playing = player?.playbackState?.state == PlaybackState.STATE_PLAYING
-    val art = data?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+    val told = rememberPlayers()?.firstOrNull()
+    val player = told?.player
+    val data = told?.data
+    val playing = told?.playing == true
+    val art = told?.art?.picture
     val name = data?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: say("Nothing playing", "Tiada lagu dimainkan")
     val artist = data?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
     @Composable fun cover(modifier: Modifier) = Box(modifier.clip(if (w.style == "pixel") CircleShape else RoundedCornerShape(16.dp)).background(look.ink.copy(alpha = .15f)), Alignment.Center) {
-        if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+        if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
             colorFilter = if (w.style == "noth") ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null)
         else LineIcon("music", size = 28.dp)
     }
@@ -366,7 +369,7 @@ private fun MusicWidget(w: HomeWidget, look: Look, body: Modifier) {
         Row {
             val c = player?.transportControls
             IconButton({ c?.skipToPrevious() }, enabled = c != null) { LineIcon("prev") }
-            IconButton({ if (playing) c?.pause() else c?.play() }, enabled = c != null) { LineIcon(if (playing) "pause" else "play", size = 26.dp) }
+            IconButton({ if (playing) MusicWake.pause(player) else MusicWake.play(context, player, null) }, enabled = c != null || MusicWake.last(context) != null) { LineIcon(if (playing) "pause" else "play", size = 26.dp) }
             IconButton({ c?.skipToNext() }, enabled = c != null) { LineIcon("next") }
         }
     }
@@ -384,7 +387,7 @@ fun HomeWidgets(list: List<HomeWidget>, city: String, selected: Int, save: (List
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column {
-                Text("Widget", style = MaterialTheme.typography.titleLarge)
+                Text(say("Dashboard", "Papan pemuka"), style = MaterialTheme.typography.titleLarge)
                 Text(say("Hold a widget to change it", "Tekan lama widget untuk ubah"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f))
             }
             FilledTonalButton(add) { LineIcon("plus", size = 18.dp); Spacer(Modifier.width(8.dp)); Text(say("Add widget", "Tambah widget")) }
@@ -392,95 +395,6 @@ fun HomeWidgets(list: List<HomeWidget>, city: String, selected: Int, save: (List
         WidgetGrid(list) {
             list.forEachIndexed { i, w ->
                 Box(Modifier.appear(i)) { WidgetView(w, city, i == selected, { next -> save(list.toMutableList().also { it[i] = next }) }, { select(i) }, if (selected >= 0) ({ select(i) }) else null) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Chips(title: String, names: List<String>, chosen: Int, pick: (Int) -> Unit) {
-    Text(title, style = MaterialTheme.typography.titleSmall)
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { names.forEachIndexed { i, n -> FilterChip(i == chosen, { pick(i) }, { Text(n) }) } }
-}
-
-@Composable
-fun BoxScope.WidgetEditor(list: List<HomeWidget>, index: Int, city: String, save: (List<HomeWidget>) -> Unit, setCity: (String) -> Unit, select: (Int) -> Unit) {
-    val w = list.getOrNull(index) ?: return
-    val context = LocalContext.current
-    BackHandler { select(-1) }
-    fun change(next: HomeWidget) = save(list.toMutableList().also { it[index] = next })
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); change(w.copy(data = uri.toString())) }
-    }
-    Surface(Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp).fillMaxWidth().imePadding(), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 16.dp) {
-        Column(Modifier.padding(20.dp).heightIn(max = 420.dp).smoothScroll(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text(widgetName(w.type), style = MaterialTheme.typography.titleLarge)
-                Button({ select(-1) }) { Text(say("Done", "Selesai")) }
-            }
-            Chips(say("Style", "Gaya"), WIDGET_STYLES.map { it.second }, WIDGET_STYLES.indexOfFirst { it.first == w.style }) { change(w.copy(style = WIDGET_STYLES[it].first)) }
-            Chips(say("Size", "Saiz"), listOf(say("Small", "Kecil"), say("Wide", "Lebar"), say("Large", "Besar")), w.size) { change(w.copy(size = it)) }
-            key(index) { when (w.type) {
-                "weather" -> {
-                    var text by remember { mutableStateOf(city) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(text, { text = it }, Modifier.weight(1f), label = { Text(tr("Your city")) }, singleLine = true)
-                        Button({ setCity(text.trim()) }) { Text("OK") }
-                    }
-                    Text((if (WeatherState.failed && city.isNotBlank()) say("City not found or no internet. ", "Bandar tidak dijumpai atau tiada internet. ") else "") + "Open-Meteo.com", style = MaterialTheme.typography.labelSmall)
-                }
-                "photo" -> Button({ pick.launch(arrayOf("image/*")) }) { Text(say("Choose picture", "Pilih gambar")) }
-                "note" -> { var text by remember { mutableStateOf(w.data) }; OutlinedTextField(text, { text = it.take(300); change(w.copy(data = text)) }, Modifier.fillMaxWidth(), label = { Text(widgetName("note")) }, maxLines = 4) }
-                "todo" -> {
-                    var text by remember { mutableStateOf("") }
-                    val items = todos(w.data)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(text, { text = it.replace("\n", " ").take(80) }, Modifier.weight(1f), label = { Text(tr("New task")) }, singleLine = true)
-                        Button({ change(w.copy(data = saveTodos(items + (false to text.trim())))); text = "" }, enabled = text.isNotBlank()) { Text(tr("Add")) }
-                    }
-                    items.forEachIndexed { i, t -> Row(verticalAlignment = Alignment.CenterVertically) { Text(t.second, Modifier.weight(1f)); TextButton({ change(w.copy(data = saveTodos(items.filterIndexed { j, _ -> j != i }))) }) { Text(tr("Remove")) } } }
-                }
-                "count" -> {
-                    var name by remember { mutableStateOf(w.data.split("\n")[0]) }
-                    var date by remember { mutableStateOf(w.data.split("\n").getOrNull(1).orEmpty()) }
-                    val valid = runCatching { LocalDate.parse(date.trim()) }.isSuccess
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(name, { name = it.replace("\n", " ").take(30) }, Modifier.weight(1f), label = { Text(say("Event", "Acara")) }, singleLine = true)
-                        OutlinedTextField(date, { date = it }, Modifier.weight(1f), label = { Text("2027-03-20") }, singleLine = true, isError = date.isNotEmpty() && !valid)
-                        Button({ change(w.copy(data = name.trim() + "\n" + date.trim())) }, enabled = valid) { Text("OK") }
-                    }
-                }
-                "timer" -> Chips(say("Length", "Tempoh"), listOf("5 min", "15 min", "25 min", "50 min"), -1) { ToolClock.timerEnd = 0; ToolClock.timerLeft = listOf(5, 15, 25, 50)[it] * 60_000L }
-            } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                fun move(by: Int) { val to = index + by; if (to in list.indices) { save(list.toMutableList().also { it.add(to, it.removeAt(index)) }); select(to) } }
-                OutlinedButton({ move(-1) }, enabled = index > 0) { Text(say("Move left", "Alih ke kiri")) }
-                OutlinedButton({ move(1) }, enabled = index < list.lastIndex) { Text(say("Move right", "Alih ke kanan")) }
-                OutlinedButton({ select(-1); save(list.filterIndexed { i, _ -> i != index }) }) { Text(tr("Remove"), color = MaterialTheme.colorScheme.error) }
-            }
-        }
-    }
-}
-
-/** All widgets in one look; tap to place one on Home. */
-@Composable
-fun WidgetGallery(start: String, city: String, add: (HomeWidget) -> Unit, close: () -> Unit) {
-    var style by remember { mutableStateOf(start) }
-    val context = LocalContext.current
-    BackHandler(onBack = close)
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 32.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                IconButton(close, Modifier.semantics { contentDescription = say("Back", "Kembali") }) { LineIcon("left") }
-                Text(say("Add widget", "Tambah widget"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                WIDGET_STYLES.forEach { (id, name) -> FilterChip(id == style, { style = id }, { Text(name) }) }
-            }
-            val list = WIDGET_TYPES.map { newWidget(it, style) }
-            Column(Modifier.smoothScroll()) {
-                WidgetGrid(list) { list.forEach { w -> Box { WidgetView(w, city, tap = {
-                    add(w); android.widget.Toast.makeText(context, widgetName(w.type) + say(" added to Home", " ditambah ke Utama"), android.widget.Toast.LENGTH_SHORT).show()
-                }) } } }
             }
         }
     }

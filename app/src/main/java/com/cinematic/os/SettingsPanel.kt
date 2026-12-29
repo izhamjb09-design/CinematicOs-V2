@@ -22,6 +22,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -62,8 +63,8 @@ fun Modifier.appear(index: Int, since: Long = android.os.SystemClock.uptimeMilli
     val on = LocalHomeAnim.current > 0 && remember { android.os.SystemClock.uptimeMillis() - since < 700 }
     if (!on) return@composed this
     val shown = remember { Animatable(if (on) 0f else 1f) }
-    LaunchedEffect(Unit) { if (shown.value < 1f) { delay(index.coerceAtMost(10) * 45L); shown.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) } }
-    graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 40f }
+    LaunchedEffect(Unit) { if (shown.value < 1f) { delay(index.coerceAtMost(14) * 20L); shown.animateTo(1f, spring(.95f, 170f)) } }
+    graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 20.dp.toPx(); val s = .975f + .025f * shown.value; scaleX = s; scaleY = s }
 }
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -141,13 +142,19 @@ fun PanelRow(title: String, note: String = "", icon: String? = null, color: Colo
 }
 
 @Composable
-fun PanelSwitch(title: String, note: String = "", on: Boolean, change: (Boolean) -> Unit) = PanelRow(title, note, end = { Switch(on, null) }) { change(!on) }
+fun PanelSwitch(title: String, note: String = "", on: Boolean, change: (Boolean) -> Unit) = PanelRow(title, note, end = { SquashSwitch(on) }) { change(!on) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PanelChoice(title: String, names: List<String>, chosen: Int, pick: (Int) -> Unit) {
     val plain = LocalPlainRows.current
     val ink = MaterialTheme.colorScheme.onBackground
+    // Three and more choices stand in one pill, so that a page stays easy to take in
+    if (names.size > 2) { Row(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = 9.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium); PillChoice(title, names, chosen, pick) }; return }
+    // On or off is a switch; two other choices share one pill
+    val yes = setOf("On", "Hidup", "Yes", "Ya"); val no = setOf("Off", "Mati", "Tutup", "No", "Tidak")
+    if (names.size == 2 && names.any { it in no }) { val off = names.indexOfFirst { it in no }; return PanelSwitch(if (names[1 - off] in yes) title else title + ": " + names[1 - off], "", chosen != off) { pick(if (it) 1 - off else off) } }
+    if (names.size == 2 && names.all { it.length < 22 }) { Row(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = 9.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium); GlideChoice(names, chosen, Modifier.width(300.dp), ink, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, pick) }; return }
     Column(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = if (plain) 13.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (plain) 11.dp else 8.dp)) {
         Text(title, style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

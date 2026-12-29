@@ -297,11 +297,55 @@ adb shell input keyevent 223; sleep 75; film fc 9; adb shell input keyevent 224;
 echo "LQ 324 with a PIN"; adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 75; adb shell input keyevent 224; sleep 3; shot pin 0; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note pin /'; adb shell input text 1234; adb shell input keyevent 66; sleep 1; shot pin2 0; sleep 4; look; has "Home after the PIN" "Utama"; adb shell locksettings clear --old 1234; adb shell svc power stayon true
 adb shell am force-stop $P; film rc 8; adb shell am start -n $P/.MainActivity >/dev/null; wait; film2 rc
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v98 ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 2
+press Tetapan 0 3; press Personalisasi 0 2; press "Tema OS" 0 3; press "Nothing OS" 0 5; for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan\|Personalisasi" /tmp/u.xml || break; done
+tab Utama; sleep 8; film na 12; adb shell "cmd notification post -S bigtext -t 'Hanif' pop1 'Jom tengok filem malam ni pukul sembilan di rumah.'"; wait; film2 na
+film nb 16; adb shell input swipe 1100 5 1100 430 700; sleep 3; adb shell input keyevent BACK; sleep 2; adb shell input swipe 200 5 200 430 700; sleep 3; adb shell input keyevent BACK; wait; film2 nb; look; has "Home after all" "Utama"
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v99 ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+msg(){ adb shell "cmd notification post -S bigtext -t 'Hanif' $1 'Jom tengok filem malam ni pukul sembilan di rumah.'"; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 2
+press Tetapan 0 3; press Personalisasi 0 2; press "Tema OS" 0 3; press "Nothing OS" 0 5; for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan\|Personalisasi" /tmp/u.xml || break; done
+tab Muzik; sleep 6; look; grep -q 'content-desc="Jeda"' /tmp/u.xml || press "Main" 0 2; tab Utama; sleep 8; look; has "island is there" "Live Island"; shot pa 0
+film pb 11; msg p1; wait; film2 pb
+msg p2; sleep 3; shot pc 0; sleep 7
+adb shell input tap 640 40; sleep 2; msg p3; sleep 3; shot pd 0; adb shell input keyevent BACK; sleep 1; shot pe 0; sleep 6
+tab Muzik; sleep 3; look; press "Jeda" 0 2; tab Utama; sleep 7; look; hasnt "island is gone" "Live Island"; msg p4; sleep 3; shot pf 0
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v96 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 shot q0 0; adb shell run-as $P ls -la shared_prefs | grep -i open | sed 's/^/LQ note /'; adb shell input swipe 640 400 640 400 1300; sleep 20
 for k in la lb lc; do adb shell am force-stop $P; adb shell run-as $P rm -f shared_prefs/opening.xml; sleep 1; adb shell run-as $P ls shared_prefs | tr '\n' ' ' | sed 's/^/LQ note /'; echo; adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit 22 /sdcard/$k.mp4" & sleep 1; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 7; adb shell input swipe 640 400 640 400 1300; wait; film2 $k; adb shell settings get global boot_count | sed 's/^/LQ note boots /'; done
 adb logcat -d -s CineOpening | tail -6 | sed 's/^/LQ note /'
+elif [ "$FOCUS" = v9a ] || [ "$FOCUS" = v9b ]; then
+film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
+film(){ adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit $2 /sdcard/$1.mp4" & sleep 1; }
+gfx(){ adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames:|percentile:" | tr '\n' ' ' | sed "s/^/LQ note gfx $1 /"; echo; }
+fling(){ for r in 1 2 3; do adb shell dumpsys gfxinfo $P reset >/dev/null; for k in 1 2 3; do adb shell input swipe 1000 640 1000 200 110; sleep 1.4; done; for k in 1 2 3; do adb shell input swipe 1000 200 1000 640 110; sleep 1.4; done; gfx "$1 $r"; done; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3; adb shell appops set $P GET_USAGE_STATS allow
+tab Aplikasi; sleep 6; fling apps; tab Filem; sleep 10; fling movies; tab Utama; sleep 4; fling home; press Tetapan 0 4; press Personalisasi 0 3; fling settings
+adb shell dumpsys cpuinfo | grep -m1 $P | sed 's/^/LQ note cpu /'; adb shell dumpsys meminfo $P | grep -E "TOTAL" | head -1 | sed 's/^/LQ note mem /'
+for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done
+if [ "$FOCUS" = v9b ]; then
+out(){ for z in 1 2 3 4; do adb shell input keyevent BACK; sleep 1; look; grep -q "Cari tetapan\|Personalisasi" /tmp/u.xml || break; done; }
+seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 150 650 150 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+wear(){ press Tetapan 0 3; if [ -z "$SKIN" ]; then press Personalisasi 0 2; press "Tema OS" 0 3; else seek3 "Tema OS"; fi; press "$1" 0 5; SKIN=1; out; }
+for a in com.android.settings com.android.calculator2 com.android.contacts com.android.deskclock com.android.camera2 com.android.calendar; do adb shell monkey -p $a -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; done; adb shell input keyevent HOME; sleep 4
+rec(){ tab Utama; sleep 2; adb shell input keyevent HOME; sleep 3; shot $1 0; }
+perf(){ press Tetapan 0 3; seek3 "Prestasi.*"; look; xy=$(pos "Pusat Prestasi.*"); [ -n "$xy" ] && adb shell input tap $xy; sleep 6; }
+center(){ perf; shot $1 0; adb shell input swipe 1000 650 1000 200 500; shot ${1}b 2; adb shell input swipe 1000 650 1000 200 500; shot ${1}c 2; out; }
+for k in "a:" "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; [ -n "${k#*:}" ] && wear "${k#*:}"; rec r$n; adb shell input keyevent BACK; sleep 2; center p$n; done
+tab Utama; sleep 2; film ra 14; adb shell input keyevent HOME; sleep 2; adb shell input swipe 500 420 800 420 160; sleep 1.5; adb shell input swipe 500 420 900 420 160; sleep 1.5; adb shell input swipe 900 420 400 420 160; sleep 1.5; adb shell input swipe 700 420 700 60 180; wait; film2 ra; shot r_swept 0
+look; tail -c 1 /tmp/u.xml >/dev/null; adb shell input tap 700 420; sleep 4; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note card opens /'; adb shell input keyevent HOME; sleep 3
+tab Aplikasi; sleep 3; film sa 9; for k in 1 2 3; do adb shell input swipe 1000 640 1000 200 110; sleep 1; done; for k in 1 2; do adb shell input swipe 1000 200 1000 640 110; sleep 1; done; wait; film2 sa
+adb shell dumpsys battery unplug; for l in 100 30 15; do adb shell dumpsys battery set level $l; sleep 3; tab Utama; shot b$l 2; center b${l}p; done; adb shell dumpsys battery set ac 1; sleep 3; center bch; perf; seek3 "Sejarah pengoptimuman"; shot log 1; adb shell dumpsys battery reset
+adb shell dumpsys activity services $P | grep -E "ServiceRecord" | sed 's/^/LQ note service /' | head; fi
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 again(){ adb shell am force-stop $P; adb shell pm clear $P >/dev/null; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 11; }

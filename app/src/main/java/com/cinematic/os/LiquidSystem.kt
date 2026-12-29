@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -85,22 +87,21 @@ fun rememberTick(): () -> Unit {
 fun panelUnit(wide: Dp, tall: Dp): Dp = minOf(wide * (if (wide < 600.dp) .92f else if (tall > wide) .56f else .325f) / 6.04f, tall * .86f / 8.8f)
 
 val LocalPanelFoot = compositionLocalOf { 0.dp }
-/** The dimmed layer both panels lie on. A press beside them or a push upwards closes. [content] is drawn at the top on its own side.
- *  [tall] is its height in key sizes: a little too tall and everything gets slightly smaller, so nothing is cut off at the bottom. */
+/** The layer both panels lie on. A press beside them closes, up and down moves the panel with the finger. [soft]: the blurred wallpaper of this page, where it is known;
+ *  elsewhere the glass shows [screen], a blurred picture taken as the panel opens. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PanelSheet(side: Side, layout: CcLayout, screen: ImageBitmap?, back: () -> Unit, close: () -> Unit, tall: Float = 0f, content: @Composable BoxWithConstraintsScope.(Glass) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun PanelSheet(sheet: Sheet, layout: CcLayout, screen: ImageBitmap?, soft: ImageBitmap?, back: () -> Unit, content: @Composable BoxWithConstraintsScope.(Glass) -> Unit) = Box(Modifier.fillMaxSize()) {
     // Android keeps the strip of its hidden navigation bar to itself, so nothing to press may lie there
     val foot = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
-    val u = panelUnit(maxWidth, maxHeight).let { if (tall > 0) minOf(it, maxOf(it * .84f, (maxHeight - foot - 34.dp) / tall)) else it }
+    val size = androidx.compose.ui.platform.LocalConfiguration.current; val u = panelUnit(size.screenWidthDp.dp, size.screenHeightDp.dp)
     val perf = LocalPerf.current
     val picture = rememberUpdatedState(screen)
     val place = remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val glass = remember(layout.quality, layout.opacity, u, perf.level) { Glass(if (perf.level == AnimLevel.LOW) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
-    var pulled by remember { mutableFloatStateOf(0f) }
-    CompositionLocalProvider(LocalGlass provides glass, LocalPanelFoot provides foot) {
-        Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.background(Color.Black.copy(alpha = .24f)).clickable(remember { MutableInteractionSource() }, null) { back() }
-            .pointerInput(Unit) { detectVerticalDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled < -60f) close() }) { _, dy -> pulled += dy } }
-            .windowInsetsPadding(WindowInsets.displayCutout).padding(16.dp), if (side == Side.LEFT) Alignment.TopStart else Alignment.TopEnd) { this@BoxWithConstraints.content(glass) }
+    val glass = remember(layout.quality, layout.opacity, u, perf.level, perf.glass) { Glass(if (perf.level == AnimLevel.LOW || !perf.glass) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
+    CompositionLocalProvider(LocalGlass provides glass, LocalPanelFoot provides foot, LocalLook provides LocalLook.current.let { l -> remember(l) { l.copy(shadow = 0) } }, LocalBehind provides soft.takeIf { glass.quality != GlassQuality.LITE }) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.drawBehind { drawRect(Color.Black.copy(alpha = .24f * sheet.open)) }.clickable(remember { MutableInteractionSource() }, null) { back() }.pullsSheet(sheet)
+            .windowInsetsPadding(WindowInsets.displayCutout).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = maxOf(foot, 12.dp)).graphicsLayer { translationY = (sheet.open - 1f) * 60.dp.toPx() }) { BoxWithConstraints(Modifier.fillMaxSize()) { content(glass) } }
     }
 }
+const val PANEL_PAPER = "mocha"

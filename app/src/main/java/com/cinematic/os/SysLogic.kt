@@ -25,12 +25,14 @@ data class SysConfig(
     val past: Boolean = true, val shadeMedia: Boolean = true, val muted: Set<String> = emptySet(),
     val haptic: Boolean = false, val coverGlow: Boolean = true,
     /** How the chosen tab is shown: 0 icons, 1 glass, 2 large words, 3 neon. */
-    val tabs: Int = 0,
+    val tabs: Int = 1,
     /** The tablet's bar at the bottom: 0 automatic, 1 stays, 2 hidden. */
-    val foot: Int = 0
+    val foot: Int = 0,
+    /** Look of the control bar in the Music tab, 0 to 7. */
+    val player: Int = 8
 ) {
     fun encode() = listOf("accent" to accent, "radius" to radius, "space" to space, "zoom" to zoom, "motion" to motion.name, "blur" to blur, "edge" to edge, "keys" to bit(edgeKeys),
-        "group" to bit(group), "hide" to hide, "past" to bit(past), "media" to bit(shadeMedia), "muted" to muted.sorted().joinToString(","), "haptic" to bit(haptic), "glow" to bit(coverGlow), "tabs" to tabs, "foot" to foot).joinToString(";") { "${it.first}=${it.second}" }
+        "group" to bit(group), "hide" to hide, "past" to bit(past), "media" to bit(shadeMedia), "muted" to muted.sorted().joinToString(","), "haptic" to bit(haptic), "glow" to bit(coverGlow), "tab" to tabs, "foot" to foot, "bar" to player).joinToString(";") { "${it.first}=${it.second}" }
 
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -41,7 +43,7 @@ data class SysConfig(
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
             return SysConfig(num("accent", d.accent, 0..ACCENTS.size), num("radius", d.radius, 50..150), num("space", d.space, 80..125), num("zoom", d.zoom, 85..120),
                 Moving.entries.find { it.name == v["motion"] } ?: d.motion, num("blur", d.blur, 0..3), num("edge", d.edge, 0..3), on("keys", d.edgeKeys), on("group", d.group), num("hide", d.hide, 0..2),
-                on("past", d.past), on("media", d.shadeMedia), v["muted"].orEmpty().split(",").filter { it.isNotEmpty() }.toSet(), on("haptic", d.haptic), on("glow", d.coverGlow), num("tabs", d.tabs, 0..3), num("foot", d.foot, 0..2))
+                on("past", d.past), on("media", d.shadeMedia), v["muted"].orEmpty().split(",").filter { it.isNotEmpty() }.toSet(), on("haptic", d.haptic), on("glow", d.coverGlow), num("tab", d.tabs, 0..3), num("foot", d.foot, 0..2), (v["bar"]?.toIntOrNull()?.takeIf { it in 0..8 } ?: v["player"]?.toIntOrNull()?.takeIf { it in 1..7 } ?: d.player))
         }
     }
 }
@@ -59,13 +61,15 @@ object EdgeRule {
     fun band(level: Int) = when (level) { 0 -> 0f; 1 -> 24f; 3 -> 52f; else -> 40f }
     /** How far down the finger has to go. */
     fun reach(level: Int) = when (level) { 1 -> 72f; 3 -> 28f; else -> 44f }
+    /** From here on the panel stands under the finger. */
+    fun start(level: Int) = when (level) { 1 -> 26f; 3 -> 9f; else -> 14f }
     /** How much more down than sideways. */
     private fun steep(level: Int) = when (level) { 1 -> 2f; 3 -> 1f; else -> 1.25f }
 
     /** Null while it is not, or will never be, a swipe that opens a panel. */
-    fun side(level: Int, startX: Float, startY: Float, dx: Float, dy: Float, width: Float, fingers: Int = 1): Side? = when {
+    fun side(level: Int, startX: Float, startY: Float, dx: Float, dy: Float, width: Float, fingers: Int = 1, far: Float = reach(level)): Side? = when {
         level == 0 || fingers != 1 || width <= 0f -> null
-        startY > band(level) || dy < reach(level) || dy < abs(dx) * steep(level) -> null
+        startY > band(level) || dy < far || dy < abs(dx) * steep(level) -> null
         startX < width / 2 -> Side.LEFT
         else -> Side.RIGHT
     }

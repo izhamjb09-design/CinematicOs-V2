@@ -38,20 +38,10 @@ fun Screensaver(minutes: Int, style: Int, chargeClock: Boolean, wall: String, la
         }
     }
     val context = LocalContext.current
-    var plugged by remember {
-        mutableStateOf((context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0)
-    }
+    val plugged = SmartPerformanceEngine.signs.charging
     // Only plugging in shows the clock, not opening the launcher while it is already charging
     var watching by remember { mutableStateOf(false) }
     var byCharger by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) { plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 }
-        }
-        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            ?.let { plugged = it.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 }
-        onDispose { context.unregisterReceiver(receiver) }
-    }
     LaunchedEffect(plugged) {
         if (!watching) { watching = true; return@LaunchedEffect }
         if (plugged && chargeClock) { byCharger = true; idle = true }
@@ -71,8 +61,8 @@ fun Screensaver(minutes: Int, style: Int, chargeClock: Boolean, wall: String, la
     var time by remember { mutableFloatStateOf(0f) }
     // About 20 frames a second to save battery
     val perf = LocalPerf.current
-    val step = if (perf.level == AnimLevel.LOW) 100L else 50L
-    if (!perf.reducedMotion) WhileVisible(step) { while (true) { delay(step); time += step / 1000f } }
+    val step = if (perf.level == AnimLevel.LOW) 99L else 66L
+    if (!perf.reducedMotion) WhileVisible(step) { while (true) { beat(step); time += step / 1000f } }
     val dots = remember { List(120) { Offset(Random.nextFloat(), Random.nextFloat()) } }
     Canvas(Modifier.fillMaxSize().background(Color.Black).clickable(onClick = dismiss)) {
         val w = size.width; val h = size.height

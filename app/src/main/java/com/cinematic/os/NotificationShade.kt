@@ -12,7 +12,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,6 +52,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val SOFT = Color.White.copy(alpha = .72f)
+/** Round in Nothing OS, as the launcher has them everywhere else. */
+private fun noteShape(r: androidx.compose.ui.unit.Dp) = if (CinematicThemeEngine.now == Skin.NOTHING) CircleShape else RoundedCornerShape(r)
 private fun go(c: Context, i: Intent, other: Intent? = null) {
     if (runCatching { c.startActivity(i) }.isFailure && (other == null || runCatching { c.startActivity(other) }.isFailure)) Toast.makeText(c, say("Not available on this device", "Tidak tersedia pada peranti ini"), Toast.LENGTH_SHORT).show()
 }
@@ -54,66 +61,73 @@ fun appNoteSettings(pkg: String) = Intent(Settings.ACTION_APP_NOTIFICATION_SETTI
 /** Android keeps a list of past notifications of its own from Android 11 on. Null where it has none. */
 fun androidHistory(c: Context): Intent? = Intent("android.settings.NOTIFICATION_HISTORY").takeIf { it.resolveActivity(c.packageManager) != null }
 
+/** Everything an app put into this message, in the order it is read. Android's Notification API gives no more than this. */
+fun wholeText(n: Notification): String { val x = n.extras; val parts = ArrayList<String>()
+    fun add(v: CharSequence?) { val s = v?.toString()?.trim().orEmpty(); if (s.isNotEmpty() && parts.none { it.contains(s) }) { parts.removeAll { s.contains(it) }; parts += s } }
+    @Suppress("DEPRECATION") val talk = runCatching { Notification.MessagingStyle.Message.getMessagesFromBundleArray(x.getParcelableArray(Notification.EXTRA_MESSAGES)) }.getOrNull().orEmpty()
+    if (talk.isNotEmpty()) return talk.joinToString("\n\n") { m -> listOfNotNull(m.senderPerson?.name?.toString(), m.text?.toString()).joinToString(": ") }
+    add(x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT)); x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.let { add(it.joinToString("\n")) }; add(x.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)); add(x.getCharSequence(Notification.EXTRA_SUB_TEXT))
+    return parts.joinToString("\n\n") }
+
 /**
- * Left half of the split panels: clock, battery, the playing song and every notification Android shares with the launcher.
+ * Notifications from the left. Compact: the time, the date and the newest messages. Pulled further: more room, everything can be cleared, and the history.
  * Nothing is stored: cleared messages stay in memory only, and only when the history is on.
  */
 @Composable
-fun NotificationShade(layout: CcLayout, screen: ImageBitmap?, save: (SysConfig) -> Unit, controls: () -> Unit, settings: (String) -> Unit, close: () -> Unit) {
+fun NotificationShade(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, screen: ImageBitmap?, save: (SysConfig) -> Unit, settings: (String) -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val sys = LocalSys.current
-    val moves = LocalMoves.current
     var past by remember { mutableStateOf(false) }
-    BackHandler { if (past) past = false else close() }
-    PanelSheet(Side.LEFT, layout, screen, close, close) { glass ->
-        val u = glass.unit
-        val wide = if (maxWidth < 600.dp) maxWidth - 32.dp else if (maxHeight > maxWidth) maxWidth * .62f else (maxWidth * .4f).coerceIn(400.dp, 560.dp)
+    var reading by remember { mutableStateOf<StatusBarNotification?>(null) }
+    fun back() { if (reading != null) reading = null else if (past) past = false else close() }
+    BackHandler(ctl.goal > 0) { back() }
+    PanelSheet(ctl, layout, screen, soft, { back() }) { glass ->
+        val u = glass.unit; val room = maxHeight; val far = maxWidth
+        val scroll = androidx.compose.ui.platform.LocalDensity.current.density.let { d -> remember(d) { SheetScroll(ctl, d) } }
         val quiet = remember { MutableInteractionSource() }
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Column(Modifier.width(wide).heightIn(max = maxHeight - 32.dp - LocalPanelFoot.current).clickable(quiet, null) {}, Arrangement.spacedBy(14.dp)) {
-            ShadeClock(u, controls) { settings("alerts") }
-            if (sys.shadeMedia) ShadeMedia(u)
-            val connected = MediaListener.service != null
-            Column(Modifier.fillMaxWidth().glassPane(u * .5f).padding(14.dp), Arrangement.spacedBy(10.dp)) {
-                if (!connected) {
+            Column(Modifier.layout { m, c -> val q = ctl.grown; val w = (404.dp + (minOf(640.dp, far) - 404.dp) * q).coerceAtMost(far).roundToPx(); val h = (room * (.66f + .34f * q)).roundToPx(); val b = m.measure(c.copy(minWidth = w, maxWidth = w, minHeight = 0, maxHeight = h)); layout(b.width, b.height) { b.place(0, 0) } }
+                .graphicsLayer { alpha = (ctl.open * 3f).coerceAtMost(1f) }.clickable(quiet, null) {}.pullsSheet(ctl).nestedScroll(scroll), Arrangement.spacedBy(12.dp)) {
+                val connected = MediaListener.service != null; val time = rememberTime()
+                Row(Modifier.falls(ctl, 0).fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { SheetText("%02d:%02d".format(time.hour, time.minute), 60f, weight = FontWeight.Light); SheetText(time.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH)), 16f, color = SHEET_SOFT) }
+                    WhenGrown(ctl) {
+                        if (!past && connected && MediaListener.active.any { it.isClearable && it.packageName !in sys.muted && it.key !in Cleared.keys }) SheetPill(tr("Clear all")) { Cleared.clear(MediaListener.active.filter { it.isClearable && it.packageName !in sys.muted }.map { it.key }) }
+                        SheetRound("restore", say("History", "Sejarah"), past) { past = !past }; SheetRound("settings", say("Notification settings", "Tetapan notifikasi")) { settings("alerts") }
+                    }
+                }
+                if (sys.shadeMedia) Box(Modifier.falls(ctl, 1)) { ShadeMedia(u) }
+                if (!connected) Column(Modifier.fillMaxWidth().glassPane(28.dp).padding(18.dp), Arrangement.spacedBy(10.dp)) {
                     Text(say("Notifications need your permission", "Notifikasi perlukan izin anda"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                     Text(say("Allow notification access for Cinematic OS so they can be shown here. They stay on this tablet.", "Benarkan akses notifikasi untuk Cinematic OS supaya ia boleh dipaparkan di sini. Ia kekal dalam tablet ini."), color = SOFT)
-                    Button({ go(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) { Text(tr("Allow access")) }
-                } else ShadeList(sys, past, { past = it }, save, settings, close)
+                    SheetPill(tr("Allow access")) { go(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                } else ShadeList(ctl, sys, past, save, { reading = it }, settings, close)
+                SheetGrip(ctl, Modifier.height(26.dp))
             }
-        } }
+            ReadWhole(reading, { reading = null }) { n -> reading = null; if (openNotification(context, n)) close() }
+        }
     }
 }
 
+/** The cards fall into place one after another, and go up again in turn. It follows the finger, because it reads how far the panel is pulled. */
+private fun Modifier.falls(ctl: Sheet, turn: Int) = graphicsLayer { val i = turn.coerceAtMost(7); val p = ((ctl.open * 1.7f) - i * .1f).coerceIn(0f, 1f); if (p >= 1f) return@graphicsLayer; val a = (1f - p).let { it * it * it }; translationY = -a * (56 + i * 30).dp.toPx(); val z = 1f - .1f * a; scaleX = z; scaleY = z; alpha = (p * 1.8f).coerceAtMost(1f); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f) }
+
+/** The whole text of one message in a glass window. */
 @Composable
-private fun ShadeClock(u: androidx.compose.ui.unit.Dp, controls: () -> Unit, settings: () -> Unit) {
-    val context = LocalContext.current
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // Wakes up once a minute, exactly when the clock changes
-    WhileVisible(Unit) { while (true) { now = System.currentTimeMillis(); delay(60_000 - now % 60_000 + 20) } }
-    val battery = remember(now) { battery(context) }
-    Row(Modifier.fillMaxWidth().glassPane(u * .5f).padding(horizontal = 22.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(DateFormat.getTimeFormat(context).format(Date(now)), fontSize = 54.sp, lineHeight = 58.sp, fontWeight = FontWeight.Light, maxLines = 1)
-            Text(java.text.SimpleDateFormat("EEEE, d MMMM", if (malay) java.util.Locale("ms") else java.util.Locale.ENGLISH).format(Date(now)), color = SOFT, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            battery.percent?.let { p -> Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                BatteryMark(p, battery.charging == true)
-                Text("$p%" + if (battery.charging == true) say(" · charging", " · mengecas") else "", style = MaterialTheme.typography.labelLarge)
-            } }
+private fun BoxScope.ReadWhole(n: StatusBarNotification?, close: () -> Unit, open: (StatusBarNotification) -> Unit) {
+    var last by remember { mutableStateOf(n) }; if (n != null) last = n; val moves = LocalMoves.current; val k by animateFloatAsState(if (n != null) 1f else 0f, if (n != null) moves.soft() else moves.quick(), label = "read"); if (k <= .01f && n == null) return; val m = last ?: return
+    val context = LocalContext.current; val from = senderOf(context, m); val quiet = remember { MutableInteractionSource() }; val title = m.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+    val picture = remember(m.key, m.postTime) { @Suppress("DEPRECATION") runCatching { m.notification.extras.getParcelable<Bitmap>(Notification.EXTRA_PICTURE)?.asImageBitmap() }.getOrNull() }
+    Box(Modifier.matchParentSize().drawBehind { val e = 200.dp.toPx(); drawRect(Color.Black.copy(alpha = .34f * k.coerceIn(0f, 1f)), androidx.compose.ui.geometry.Offset(-e, -e), androidx.compose.ui.geometry.Size(size.width + 2 * e, size.height + 2 * e)) }.clickable(quiet, null) { close() })
+    Column(Modifier.align(Alignment.Center).padding(16.dp).widthIn(max = 600.dp).fillMaxWidth().graphicsLayer { alpha = k.coerceIn(0f, 1f); val z = .9f + .1f * k; scaleX = z; scaleY = z }.glassPane(32.dp).background(Color(0x8C1B1E2A)).clickable(quiet, null) {}.padding(24.dp), Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { from.icon?.let { Image(it, null, Modifier.size(48.dp).clip(noteShape(14.dp)), colorFilter = CinematicThemeEngine.grey) }; Column(Modifier.weight(1f)) { SheetText(from.name, 17f, weight = FontWeight.SemiBold); SheetText(DateFormat.getDateFormat(context).format(Date(m.postTime)) + ", " + DateFormat.getTimeFormat(context).format(Date(m.postTime)), 13.5f, color = SHEET_SOFT, weight = FontWeight.Normal) }; SheetRound("close", tr("Close")) { close() } }
+        Column(Modifier.fillMaxWidth().weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+            if (title.isNotEmpty()) Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge)
+            Text(wholeText(m.notification).ifEmpty { say("The app sent no text.", "App ini tidak menghantar teks.") }, style = MaterialTheme.typography.bodyLarge)
+            picture?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Fit) }
         }
-        RoundKey("settings", say("Notification settings", "Tetapan notifikasi"), settings)
-        RoundKey("sliders", tr("Control Center"), controls)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SheetPill(tr("Close")) { close() }; SheetPill(say("Open ", "Buka ") + from.name) { open(m) } }
     }
-}
-@Composable
-private fun RoundKey(icon: String, name: String, click: () -> Unit) = Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = .13f)).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { LineIcon(icon, Color.White, 20.dp) }
-@Composable
-private fun BatteryMark(percent: Int, charging: Boolean) = Canvas(Modifier.size(28.dp, 14.dp)) {
-    val r = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()); val w = size.width - 3.dp.toPx()
-    drawRoundRect(Color.White.copy(alpha = .7f), size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx()))
-    val e = 2.6.dp.toPx()
-    drawRoundRect(if (charging) Color(0xFF5FCB8A) else if (percent <= 20) Color(0xFFE8776B) else Color.White, androidx.compose.ui.geometry.Offset(e, e), androidx.compose.ui.geometry.Size((w - 2 * e) * percent / 100f, size.height - 2 * e), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-    drawRoundRect(Color.White.copy(alpha = .7f), androidx.compose.ui.geometry.Offset(w + 1.dp.toPx(), size.height * .3f), androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height * .4f), r)
 }
 
 /** The playing song. Only there while an app really shares one. */
@@ -125,6 +139,7 @@ private fun ShadeMedia(u: androidx.compose.ui.unit.Dp) {
     tick
     val now = rememberPlaying()
     if (!now.any || now.title == null) return
+    val context = LocalContext.current
     val keys = now.player?.transportControls
     Row(Modifier.fillMaxWidth().glassPane(u * .5f).padding(14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Box(Modifier.size(62.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = .14f)), Alignment.Center) {
@@ -135,7 +150,7 @@ private fun ShadeMedia(u: androidx.compose.ui.unit.Dp) {
             if (!now.artist.isNullOrEmpty()) Text(now.artist, color = SOFT, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             if (now.length > 0) Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .22f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(now.part).background(Color.White)) }
         }
-        if (keys != null) listOf(Triple("prev", say("Previous", "Sebelum"), { keys.skipToPrevious() }), Triple(if (now.running) "pause" else "play", if (now.running) say("Pause", "Jeda") else say("Play", "Main"), { if (now.running) keys.pause() else keys.play() }),
+        if (keys != null) listOf(Triple("prev", say("Previous", "Sebelum"), { keys.skipToPrevious() }), Triple(if (now.running) "pause" else "play", if (now.running) say("Pause", "Jeda") else say("Play", "Main"), { if (now.running) MusicWake.pause(now.player) else MusicWake.play(context, now.player, null) }),
             Triple("next", say("Next", "Seterusnya"), { keys.skipToNext() })).forEach { (icon, name, click) ->
             Box(Modifier.size(42.dp).clip(CircleShape).clickable { click(); tick++ }.semantics { contentDescription = name }, Alignment.Center) { GlassIcon(icon, 21.dp) }
         } else now.said?.let { Box(Modifier.width(150.dp)) { NoteKeys(it, 21.dp) } }
@@ -143,52 +158,51 @@ private fun ShadeMedia(u: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun ShadeList(sys: SysConfig, past: Boolean, showPast: (Boolean) -> Unit, save: (SysConfig) -> Unit, settings: (String) -> Unit, close: () -> Unit) {
+private fun ColumnScope.ShadeList(ctl: Sheet, sys: SysConfig, past: Boolean, save: (SysConfig) -> Unit, read: (StatusBarNotification) -> Unit, settings: (String) -> Unit, close: () -> Unit) {
+    val large by remember { derivedStateOf { ctl.grown > .5f } }
     val context = LocalContext.current
     val moves = LocalMoves.current
     val locked = remember { runCatching { context.getSystemService(KeyguardManager::class.java).isDeviceLocked }.getOrDefault(false) }
     var filter by remember { mutableStateOf("all") }
-    val all = MediaListener.active.filter { it.packageName !in sys.muted }
+    val all = MediaListener.active.filter { it.packageName !in sys.muted && it.key !in Cleared.keys }
     val list = all.filter { n -> filter == "all" || senderOf(context, n).system == (filter == "system") }
     val groups = remember(list, sys.group) { grouped(list, sys.group, { it.packageName }, { it.key }, { it.postTime }) }
     val open = remember { mutableStateMapOf<String, Boolean>() }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(if (past) say("Cleared earlier", "Yang sudah dibuang") else tr("Notifications"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-        if (!past && all.any { it.isClearable }) Pill(tr("Clear all"), false) { MediaListener.service?.cancelAllNotifications() }
-        Pill(if (past) say("Back", "Kembali") else say("History", "Sejarah"), past) { showPast(!past) }
-    }
     if (past) return PastList(sys, settings)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("all" to tr("All"), "apps" to tr("Apps"), "system" to say("System", "Sistem")).forEach { (key, name) -> Pill(name, filter == key) { filter = key } } }
+    UndoBar()
+    AnimatedVisibility(large) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("all" to tr("All"), "apps" to tr("Apps"), "system" to say("System", "Sistem")).forEach { (key, name) -> Pill(name, filter == key) { filter = key } } } }
+    LaunchedEffect(large) { if (!large) filter = "all" }
     if (list.isEmpty()) Text(tr("No notifications."), Modifier.padding(vertical = 10.dp), color = SOFT)
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        groups.forEach { (id, items) ->
+    LazyColumn(Modifier.weight(1f, false).clip(RoundedCornerShape(26.dp)), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        var turn = 2
+        groups.forEach { (id, items) -> val at = turn; turn += if (open["g$id"] == true) items.size + 1 else if (items.size > 1) 2 else 1
             val whole = items.size == 1 || open["g$id"] == true
             if (items.size > 1) item(key = "g$id") {
                 val from = senderOf(context, items.first())
-                Row((if (moves.travels) Modifier.animateItem() else Modifier).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { open["g$id"] = !whole }.padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    from.icon?.let { Image(it, null, Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))) }
+                Row((if (moves.travels) Modifier.animateItem().falls(ctl, at) else Modifier).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { open["g$id"] = !whole }.padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    from.icon?.let { Image(it, null, Modifier.size(26.dp).clip(noteShape(7.dp)), colorFilter = CinematicThemeEngine.grey) }
                     Text(from.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (whole) say("Fold", "Lipat") else say("${items.size} messages", "${items.size} mesej"), color = SOFT, style = MaterialTheme.typography.labelLarge)
-                    if (items.any { it.isClearable }) SmallKey("close", say("Clear this group", "Buang kumpulan ini")) { items.filter { it.isClearable }.forEach { MediaListener.service?.cancelNotification(it.key) } }
+                    if (items.any { it.isClearable }) SmallKey("close", say("Clear this group", "Buang kumpulan ini")) { Cleared.clear(items.filter { it.isClearable }.map { it.key }) }
                 }
             }
             items(if (whole) items else items.take(1), key = { it.key }) { n ->
-                NoteItem(n, sys, locked, open[n.key] == true, if (moves.travels) Modifier.animateItem() else Modifier, { open[n.key] = open[n.key] != true }, { save(sys.copy(muted = sys.muted + n.packageName)) }, close)
+                NoteItem(n, sys, locked, large, { read(n) }, open[n.key] == true, if (moves.travels) Modifier.animateItem().falls(ctl, at + (if (items.size > 1) 1 else 0) + (if (whole) items.indexOf(n) else 0)) else Modifier, { open[n.key] = open[n.key] != true }, { save(sys.copy(muted = sys.muted + n.packageName)) }, close)
             }
         }
     }
 }
 
 @Composable
-private fun Pill(text: String, on: Boolean, click: () -> Unit) = Box(Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .13f)).clickable(onClick = click).padding(horizontal = 14.dp, vertical = 8.dp)) {
-    Text(text, color = if (on) MaterialTheme.colorScheme.onPrimary else Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+private fun Pill(text: String, on: Boolean, click: () -> Unit) = Box(Modifier.clip(CircleShape).background(if (on) CinematicThemeEngine.face else Color.White.copy(alpha = .15f)).clickable(onClick = click).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Text(text, color = if (on) (if (CinematicThemeEngine.face == Color.White) Color(0xFF1B1E2A) else Color.White) else Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
 }
 @Composable
 private fun SmallKey(icon: String, name: String, turn: Float = 0f, click: () -> Unit) = Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = click).semantics { contentDescription = name }, Alignment.Center) { Box(Modifier.rotate(turn)) { LineIcon(icon, Color.White, 16.dp) } }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun NoteItem(n: StatusBarNotification, sys: SysConfig, locked: Boolean, open: Boolean, modifier: Modifier, toggle: () -> Unit, mute: () -> Unit, close: () -> Unit) {
+private fun NoteItem(n: StatusBarNotification, sys: SysConfig, locked: Boolean, large: Boolean, read: () -> Unit, open: Boolean, modifier: Modifier, toggle: () -> Unit, mute: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val moves = LocalMoves.current
     val from = senderOf(context, n)
@@ -201,28 +215,29 @@ private fun NoteItem(n: StatusBarNotification, sys: SysConfig, locked: Boolean, 
     val scope = rememberCoroutineScope()
     val arrow by animateFloatAsState(if (open) 180f else 0f, moves.quick(), label = "arrow")
     var menu by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(Radius.medium)
     Box(modifier) {
-        Column(Modifier.graphicsLayer { translationX = shift.value; alpha = (1f - abs(shift.value) / (size.width * .7f)).coerceIn(0f, 1f) }.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = .1f)).border(1.dp, Color.White.copy(alpha = .07f), shape)
+        Column(Modifier.graphicsLayer { translationX = shift.value; alpha = (1f - abs(shift.value) / (size.width * .7f)).coerceIn(0f, 1f) }.fillMaxWidth().glassPane(26.dp)
             .combinedClickable(onLongClick = { menu = true }) { if (hidden) toggle() else if (openNotification(context, n)) close() }
             .pointerInput(n.key, n.isClearable) {
                 if (n.isClearable) detectHorizontalDragGestures(onDragEnd = {
-                    if (abs(shift.value) > size.width * .32f) { MediaListener.service?.cancelNotification(n.key); scope.launch { delay(900); shift.snapTo(0f) } } else scope.launch { shift.animateTo(0f, moves.quick()) }
+                    if (abs(shift.value) > size.width * .32f) { Cleared.clear(listOf(n.key)); scope.launch { delay(900); shift.snapTo(0f) } } else scope.launch { shift.animateTo(0f, moves.quick()) }
                 }, onDragCancel = { scope.launch { shift.animateTo(0f, moves.quick()) } }) { c, d -> c.consume(); scope.launch { shift.snapTo(shift.value + d) } }
-            }.then(if (moves.travels) Modifier.animateContentSize(moves.quick()) else Modifier).padding(12.dp), Arrangement.spacedBy(8.dp)) {
+            }.then(if (moves.travels) Modifier.animateContentSize(moves.quick()) else Modifier).padding(horizontal = 16.dp, vertical = 13.dp), Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                from.icon?.let { Image(it, null, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))) }
+                from.icon?.let { Image(it, null, Modifier.size(44.dp).clip(noteShape(13.dp)), colorFilter = CinematicThemeEngine.grey) }
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                    Text(from.name + " · " + ago(n.postTime), color = SOFT, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                    Text(from.name + " · " + ago(n.postTime), color = if (CinematicThemeEngine.now == Skin.NOTHING) Color(0xFFFF4A50) else SOFT, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
                     if (hidden) Text(say("Text hidden", "Kandungan disorok") + if (locked) "" else say(" · press to show", " · ketik untuk lihat"), style = MaterialTheme.typography.bodyMedium)
                     else {
                         if (title.isNotEmpty()) Text(title, fontWeight = FontWeight.SemiBold, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                        if (text.isNotEmpty()) Text(text, maxLines = if (open) 14 else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                        if (text.isNotEmpty()) Text(text, maxLines = if (open) 14 else if (large) 4 else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                if (!hidden && !open) remember(n.key, n.postTime) { runCatching { n.notification.getLargeIcon()?.loadDrawable(context)?.let { d -> android.graphics.Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { b -> d.setBounds(0, 0, 96, 96); d.draw(android.graphics.Canvas(b)) }.asImageBitmap() } }.getOrNull() }?.let { Image(it, null, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop) }
                 if (!hidden) SmallKey("hide", if (open) say("Show less", "Tutup kandungan") else say("Show more", "Buka kandungan"), arrow, toggle)
-                if (n.isClearable) SmallKey("close", tr("Remove")) { MediaListener.service?.cancelNotification(n.key) }
+                if (n.isClearable) SmallKey("close", tr("Remove")) { scope.launch { if (moves.travels) shift.animateTo(900.dp.value * context.resources.displayMetrics.density * .6f, tween(210)); Cleared.clear(listOf(n.key)); delay(900); shift.snapTo(0f) } }
             }
+            if (!hidden && (large || open) && remember(n.key, n.postTime) { wholeText(n.notification).isNotEmpty() }) Box(Modifier.padding(start = 56.dp)) { Pill(say("Read Full Content", "Baca kandungan penuh"), false, read) }
             if (open && !hidden) {
                 picture?.let { Image(it, null, Modifier.fillMaxWidth().heightIn(max = 200.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop) }
                 // Buttons that ask for typed text open the app instead
@@ -260,7 +275,7 @@ fun PastList(sys: SysConfig, settings: (String) -> Unit) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(list) { p ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .07f)).padding(10.dp), Arrangement.spacedBy(10.dp)) {
-                p.from.icon?.let { Image(it, null, Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))) }
+                p.from.icon?.let { Image(it, null, Modifier.size(28.dp).clip(noteShape(8.dp)), colorFilter = CinematicThemeEngine.grey) }
                 Column(Modifier.weight(1f)) {
                     Text(p.from.name + " · " + ago(p.time), color = SOFT, maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     if (sys.hide == 2) Text(say("Text hidden", "Kandungan disorok"), style = MaterialTheme.typography.bodyMedium)

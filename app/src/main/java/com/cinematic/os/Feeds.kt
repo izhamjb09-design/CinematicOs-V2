@@ -124,13 +124,6 @@ object Feeds {
     suspend fun tracks(c: Context, album: String) =
         parseSongs(fetch(c, "album-$album", "$STORE/lookup?id=${q(album)}&entity=song&country=MY", 24 * HOUR))
 
-    /** Popular games in the Malaysian App Store chart, newest release first. */
-    suspend fun games(c: Context): List<StoreApp> {
-        val ids = chart(fetch(c, "chart-games", "$STORE/my/rss/topfreeapplications/limit=50/genre=6014/json", 12 * HOUR)).map { it.storeId() }
-        return parseStoreApps(fetch(c, "games", "$STORE/lookup?id=${ids.joinToString(",")}&country=MY", 12 * HOUR))
-            .filter { it.shots.isNotEmpty() }.sortedByDescending { it.released }.take(10)
-    }
-
     /** Store page of an installed app, only when the names really match. */
     suspend fun app(c: Context, app: App): StoreApp? {
         fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
@@ -138,13 +131,24 @@ object Feeds {
         return parseStoreApps(fetch(c, "app-${app.pkg}", "$STORE/search?term=${q(app.name)}&country=MY&entity=software&limit=5", 72 * HOUR))
             .firstOrNull { name.isNotEmpty() && plain(it.name).startsWith(name) }
     }
-    suspend fun today(c: Context) = parseSchedule(fetch(c, "tv-today", "https://api.tvmaze.com/schedule/web?date=${LocalDate.now()}", 6 * HOUR))
+    /** Days already read, in their short form. The original lists are large, so they are neither kept nor read twice. */
+    private val days = java.util.concurrent.ConcurrentHashMap<LocalDate, Pair<Long, List<Show>>>()
+    private val two = Dispatchers.IO.limitedParallelism(2)
+    private suspend fun day(c: Context, day: LocalDate, maxAge: Long): List<Show> {
+        days[day]?.takeIf { System.currentTimeMillis() - it.first < minOf(maxAge, 6 * HOUR) }?.let { return it.second }
+        return withContext(two) {
+            try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", maxAge)) }
+            catch (e: OutOfMemoryError) { throw java.io.IOException("list too large") }
+        }.also { days[day] = System.currentTimeMillis() to it; if (days.size > 20) days.keys.minOrNull()?.let { old -> days.remove(old) } }
+    }
+    /** Lists in memory are given up; the next look reads them from the saved files. */
+    fun forget() = days.clear()
+    suspend fun today(c: Context) = day(c, LocalDate.now(), 6 * HOUR)
 
     /** Today and the days before it. A missing older day is skipped. */
     suspend fun week(c: Context, days: Int = 7): List<Show> = coroutineScope {
-        val older = (1L until days).map { back -> async(Dispatchers.Default) {
-            val day = LocalDate.now().minusDays(back)
-            try { parseSchedule(fetch(c, "tv-$day", "https://api.tvmaze.com/schedule/web?date=$day", if (back > 6) 240 * HOUR else 72 * HOUR)) }
+        val older = (1L until days).map { back -> async {
+            try { day(c, LocalDate.now().minusDays(back), if (back > 6) 240 * HOUR else 72 * HOUR) }
             catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
         } }
         (today(c) + older.awaitAll().flatten()).distinctBy { it.id }.sortedByDescending { it.weight }

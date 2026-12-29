@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,14 +48,11 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
         Box(Modifier.weight(1f)) {
             TabStrip(tabs, tab, select)
         }
-        StatusText()
+        StatusText(controls)
         val names = mapOf("search" to tr("Search apps"), "settings" to tr("Settings"), "bell" to tr("Notifications"), "sliders" to tr("Control Center"))
         // Only when chosen in the settings: the other way in, for tablets that keep the swipe to themselves
         (listOf("search" to search) + (if (keys) listOf("bell" to notifications, "sliders" to controls) else emptyList()) + listOf("settings" to settings)).forEach { (icon, click) ->
-            Surface(click, Modifier.size(46.dp).semantics { contentDescription = names.getValue(icon) }, shape = RoundedCornerShape(Radius.medium), color = colors.surface.copy(alpha = .68f),
-                contentColor = colors.onBackground, border = BorderStroke(1.dp, colors.outlineVariant)) {
-                Box(contentAlignment = Alignment.Center) { LineIcon(icon) }
-            }
+            Box(Modifier.size(46.dp).frost(tintOf(Tone.FOLLOW), 16.dp).clickable(onClick = click).semantics { contentDescription = names.getValue(icon); role = androidx.compose.ui.semantics.Role.Button }, Alignment.Center) { LineIcon(icon, colors.onBackground) }
         }
     }
 }
@@ -62,20 +60,15 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
 @Composable
 private fun rememberNow(): LocalDateTime {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    WhileVisible(Unit) { while (true) { now = LocalDateTime.now(); delay(10_000) } }
+    WhileVisible(Unit) { while (true) { now = LocalDateTime.now(); delay(60_000L - System.currentTimeMillis() % 60_000 + 40) } }
     return now
 }
 
-/** Time and battery, because the system bar is hidden. */
+/** Time, Wi-Fi and battery, because the system bar is hidden. */
 @Composable
-private fun StatusText() {
-    val context = androidx.compose.ui.platform.LocalContext.current
+private fun StatusText(open: () -> Unit) {
     val now = rememberNow()
-    val battery = remember(now) {
-        context.getSystemService(android.os.BatteryManager::class.java).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
-    }
-    Text(now.format(DateTimeFormatter.ofPattern("HH:mm")) + if (battery in 0..100) "  ·  $battery%" else "",
-        Modifier.padding(horizontal = 6.dp), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge)
+    StatusMarks(now.format(DateTimeFormatter.ofPattern("HH:mm")), MaterialTheme.colorScheme.onBackground, Modifier.then(if (LocalAir.current) Modifier.frost(tintOf(Tone.FOLLOW), 20.dp) else Modifier.clip(RoundedCornerShape(16.dp))).clickable(onClickLabel = tr("Control Center"), onClick = open).padding(horizontal = 10.dp, vertical = 9.dp))
 }
 
 /** A dialog is its own window and would bring the system bars back, so it hides them too. */

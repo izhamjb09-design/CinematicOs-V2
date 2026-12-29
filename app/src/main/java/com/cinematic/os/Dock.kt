@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -57,10 +58,14 @@ fun SearchDock(apps: List<App>, open: (App) -> Unit, close: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler(onBack = close)
+    // One swipe back is enough: when it puts an empty search's keyboard away, the search goes too
+    val keys = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0; var typed by remember { mutableStateOf(false) }
+    LaunchedEffect(keys) { if (keys) typed = true else if (typed && query.isBlank()) { kotlinx.coroutines.delay(120); close() } }
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = close).imePadding(), Alignment.BottomCenter) {
-        Surface(Modifier.padding(12.dp).widthIn(max = 664.dp).clickable(remember { MutableInteractionSource() }, null) {}, shape = RoundedCornerShape(Radius.large),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = .94f), contentColor = MaterialTheme.colorScheme.onBackground, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        val dim = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalLook.current.classic) 0f else if (LocalBehind.current == null) .55f else .3f)
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) { Box(Modifier.padding(12.dp).widthIn(max = 720.dp).crystal(32.dp).background(dim).clickable(remember { MutableInteractionSource() }, null) {}) {
             Column(Modifier.padding(12.dp)) {
+                ReplyRow(query, close)
                 AnimatedVisibility(query.isNotBlank(), enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom), exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)) {
                     if (found.isEmpty()) Text(tr("No matches."), Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 16.dp))
                     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
@@ -74,8 +79,11 @@ fun SearchDock(apps: List<App>, open: (App) -> Unit, close: () -> Unit) {
                         }
                     }
                 }
-                SearchField(query, { query = it }, tr("Search apps"), Modifier.focusRequester(focus)) { found.firstOrNull()?.let(open) }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(52.dp).crystal(26.dp).clickable(onClick = close).semantics { contentDescription = say("Back", "Kembali") }, Alignment.Center) { LineIcon("left") }
+                    SearchField(query, { query = it }, tr("Search apps"), Modifier.weight(1f).focusRequester(focus)) { found.firstOrNull()?.let(open) }
+                }
             }
-        }
+        } }
     }
 }

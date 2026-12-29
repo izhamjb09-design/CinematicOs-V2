@@ -1,4 +1,4 @@
-# Virtual App Bridge (v61 to v65)
+# Virtual App Bridge (v61 to v67)
 
 One list and one way to open for apps of Android and for apps inside GBox and GSpace, plus the Kids tab that opens the real YouTube Kids app.
 
@@ -14,6 +14,27 @@ One list and one way to open for apps of Android and for apps inside GBox and GS
 
 Before v61 CinematicOS had no activity for that request, so Android told GBox and GSpace that the launcher takes no shortcuts.
 
+## v63: why a shortcut can be missing, and every way one can arrive
+
+| Way | What it is | In CinematicOS |
+|---|---|---|
+| Pinned shortcut | GBox or GSpace asks Android, Android asks the default launcher | since v61. v63 keeps an accepted shortcut also when Android lists it late |
+| Second icon | the container switches on another launcher icon of its own package | new: listed apart when its name differs from the container's name |
+| Shortcut picker | an app that makes shortcuts on request (`CREATE_SHORTCUT`), such as a shortcut maker | new: "Tambah shortcut sendiri" |
+| Shortcuts already in use | known to Android as pinned for this launcher | read again on every return and with "Cari semula" |
+| Old broadcast `INSTALL_SHORTCUT` | how apps did it before Android 8 | **cannot work**: Android 8 and later drop it before any launcher sees it (seen on the emulator too) |
+| Kept inside the container only | no request ever reaches Android | cannot be seen. The page then says that nothing arrived |
+
+Reasons outside the launcher: another launcher is the default one; the tablet's own permission "Create home screen shortcuts" is off for the
+container; the shortcut was made earlier on Huawei Home, which keeps its shortcuts to itself.
+
+Settings > App GBox dan GSpace now has the steps to find the cause: default launcher, a test that sends a real shortcut request through Android
+to CinematicOS, the permission page of each container, and the time of the last request that arrived. "Ujian keserasian" lists for every shortcut
+its source, whether its target is there and whether it opened, and "Salin laporan" copies all of it.
+
+Changed in v63: `BridgeLogic.kt`, `VirtualAppBridge.kt`, `PinActivity.kt`, `VirtualPages.kt`, `KidsDoor.kt`, `LauncherViewModel.kt`, `AndroidManifest.xml`
+(two entries under `<queries>`), `app/build.gradle.kts`, `.github/test/*`.
+
 ## Modules
 
 | File | Task |
@@ -21,7 +42,7 @@ Before v61 CinematicOS had no activity for that request, so Android told GBox an
 | `BridgeLogic.kt` | Decisions without Android code: which container, which app a shortcut stands for, duplicates, grades of the test page |
 | `VirtualAppBridge.kt` | Reads shortcuts, keeps the catalogue and pictures, adds and removes, opens apps, explains failures, stores what this tablet has shown |
 | `PinActivity.kt` | The question "Add ... to CinematicOS?" when GBox or GSpace sends a shortcut |
-| `KidsDoor.kt` | Kids tab: posters, opens YouTube Kids; steps and buttons when it was not found |
+| `KidsDoor.kt` | Kids tab: full-screen posters, opens YouTube Kids on the chosen programme or, in GBox and GSpace, copies its name; steps and buttons when it was not found |
 | `KidsSeen.kt` (v65) | What was watched in YouTube Kids, as far as the app shares it with Android's media controls |
 | `MediaBridge.kt` | Songs from inside a container: session, session named in a notification, then the notification itself |
 | `VirtualPages.kt` | Settings page "GBox and GSpace apps" and the compatibility test |
@@ -69,7 +90,7 @@ Checked on the Android 10 emulator with pretend apps. **Nothing below was checke
 ## Tests
 
 - Logic: `.github/test/logic/BridgeCheck.kt` together with `BridgeLogic.kt`, any Kotlin compiler.
-- Emulator: workflow "Tablet screens" with focus `bridge` or `bridgeways` (this module) and `v65kids` (Kids tab). `.github/test/stub` builds pretend
+- Emulator: workflow "Tablet screens" with focus `bridge` or `bridgeways` (this module) and `v66kids` (Kids tab). `.github/test/stub` builds pretend
   GBox, GSpace, YouTube Kids and music apps. They use the same Android calls, but they are not the real products.
 
 ### On the tablet

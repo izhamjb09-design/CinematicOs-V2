@@ -1,6 +1,6 @@
-# Control Center, notification panel, settings, Movies and Kids tabs (v64, v65)
+# Control Center, notification panel, settings, Movies, Kids, Music and Games tabs (v64 to v67)
 
-v64 was a working build only. Everything in it is part of v65.
+v64 to v66 were working builds. Everything in them is part of v67. Performance has its own page: `PERFORMANCE.md`.
 
 ## What is where
 
@@ -12,7 +12,11 @@ v64 was a working build only. Everything in it is part of v65.
 | `NotificationShade.kt`, `Notifications.kt` | Notification panel, groups, history (in memory only) |
 | `MediaState.kt` | The playing song, read from Android's media sessions |
 | `SettingsApp.kt`, `SettingsPages.kt`, `SettingsPanel.kt` | Settings: 13 categories, two panes, search, plain rows |
-| `TabStrip.kt` | The mark that glides between the tabs; glow and line as alternatives |
+| `TabStrip.kt` | The tabs in four styles: icons, glass, large words, neon |
+| `SideBack.kt`, `SystemBars.kt` | Back by a swipe from the left or right edge when the tablet leaves it to the launcher; the tablet's bar with gestures and with buttons |
+| `MusicStage.kt`, `SongLengths.kt`, `Players.kt` | Music tab: cover and words, eight control bars, next songs of the playing app |
+| `PosterReel.kt` | Posters that follow the finger, with their titles |
+| `Shops.kt` | Games tab: Play Store or AppGallery, whichever the tablet has |
 | `KidsDoor.kt`, `KidsSeen.kt`, `KidsGuard.kt`, `Kids.kt` | Kids tab: moving posters, the real YouTube Kids app, what was watched, the parent's PIN |
 | `Trailers.kt`, `StreamHero.kt`, `Browse.kt`, `FilmHero.kt` | Movies tab: one preview per added app, "New this week" from four services |
 
@@ -25,17 +29,30 @@ with the services' websites it opened inside the launcher.
 ## Kids tab
 
 - Android gives no launcher the picture or video stream of another app. YouTube Kids can therefore not play inside the tab.
-- Posters are the newest pictures of well-known programmes from their makers' official YouTube channels (public feeds). They are not suggestions by YouTube Kids
-  and carry none of its filtering, and the page says so. A press opens the YouTube Kids app, never a video or a website.
+- Posters fill the screen and are slid with the finger, as in the Movies tab. Posters are the newest pictures of well-known programmes from their makers' official YouTube channels (public feeds). They are not suggestions by YouTube Kids
+  and carry none of its filtering, and the page says so. A press opens the YouTube Kids app, on that programme when the app
+  takes the link. Inside GBox and GSpace no link gets through: the app opens and the programme's name is copied. Never a website.
 - "Watched in YouTube Kids" holds title, channel and picture that the app itself shares through a media session or media notification. It is followed only from
   the moment the app is opened here until the launcher is back, stays on the tablet and can be cleared or switched off. If the app shares nothing, the row is absent.
 
 ## Movies tab
 
-- An added app gets the trailers of its own official channel: Viu, iQIYI, Netflix, bilibili, Disney+, Prime Video, WeTV, Apple TV, Crunchyroll. Another app gets
-  its store pictures when the names match, otherwise only a page to open it.
+- Posters only, no video. An added app gets the pictures of its own official channel: Viu, iQIYI, Netflix, bilibili, Disney+, Prime Video, WeTV, Apple TV, Crunchyroll,
+  YouTube. Another app gets its store pictures when the names match, otherwise only a page to open it. Nothing is shown from an app that was not added.
+- The row of apps stands right below the tabs. Settings > Apps > Posters in the Movies tab holds the choices that used to be over the poster.
 - "New this week": shows that TVmaze lists for Netflix, Viu, iQIYI and bilibili, filled up with official trailers. TVmaze lists series, not films, and no free
   source gives the whole Malaysian catalogue of these apps.
+
+## Music tab
+
+- Words come from the playing app when it shares them, then from an LRC file of the person, then from lrclib.net.
+- Next songs are the queue the playing app shares; some apps share none, and then there is only the "next" key. Minutes marked "≈" come from Apple's public catalogue.
+
+## Back and Home
+
+- Home from another app, the settings or a panel leads back to the tab used before. With nothing open it leads to the Home tab. The tab is also kept when the tablet closes the
+  launcher behind another app.
+- Back: the tablet's own gesture is left alone. Only when it passes the touch on to the launcher does `SideBack` turn it into Back.
 
 ## What Android allows
 

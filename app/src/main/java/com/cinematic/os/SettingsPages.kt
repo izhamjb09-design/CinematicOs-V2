@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
  */
 class SetHost(private val vm: LauncherViewModel, val prefs: Prefs, val cc: CcLayout, val perf: PerfConfig, val apps: List<App>, val kids: App?, val go: (String) -> Unit, val leave: (String) -> Unit, val open: (App) -> Unit) {
     fun sys(c: SysConfig) = vm.update(SYS) { c.encode() }
+    fun glass(l: GlassLook) = vm.update(GLASS) { l.encode() }
     fun cc(c: CcLayout) = vm.update(CC) { c.encode() }
     fun perf(c: PerfConfig) = vm.update(PERF) { c.encode() }
     fun set(key: Preferences.Key<Int>, value: Int) = vm.set(key, value)
@@ -65,7 +66,7 @@ private fun poll(ms: Long = 1500): Int { var t by remember { mutableIntStateOf(0
 
 /** Puts the choices of one page back. Asks first. */
 @Composable
-private fun ResetRow(what: String, reset: () -> Unit) {
+internal fun ResetRow(what: String, reset: () -> Unit) {
     var ask by remember { mutableStateOf(false) }
     PanelRow(say("Back to the original settings", "Pulihkan tetapan asal"), what, "restore", GREY) { ask = true }
     if (ask) AlertDialog({ ask = false }, confirmButton = { TextButton({ ask = false; reset() }) { Text(say("Restore", "Pulihkan")) } }, dismissButton = { TextButton({ ask = false }) { Text(say("Cancel", "Batal")) } },
@@ -97,14 +98,16 @@ fun PersonalPage(h: SetHost) {
     SetGroup(say("Home screen", "Skrin Utama"), SetKind.OWN) {
         PanelRow(tr("Wallpaper"), say("Choose a picture", "Pilih gambar"), "wallpaper", BLUE) { h.leave("wallpaper") }
         if (h.prefs.wall.isNotEmpty()) PanelRow(tr("Reset wallpaper"), "", "restore", GREY) { h.wall("") }
-        PanelRow(say("Icons, home and dock", "Ikon, Utama dan dok"), say("Icon pack, shape, size, dock, banner", "Pek ikon, bentuk, saiz, dok, banner"), "icons", VIOLET) { h.go("look") }
+        PanelRow(say("Icons, home and dock", "Ikon, Utama dan dok"), say("Icon pack, shape, size, dock", "Pek ikon, bentuk, saiz, dok"), "icons", VIOLET) { h.go("look") }
         PanelRow(say("App for the Kids tab", "App untuk tab Kids"), h.kids?.name ?: say("Not found yet", "Belum dijumpai")) { h.leave("kidsapp") }
-        PanelRow("Widget", say("iOS, Pixel, Samsung and Nothing looks", "Gaya iOS, Pixel, Samsung, Nothing"), "calendar", AMBER) { h.go("widgets") }
+        PanelRow("Widget", say("${DESIGNS.size} designs in ${LOOKS.size} styles", "${DESIGNS.size} reka bentuk, ${LOOKS.size} gaya"), "calendar", AMBER) { h.go("widgets") }
+        PanelRow(say("Theme of modules", "Tema modul"), say("Aircond, widgets, Live Island, lock screen", "Aircond, widget, Live Island, skrin kunci"), "theme", RED) { h.go("modtheme") }
         PanelRow("Screensaver", say("Time, style, charging clock", "Masa, gaya, jam mengecas"), "focus", Color(0xFF5B6EE1)) { h.go("saver") }
         PanelRow(say("Visual and productivity", "Visual dan produktiviti"), say("Notes, tools, clipboard, effects", "Nota, alatan, papan klip, kesan"), "sliders", RED) { h.leave("center") }
     }
     SetGroup(say("Animation", "Animasi"), SetKind.OWN) {
         PanelChoice(say("Style of the tabs", "Gaya tab"), TAB_EFFECTS, sys.tabs) { h.sys(sys.copy(tabs = it)) }
+        PanelChoice(say("Style of the music controls", "Gaya kawalan muzik"), PLAYER_STYLES, sys.player) { h.sys(sys.copy(player = it)) }
         MotionChoices(h)
     }
     ResetRow(say("Theme, accent, glass, corners, density and animation go back to how they were first. Wallpaper and icons stay.", "Tema, aksen, kaca, bucu, kerapatan dan animasi kembali seperti asal. Kertas dinding dan ikon kekal.")) {
@@ -218,7 +221,7 @@ fun SendersPage(h: SetHost) {
         @Composable fun row(p: String, name: String, icon: androidx.compose.ui.graphics.ImageBitmap?) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { turn(p) }.padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (icon != null) Image(icon, null, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)))
             Text(name, Modifier.weight(1f), maxLines = 1)
-            Switch(p !in sys.muted, { turn(p) })
+            SquashSwitch(p !in sys.muted) { turn(p) }
             IconButton({ runCatching { context.startActivity(appNoteSettings(p)) } }, Modifier.semantics { contentDescription = say("Android settings of ", "Tetapan Android untuk ") + name }) { LineIcon("right", size = 18.dp) }
         }
         other.forEach { p -> val s = senderOf(context, p); row(p, s.name, s.icon) }
@@ -230,8 +233,6 @@ fun SendersPage(h: SetHost) {
 fun ControlPage(h: SetHost) {
     val sys = LocalSys.current; val c = h.cc
     SetGroup(say("Layout", "Susun atur"), SetKind.OWN) {
-        PanelChoice(say("Panel", "Panel"), listOf(say("Compact", "Padat"), say("Expanded", "Luas")), if (c.grid) 1 else 0) { h.cc(c.copy(grid = it == 1)) }
-        if (c.grid) PanelChoice(say("Tile columns", "Lajur jubin"), listOf("3", "4", "5"), c.columns - 3) { h.cc(c.copy(columns = it + 3)) }
         PanelRow(say("Tiles", "Jubin"), say("${c.visible.size} shown · order, size, add, remove", "${c.visible.size} dipapar · susunan, saiz, tambah, buang"), "icons", Color(0xFF3B6FE0)) { h.go("tiles") }
         PanelRow(say("Open the Control Center", "Buka Control Center"), say("See the result", "Lihat hasilnya"), "sliders", VIOLET) { h.leave("controls") }
     }
@@ -251,7 +252,7 @@ fun ControlPage(h: SetHost) {
 @Composable
 fun TilesPage(h: SetHost) {
     val c = h.cc
-    val order = c.visible + c.order.filter { it in c.hidden }
+    val order = (c.visible + c.order.filter { it in c.hidden }).filter { it !in OWN_PLACE }
     SetGroup(say("Shown first, hidden ones below", "Yang dipapar di atas, yang disorok di bawah"), SetKind.OWN, say("In the panel itself: hold a tile and drag it to move it. Hold without moving to open its settings.", "Dalam panel itu sendiri: tekan lama dan seret jubin untuk pindah. Tekan lama tanpa gerak untuk buka tetapannya.")) {
         order.forEach { id ->
             val on = id !in c.hidden
@@ -259,16 +260,14 @@ fun TilesPage(h: SetHost) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(if (on) Color(0xFF2F7FE6) else MaterialTheme.colorScheme.onBackground.copy(alpha = .14f)), Alignment.Center) { GlassIcon(tileIcon(id), 20.dp) }
                 Text(tileName(id), Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleMedium)
                 if (on) {
-                    val at = c.visible.indexOf(id)
-                    if (c.grid) TextButton({ h.cc(c.resize(id)) }) { Text(if (id in c.wide) say("Wide", "Lebar") else say("Small", "Kecil")) }
-                    IconButton({ h.cc(c.move(id, at - 1)) }, Modifier.semantics { contentDescription = say("Move up ", "Naikkan ") + tileName(id) }, enabled = at > 0) { LineIcon("show", size = 18.dp) }
+                    val at = c.visible.indexOf(id); val first = c.visible.indexOfFirst { it !in OWN_PLACE }
+                    IconButton({ h.cc(c.move(id, at - 1)) }, Modifier.semantics { contentDescription = say("Move up ", "Naikkan ") + tileName(id) }, enabled = at > first) { LineIcon("show", size = 18.dp) }
                     IconButton({ h.cc(c.move(id, at + 1)) }, Modifier.semantics { contentDescription = say("Move down ", "Turunkan ") + tileName(id) }, enabled = at < c.visible.size - 1) { LineIcon("hide", size = 18.dp) }
                 }
-                Switch(on, { h.cc(c.toggle(id)) }, Modifier.semantics { contentDescription = tileName(id) })
+                SquashSwitch(on, Modifier.semantics { contentDescription = tileName(id) }) { if (it || c.visible.count { v -> v !in OWN_PLACE } > 4) h.cc(c.toggle(id)) }
             }
         }
     }
-    if (!c.grid) Text(say("In the compact panel Wi-Fi, Bluetooth and airplane mode always have keys of their own.", "Dalam panel padat, Wi-Fi, Bluetooth dan mod pesawat sentiasa ada butang sendiri."), Modifier.padding(horizontal = 0.dp), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -318,6 +317,7 @@ fun MediaPage(h: SetHost) {
         if (!on) PanelRow(tr("Allow access"), say("Android shares the playing song only with notification access", "Android hanya berkongsi lagu yang dimainkan melalui akses notifikasi"), "bell", AMBER) { to(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
         val players = remember(h.apps) { musicApps(context, h.apps) }
         PanelChoice(say("Music app", "App muzik"), listOf(say("Auto: whatever plays", "Auto: apa yang dimainkan")) + players.map { it.name }, players.indexOfFirst { it.pkg == h.prefs.player } + 1) { h.player(if (it == 0) "" else players[it - 1].pkg) }
+        PanelChoice(say("Style of the controls", "Gaya kawalan"), PLAYER_STYLES, sys.player) { h.sys(sys.copy(player = it)) }
     }
     SetGroup(say("Album picture", "Gambar album"), SetKind.OWN) {
         PanelChoice(say("Music control background", "Latar kawalan muzik"), listOf(say("Off", "Mati"), say("Flowing colours", "Warna mengalir"), say("Moving cover", "Kulit album bergerak")), h.prefs.songWall) { h.set(SONG_WALL, it) }
@@ -378,15 +378,11 @@ fun BatteryPage(h: SetHost) {
         PanelLink(say("Battery saver", "Penjimat bateri"), if (context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) say("On", "Hidup") else say("Off", "Mati")) { to(context, Settings.ACTION_BATTERY_SAVER_SETTINGS) }
         PanelLink(say("Battery use", "Penggunaan bateri"), say("Which apps used it", "App yang menggunakannya")) { to(context, Intent.ACTION_POWER_USAGE_SUMMARY) }
     }
-    SetGroup(say("Launcher effects", "Kesan launcher"), SetKind.OWN, say("Automatic calms the effects when the battery is low or Android's saver is on.", "Automatik mengurangkan kesan apabila bateri rendah atau penjimat Android hidup.")) {
-        val modes = listOf(PerfMode.CINEMATIC, PerfMode.BALANCED, PerfMode.LITE)
-        PanelChoice(say("Profile", "Profil"), listOf(say("Cinematic", "Sinematik"), say("Balanced", "Seimbang"), "Lite"), modes.indexOf(h.perf.mode)) { h.perf(h.perf.copy(mode = modes[it], anim = null)) }
-        val saves = listOf(SaverChoice.OFF, SaverChoice.ON, SaverChoice.AUTO)
-        PanelChoice(say("Launcher's battery saving", "Penjimatan bateri launcher"), listOf(say("Off", "Mati"), say("On", "Hidup"), say("Automatic", "Automatik")), saves.indexOf(h.perf.saver)) { h.perf(h.perf.copy(saver = saves[it])) }
+    SetGroup(say("Launcher effects", "Kesan launcher"), SetKind.OWN, say("The battery saver calms the effects when the battery is low or Android's saver is on.", "Penjimat bateri mengurangkan kesan apabila bateri rendah atau penjimat Android hidup.")) {
+        PanelRow(say("Performance Center", "Pusat Prestasi"), profileName(h.perf.mode) + " · " + (if (h.perf.auto) say("automatic on", "automatik hidup") else say("automatic off", "automatik mati")), "perf", RED) { h.go("perf") }
+        PanelRow(say("Automatic battery saver", "Penjimat bateri automatik"), if (h.perf.saver == SaverChoice.AUTO && h.perf.auto && h.perf.battery) say("Starts at ${h.perf.low}%", "Bermula pada ${h.perf.low}%") else say("Off", "Mati")) { h.go("perfbat") }
         PanelChoice(say("Home animation", "Animasi Utama"), listOf(say("Off", "Mati"), say("Calm", "Tenang"), say("Cinematic", "Sinematik")), h.prefs.homeAnim) { h.set(HOME_ANIM, it) }
-        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar")) { h.leave("performance") }
     }
-    ResetRow(say("Profile, saving and Home animation go back to how they were first.", "Profil, penjimatan dan animasi Utama kembali seperti asal.")) { h.reset(PERF, HOME_ANIM) }
 }
 @Composable
 fun StoragePage(h: SetHost) {
@@ -495,7 +491,7 @@ fun AboutPage(h: SetHost) {
         SetValue(say("Keeping the tablet's bar away", "Sekat bar asal"), yes(EdgeGuard.enabled(context), permit))
         SetValue(say("Flashlight", "Lampu suluh"), if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) say("On this tablet", "Ada pada tablet ini") else say("Not on this tablet", "Tiada pada tablet ini"))
         SetValue(say("Wi-Fi, airplane mode, hotspot", "Wi-Fi, mod pesawat, hotspot"), say("Android's panel only", "Melalui panel Android sahaja"))
-        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar")) { h.leave("performance") }
+        PanelRow(say("Measured speed", "Kelajuan yang diukur"), say("Real frame times and opening time", "Masa bingkai dan masa buka sebenar")) { h.go("perfhz") }
         PanelRow(say("Compatibility test", "Ujian keserasian"), say("GBox, GSpace, YouTube Kids, music", "GBox, GSpace, YouTube Kids, muzik"), "system", VIOLET) { h.go("compat") }
         PanelRow(say("System center", "Pusat Sistem"), say("Sensors, storage, network, app use", "Penderia, storan, rangkaian, guna app"), "perf", GREY) { h.leave("system") }
     }

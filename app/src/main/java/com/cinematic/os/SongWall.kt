@@ -1,8 +1,6 @@
 package com.cinematic.os
 
 import android.graphics.Bitmap
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,6 +27,8 @@ val LocalSongWall = compositionLocalOf { 2 }
 
 /** The song the player shows now, for the wallpaper behind the whole Music tab. */
 object SongNow {
+    /** The next song spreads from below, the one before from above. */
+    var onward by mutableStateOf(true)
     var key by mutableStateOf("")
     var art by mutableStateOf<Bitmap?>(null)
     var playing by mutableStateOf(false)
@@ -44,13 +44,6 @@ object SongNow {
     /** The words fill the screen. */
     var full by mutableStateOf(false)
 }
-
-/** Every reading of the player gives a new copy of the picture, so a few points tell whether it is really another one. */
-fun songKey(title: String?, art: Bitmap?): String = if (title == null) "" else title + "|" + runCatching {
-    var h = art!!.width
-    for (y in 1..4) for (x in 1..4) h = h * 31 + art.getPixel(art.width * x / 5, art.height * y / 5)
-    h
-}.getOrDefault(0)
 
 /** The prepared pictures of one song: a soft cover, the same with a fading edge, and its four main colours. */
 private class SongLook(val key: String, val full: ImageBitmap?, val blob: ImageBitmap?, val colours: List<Color>)
@@ -108,13 +101,13 @@ fun SongWallpaper(key: String, art: Bitmap?, playing: Boolean, modifier: Modifie
     val latestArt by rememberUpdatedState(art)
     val look by produceState<SongLook?>(null, key, theme) { value = withContext(Dispatchers.Default) { prepare(key, latestArt, theme) } }
     val time = remember { mutableFloatStateOf(0f) }
-    val alive = playing && perf.level != AnimLevel.LOW && !perf.reducedMotion && (onTop || !perf.covered)
-    if (alive) WhileVisible(perf.frameMillis) { while (true) { val step = perf.pause(); delay(step); if (onTop || !scrolling) time.floatValue += step / 1000f } }
-    Crossfade(look, modifier, tween(1100), label = "song wallpaper") { l ->
+    val alive = playing && !still && perf.memory != MemStep.CRITICAL && perf.level != AnimLevel.LOW && !perf.reducedMotion && (onTop || !perf.covered)
+    if (alive) WhileVisible(perf.frameMillis) { var last = android.os.SystemClock.uptimeMillis(); while (true) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (onTop || !scrolling) time.floatValue += (now - last).coerceAtMost(150) / 1000f; last = now } }
+    FadeOver(look, 1100, modifier) { l ->
         if (l == null) Box(Modifier.fillMaxSize())
         else {
-            val tints = remember(l) { l.colours.map { ColorFilter.tint(it) } }
-            val ground = remember(l) { lerp(l.colours[0], Color.Black, .45f) }
+            val tints = remember(l, CinematicThemeEngine.now) { l.colours.map { c -> ColorFilter.tint(if (CinematicThemeEngine.now == Skin.NOTHING) c.luminance().let { v -> Color(v, v, v) } else c) } }
+            val grey = CinematicThemeEngine.grey; val ground = if (grey != null) Color(0xFF0A0A0A) else remember(l) { lerp(l.colours[0], Color.Black, .45f) }
             Canvas(Modifier.fillMaxSize()) {
                 val t = time.floatValue
                 val w = size.width; val h = size.height
@@ -126,9 +119,9 @@ fun SongWallpaper(key: String, art: Bitmap?, playing: Boolean, modifier: Modifie
                 clipped {
                     val full = l.full; val blob = l.blob
                     if (style == 2 && full != null && blob != null) {
-                        patch(full, w / 2, h / 2, hypot(w, h) * 1.05f, t * 3f, 1f, null)
-                        patch(blob, x(.17f, 0f, .42f), y(.13f, 1f, .4f), long * .95f, -t * 6f, .9f, null)
-                        patch(blob, x(.12f, 2.4f, .46f), y(.19f, 3.6f, .45f), long * .75f, 120 + t * 8f, .85f, null)
+                        patch(full, w / 2, h / 2, hypot(w, h) * 1.05f, t * 3f, 1f, grey)
+                        patch(blob, x(.17f, 0f, .42f), y(.13f, 1f, .4f), long * .95f, -t * 6f, .9f, grey)
+                        patch(blob, x(.12f, 2.4f, .46f), y(.19f, 3.6f, .45f), long * .75f, 120 + t * 8f, .85f, grey)
                     } else {
                         patch(spot, x(.21f, 0f, .42f), y(.16f, .5f, .4f), long * 1.15f, 0f, .95f, tints[0])
                         patch(spot, x(.15f, 2f, .46f), y(.23f, 2.6f, .45f), long * .95f, 0f, .9f, tints[1])
@@ -136,7 +129,7 @@ fun SongWallpaper(key: String, art: Bitmap?, playing: Boolean, modifier: Modifie
                         patch(spot, x(.11f, 5.4f, .4f), y(.28f, 1.4f, .4f), long * .7f, 0f, .8f, tints[3])
                     }
                 }
-                drawRect(Color.Black.copy(alpha = .18f))
+                drawRect(Color.Black.copy(alpha = .18f)); with(CinematicThemeEngine) { overSong() }
             }
         }
     }
@@ -153,3 +146,17 @@ fun MusicTabWallpaper() {
         Box(Modifier.fillMaxSize().background(if (ground.luminance() > .5f) SolidColor(ground.copy(alpha = .5f)) else Brush.verticalGradient(listOf(Color.Black.copy(alpha = .3f), Color.Black.copy(alpha = .16f), Color.Black.copy(alpha = .4f)))))
     }
 }
+
+/** The cover itself, large and softly out of focus behind the whole Music tab, dark at the left and below, with cool light at the right. */
+@Composable
+fun PosterBackdrop() { val art = SongNow.art; val key = SongNow.key; val latest by rememberUpdatedState(art); val ground = MaterialTheme.colorScheme.background
+    val soft by produceState<Pair<String, ImageBitmap?>>("" to null, key) { value = key to withContext(Dispatchers.Default) { runCatching { latest?.let { a -> val w = 260; val h = (260f * a.height / a.width).toInt().coerceIn(60, 400); val p = IntArray(w * h)
+        Bitmap.createScaledBitmap(if (a.config == Bitmap.Config.HARDWARE) a.copy(Bitmap.Config.ARGB_8888, false) else a, w, h, true).getPixels(p, 0, w, 0, 0, w, h); val q = IntArray(p.size); repeat(2) { blurPass(p, q, w, h, 2); blurPass(q, p, h, w, 2) }; Bitmap.createBitmap(p, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() } }.getOrNull() } }
+    Box(Modifier.fillMaxSize().background(Color(0xFF05070E))) {
+        if (key.isNotEmpty()) FadeOver(soft, 900, Modifier.fillMaxSize().tilted(1.4f)) { (_, b) -> Canvas(Modifier.fillMaxSize()) { if (b != null) { val s = maxOf(size.width * 1.24f / b.width, size.height * 1.24f / b.height); val w = b.width * s; val h = b.height * s
+            // The upper middle of a cover, where faces are, stands in the middle of the screen
+            drawImage(b, dstOffset = IntOffset((size.width * .53f - w / 2).toInt(), (size.height * .55f - h * .42f).toInt().coerceAtMost(0)), dstSize = IntSize(w.toInt(), h.toInt()), colorFilter = CinematicThemeEngine.grey, filterQuality = FilterQuality.Medium) } } }
+        Canvas(Modifier.fillMaxSize()) { val w = size.width; val h = size.height
+            drawRect(Brush.verticalGradient(.34f to Color.Transparent, .9f to Color(0xC203060E))); drawRect(Brush.horizontalGradient(0f to Color(0xC204100F), .22f to Color(0x4D04100F), .48f to Color.Transparent, 1f to Color(0x66040A24)))
+            if (CinematicThemeEngine.now == Skin.ONEUI || CinematicThemeEngine.now == Skin.NOTHING) with(CinematicThemeEngine) { overSong() } else { drawRect(Brush.radialGradient(listOf(Color(0x8C2F4DC0), Color.Transparent), Offset(w, h * .12f), w * .45f)); drawRect(Brush.radialGradient(listOf(Color(0x668A2F8C), Color.Transparent), Offset(w, h * .62f), w * .25f)) }
+            if (ground.luminance() > .5f) drawRect(Color(0x14FFFFFF)) } } }

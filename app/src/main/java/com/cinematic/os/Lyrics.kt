@@ -317,7 +317,7 @@ fun LyricsScreen(close: () -> Unit) {
                 val cover: @Composable () -> Unit = {
                     val shape = RoundedCornerShape(28.dp)
                     Box(Modifier.size(side).clip(shape).background(Color.White.copy(alpha = .12f)).border(2.dp, Color.White.copy(alpha = .55f), shape)) {
-                        SongNow.art?.let { a -> Image(remember(SongNow.key) { a.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Box(Modifier.fillMaxSize(), Alignment.Center) { LineIcon("music", size = 64.dp) }
+                        SongNow.art?.let { a -> Image(remember(a) { a.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Box(Modifier.fillMaxSize(), Alignment.Center) { LineIcon("music", size = 64.dp) }
                         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .72f)))).padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 18.dp)) {
                             Text(SongNow.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineSmall)
                             Text(SongNow.artist, color = Color.White.copy(alpha = .85f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)

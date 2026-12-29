@@ -23,6 +23,18 @@ val themes = listOf(
     t("Cinema Gold", 0xFF2E230A, 0xFFF4C95D), t("Stealth Titanium", 0xFF23272B, 0xFF9FB0BC)
 )
 
+/** Neutral colours of the Classic theme with the accent that is chosen anyway. */
+fun ColorScheme.classic(scheme: Scheme, bright: Boolean): ColorScheme { val (a, b, e) = scheme.of(bright).map { Color(it or (0xFF shl 24)) }; val ink = if (bright) Color(0xFF1B1E24) else Color(0xFFF1F2F4)
+    return copy(background = a, onBackground = ink, surface = b, onSurface = ink, surfaceVariant = e, onSurfaceVariant = ink.copy(alpha = .75f), surfaceContainerLowest = a, surfaceContainerLow = b, surfaceContainer = b, surfaceContainerHigh = b, surfaceContainerHighest = e, secondaryContainer = e, onSecondaryContainer = ink, outline = e, outlineVariant = e) }
+/** The same theme in light or in dark, whichever is wanted now. */
+@Composable
+fun Theme.shaded(bright: Boolean): ColorScheme {
+    if (bright == light) return scheme().calm(top)
+    val hsl = FloatArray(3); androidx.core.graphics.ColorUtils.colorToHSL(android.graphics.Color.rgb((accent.red * 255).toInt(), (accent.green * 255).toInt(), (accent.blue * 255).toInt()), hsl)
+    val main = Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hsl[0], hsl[1].coerceAtMost(.8f), if (bright) .42f else .76f)))
+    return (if (bright) lightColorScheme(primary = main, background = Color(0xFFF4F2F0), onBackground = Color(0xFF171B26), onSurface = Color(0xFF171B26)) else darkColorScheme(primary = main, background = Color(0xFF080B12))).calm(ground(bright))
+}
+fun Theme.ground(bright: Boolean) = if (bright == light) top else if (bright) androidx.compose.ui.graphics.lerp(Color.White, top, .14f) else Color(0xFF17294A)
 @Composable
 fun Theme.scheme(): ColorScheme = when {
     name == "Material You" && Build.VERSION.SDK_INT >= 31 -> dynamicDarkColorScheme(LocalContext.current)

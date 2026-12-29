@@ -46,53 +46,65 @@ internal suspend fun picture(c: Context, url: Any): Bitmap? =
     (c.imageLoader.execute(ImageRequest.Builder(c).data(url).allowHardware(false).size(240).build()).drawable as? BitmapDrawable)?.bitmap
 
 /**
- * Behind the Movies and Kids tabs: the poster's own colours flow, soft light and dust drift across, and everything sinks back
- * a little when the page scrolls.
+ * Behind the Movies and Kids tabs, over the whole screen: the living poster, the two beside it while a finger moves them, a passing light
+ * and dust. Everything sinks back when the page scrolls. [live] is false while something lies over the tab.
  */
 @Composable
-fun FilmBackdrop(state: StreamState, apps: List<App>) {
+fun FilmBackdrop(state: StreamState, config: StreamConfig, apps: List<App>, live: Boolean) {
     val perf = LocalPerf.current
     val moving = perf.moving && LocalHomeAnim.current > 0
     val time = remember { mutableFloatStateOf(0f) }
-    if (moving) WhileVisible(Unit) {
+    if (moving && live) WhileVisible(Unit) {
         var last = android.os.SystemClock.uptimeMillis()
-        while (true) { delay(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (state.scroll() < 900f) time.floatValue += (now - last).coerceAtMost(100) / 1000f; last = now }
+        while (true) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (state.scroll() < 900f) time.floatValue += (now - last).coerceAtMost(100) / 1000f; last = now }
     }
     val ground = MaterialTheme.colorScheme.background
-    Box(Modifier.fillMaxSize().background(Color(0xFF080C16)).graphicsLayer { alpha = (1f - state.scroll() / (size.height * .9f)).coerceIn(.12f, 1f); translationY = -state.scroll() * .35f }) {
-        Crossfade(state.now, Modifier.fillMaxSize(), tween(1200), label = "film") { s ->
-            if (s != null) {
-                Colours(s, apps.firstOrNull { (serviceOf(it)?.name ?: it.name) == s.source || channels[it.real] == s.source }, moving)
+    val t = state.now
+    state.near = remember(t?.key, state.list) { state.before() to state.after() }
+    BoxWithConstraints(Modifier.fillMaxSize().background(ground).graphicsLayer { alpha = (1f - state.scroll() / (size.height * .75f)).coerceIn(.12f, 1f); translationY = -state.scroll() * .35f }) {
+        // Upright, the poster takes the upper part of the screen, so a wide scene is not cut to a strip
+        val upright = maxHeight > maxWidth
+        Box(if (upright) Modifier.fillMaxWidth().fillMaxHeight(.68f) else Modifier.fillMaxSize()) {
+            if (t != null) PosterReel(state.reel, state.near.first, t, state.near.second, { it.key }, Modifier.fillMaxSize()) { c, middle ->
+                val app = apps.firstOrNull { (serviceOf(it)?.name ?: it.name) == c.source || channels[it.real] == c.source }
+                if (c.video.isEmpty() && c.wide.isEmpty()) Colours(c, app, moving && middle)
+                else MovingPoster(c.key, Scene(c.picture(config.quality)), c.video, middle && live && !config.saver, Modifier.fillMaxSize()) { ContentPicture(c, 2, Modifier.fillMaxSize()) }
             }
-        }
-        if (moving) Canvas(Modifier.fillMaxSize()) {
-            val t = time.floatValue
-            // A broad beam of light passing every sixteen seconds
-            val x = ((t / 16f) % 1f * 2f - .5f) * size.width
-            drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .085f), Color.Transparent), Offset(x, 0f), Offset(x + size.width * .32f, size.height * .4f)))
-            if (perf.particles) repeat(22) { i ->
-                val speed = .012f + (i * 37 % 10) * .0022f
-                val px = ((i * 151 % 1000) / 1000f + sin(t * .22f + i) * .018f) * size.width
-                val py = (1.05f - ((i * 89 % 1000) / 1000f + t * speed) % 1.1f) * size.height
-                val d = (5 + i * 53 % 16).dp.toPx()
-                drawImage(spot, dstOffset = IntOffset(px.toInt(), py.toInt()), dstSize = IntSize(d.toInt(), d.toInt()), alpha = .16f + .14f * sin(t * .9f + i * 1.7f), colorFilter = warm)
+            if (moving) Canvas(Modifier.fillMaxSize()) {
+                val now = time.floatValue
+                // A broad beam of light passing every sixteen seconds
+                val x = ((now / 16f) % 1f * 2f - .5f) * size.width
+                drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = .07f), Color.Transparent), Offset(x, 0f), Offset(x + size.width * .32f, size.height * .4f)))
+                if (perf.particles) repeat(16) { i ->
+                    val speed = .012f + (i * 37 % 10) * .0022f
+                    val px = ((i * 151 % 1000) / 1000f + sin(now * .22f + i) * .018f) * size.width
+                    val py = (1.05f - ((i * 89 % 1000) / 1000f + now * speed) % 1.1f) * size.height
+                    val d = (5 + i * 53 % 16).dp.toPx()
+                    drawImage(spot, dstOffset = IntOffset(px.toInt(), py.toInt()), dstSize = IntSize(d.toInt(), d.toInt()), alpha = .14f + .12f * sin(now * .9f + i * 1.7f), colorFilter = warm)
+                }
             }
+            // Words stay readable on any picture, and the page below grows out of it
+            if (!upright) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xEB070A14), .3f to Color(0xA8070A14), .66f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(if (upright) Brush.verticalGradient(0f to Color(0x80070A14), .14f to Color.Transparent, .36f to Color.Transparent, .78f to ground.copy(alpha = .9f), 1f to ground)
+                else Brush.verticalGradient(0f to Color(0x85070A14), .17f to Color.Transparent, .5f to Color.Transparent, .82f to ground.copy(alpha = .88f), 1f to ground)))
         }
-        // Words stay readable on the left and the page melts into the picture below
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6080C16), .36f to Color(0x99080C16), .68f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80080C16), .16f to Color.Transparent, .5f to Color.Transparent, .8f to ground.copy(alpha = .82f), 1f to ground)))
     }
 }
 private val warm = ColorFilter.tint(Color(0xFFFFE9C4))
 
-/** The poster, or the app's logo, as a slowly moving picture of its own colours. */
+/** A title without a wide scene: its poster, or the app's logo, stands before a slowly moving picture of its own colours. */
 @Composable
 private fun Colours(s: Content, app: App?, moving: Boolean) {
     val context = LocalContext.current
     val art by produceState<Bitmap?>(null, s.key) {
-        value = try { picture(context, if (s.video.isNotEmpty()) s.picture(2) else s.wide.ifEmpty { s.poster }) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: app?.icon?.asAndroidBitmap()
+        value = (if (s.poster.isEmpty()) null else try { picture(context, s.poster) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }) ?: app?.icon?.asAndroidBitmap()
     }
-    CompositionLocalProvider(LocalSongWall provides 2) { if (art != null) SongWallpaper(s.key, art, moving, Modifier.fillMaxSize()) }
+    Box(Modifier.fillMaxSize().background(Color(0xFF101826))) {
+        CompositionLocalProvider(LocalSongWall provides 2) { if (art != null) SongWallpaper(s.key, art, moving, Modifier.fillMaxSize()) }
+        val place = Modifier.align(Alignment.CenterEnd).padding(end = 120.dp, bottom = 60.dp)
+        if (s.poster.isNotEmpty()) AsyncImage(s.poster, null, place.fillMaxHeight(.62f).aspectRatio(.68f).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
+        else if (app != null) androidx.compose.foundation.Image(app.icon, null, place.size(170.dp).clip(RoundedCornerShape(40.dp)))
+    }
 }
 
 /** The streaming apps as round icons; the one on show has a ring. Hold one to change the list. */

@@ -56,8 +56,7 @@ private fun toast(context: Context, text: String) = Toast.makeText(context, text
 @Composable
 fun SearchField(value: String, change: (String) -> Unit, hint: String, modifier: Modifier = Modifier, submit: () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
-    Surface(modifier.widthIn(max = 640.dp).fillMaxWidth(), shape = CircleShape, color = colors.surface.copy(alpha = .72f),
-        contentColor = colors.onBackground, border = BorderStroke(1.dp, colors.outlineVariant)) {
+    Box(modifier.widthIn(max = 640.dp).fillMaxWidth().crystal(26.dp)) {
         Row(Modifier.heightIn(min = 52.dp).padding(start = 18.dp, end = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             LineIcon("search", colors.onBackground.copy(alpha = .7f), 20.dp)
             Box(Modifier.weight(1f)) {
@@ -137,7 +136,7 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
     val page = pager.settledPage
     val calm = perf.level == AnimLevel.LOW || perf.reducedMotion
     fun go(to: Int) { scope.launch { if (calm) pager.scrollToPage(to.mod(count)) else pager.animateScrollToPage(to.mod(count)) } }
-    if (!calm) WhileVisible(listOf(count, paused, page, pager.isScrollInProgress)) {
+    if (!calm && !perf.covered) WhileVisible(listOf(count, paused, page, pager.isScrollInProgress)) {
         if (count > 1 && !paused && !pager.isScrollInProgress) { delay(7000); go(page + 1) }
     }
     Box(Modifier.fillMaxWidth().height(360.dp).clip(RoundedCornerShape(Radius.large))
@@ -162,10 +161,17 @@ fun Banner(slides: List<Slide>, tools: List<Pair<String, () -> Unit>>, empty: St
 private fun SlideView(slide: Slide?, tools: List<Pair<String, () -> Unit>>, empty: String, current: Boolean) {
     Box(Modifier.fillMaxSize()) {
         if (slide?.image != null) {
-            val zoom = remember { Animatable(1f) }
-            val cinematic = LocalHomeAnim.current == 2
-            LaunchedEffect(current, cinematic) { if (current && cinematic) { zoom.snapTo(1f); zoom.animateTo(1.1f, tween(9000, easing = LinearEasing)) } }
-            AsyncImage(slide.image, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }, contentScale = ContentScale.Crop, alpha = if (slide.poster) .35f else 1f)
+            // A slow zoom needs no more pictures than the lights behind it, and none while something covers it
+            val zoom = remember { mutableFloatStateOf(1f) }
+            val perf = LocalPerf.current
+            val cinematic = LocalHomeAnim.current == 2 && perf.moving
+            val gone = remember { longArrayOf(0L) }
+            LaunchedEffect(current) { if (current) { gone[0] = 0L; zoom.floatValue = 1f } }
+            if (current && cinematic) WhileVisible(perf.frameMillis) {
+                var last = android.os.SystemClock.uptimeMillis()
+                while (gone[0] < 9000) { beat(perf.pause()); val now = android.os.SystemClock.uptimeMillis(); if (!scrolling) { gone[0] += (now - last).coerceAtMost(150); zoom.floatValue = 1f + .1f * (gone[0] / 9000f).coerceAtMost(1f) }; last = now }
+            }
+            AsyncImage(slide.image, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.floatValue; scaleY = zoom.floatValue }, contentScale = ContentScale.Crop, alpha = if (slide.poster) .35f else 1f)
             if (slide.poster) AsyncImage(slide.image, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp, top = 24.dp, bottom = 24.dp)
                 .fillMaxHeight().clip(RoundedCornerShape(Radius.medium)), contentScale = ContentScale.Fit)
         } else if (slide?.icon != null) Image(slide.icon, null, Modifier.align(Alignment.CenterEnd).padding(end = 188.dp).size(170.dp)
@@ -233,24 +239,27 @@ fun LivePreview(apps: List<App>, isMusic: (App) -> Boolean, open: (App) -> Unit,
 
 /** Search in TVmaze, and below it what Netflix, Viu, iQIYI and bilibili brought out lately. */
 @Composable
-fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: (Content) -> Unit, toggle: (String) -> Unit) {
+fun ShowBrowser(sources: List<Source>, watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: (Content) -> Unit, toggle: (String) -> Unit) {
     var chosen by remember { mutableStateOf<Show?>(null) }
     chosen?.let { s -> ShowDetails(s, s.title in watch, apps.find { serviceOf(it)?.guide == s.channel || channels[it.real] == s.channel }, { toggle(s.title) }, open) { chosen = null } }
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val title = query.trim()
     var only by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    val fresh = rememberFeed("fresh") { loadFresh(context) }
+    // Only the added apps; one without a programme list of its own has nothing to say here
+    val mine = sources.filter { it.guide.isNotEmpty() }
+    val fresh = rememberFeed("fresh" + mine.map { it.name }) { if (mine.isEmpty()) emptyList() else loadFresh(context, mine) }
+    if (only.isNotEmpty() && mine.none { it.name == only }) only = ""
     val found = rememberFeed(title, if (title.isEmpty()) 0 else 500) { if (title.isEmpty()) emptyList() else Feeds.shows(context, title) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SearchField(query, { query = it }, say("Search shows and series", "Cari drama dan siri"))
         if (title.isNotEmpty() && title !in watch) TextButton({ toggle(title); query = "" }) {
             Text(say("Add \"$title\" to watchlist", "Tambah \"$title\" ke senarai tonton"))
         }
-        Text(if (title.isEmpty()) say("New this week", "Baharu minggu ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
-        if (title.isEmpty()) {
+        if (title.isNotEmpty() || mine.isNotEmpty()) Text(if (title.isEmpty()) say("New this week", "Baharu minggu ini") else say("Results", "Hasil carian"), style = MaterialTheme.typography.titleLarge)
+        if (title.isEmpty()) { if (mine.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf("") + WEEKLY).forEach { n -> FilterChip(only == n, { only = n }, { Text(n.ifEmpty { tr("All") }) }) }
+                (listOf("") + mine.map { it.name }).forEach { n -> GlassChip(n.ifEmpty { tr("All") }, only == n) { only = n } }
             }
             FeedStatus(fresh)
             val list = fresh.data.orEmpty().filter { only.isEmpty() || it.service == only }
@@ -261,7 +270,7 @@ fun ShowBrowser(watch: Set<String>, apps: List<App>, open: (App) -> Unit, pick: 
                     else if (f.trailer != null) TrailerCard(f.trailer, f.service) { pick(f.trailer.content(f.service)) }
                 }
             }
-        } else {
+        } } else {
             FeedStatus(found)
             if (found.data?.isEmpty() == true) Text(tr("No matches."))
             LazyRow(Modifier.reveal(), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = rememberGlide()) {

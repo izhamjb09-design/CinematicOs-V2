@@ -91,7 +91,7 @@ fun QrScreen() {
         if (pairingHost(text) != null) { scanned = text; scanError = "" }
         else scanError = say("Not a local CinematicOS pairing code.", "Bukan kod pasangan CinematicOS tempatan.")
     }
-    LaunchedEffect(Unit) {
+    WhileVisible(Unit) {
         while (true) {
             left = ((Hub.server?.tokenExpires ?: 0) - System.currentTimeMillis()).coerceAtLeast(0) / 1000
             if (left == 0L) code = ""
