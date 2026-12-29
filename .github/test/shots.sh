@@ -337,12 +337,13 @@ seek3(){ for z in 1 2 3 4 5 6 7 8; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sl
 wear(){ press Tetapan 0 3; if [ -z "$SKIN" ]; then press Personalisasi 0 2; press "Tema OS" 0 3; else seek3 "Tema OS"; fi; press "$1" 0 5; SKIN=1; out; }
 for a in com.android.settings com.android.calculator2 com.android.contacts com.android.deskclock com.android.camera2 com.android.calendar; do adb shell monkey -p $a -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; done; adb shell input keyevent HOME; sleep 4
 rec(){ tab Utama; sleep 2; adb shell input keyevent HOME; sleep 3; shot $1 0; }
-center(){ press Tetapan 0 3; seek3 "Pusat Prestasi.*"; sleep 6; shot $1 0; adb shell input swipe 1000 650 1000 200 500; shot ${1}b 2; adb shell input swipe 1000 650 1000 200 500; shot ${1}c 2; out; }
+perf(){ press Tetapan 0 3; seek3 "Prestasi.*"; look; xy=$(pos "Pusat Prestasi.*"); [ -n "$xy" ] && adb shell input tap $xy; sleep 6; }
+center(){ perf; shot $1 0; adb shell input swipe 1000 650 1000 200 500; shot ${1}b 2; adb shell input swipe 1000 650 1000 200 500; shot ${1}c 2; out; }
 for k in "a:" "b:One UI 8" "c:Nothing OS" "d:iOS 27"; do n=${k%%:*}; [ -n "${k#*:}" ] && wear "${k#*:}"; rec r$n; adb shell input keyevent BACK; sleep 2; center p$n; done
 tab Utama; sleep 2; film ra 14; adb shell input keyevent HOME; sleep 2; adb shell input swipe 500 420 800 420 160; sleep 1.5; adb shell input swipe 500 420 900 420 160; sleep 1.5; adb shell input swipe 900 420 400 420 160; sleep 1.5; adb shell input swipe 700 420 700 60 180; wait; film2 ra; shot r_swept 0
 look; tail -c 1 /tmp/u.xml >/dev/null; adb shell input tap 700 420; sleep 4; adb shell dumpsys window | grep -m1 mCurrentFocus | sed 's/^/LQ note card opens /'; adb shell input keyevent HOME; sleep 3
 tab Aplikasi; sleep 3; film sa 9; for k in 1 2 3; do adb shell input swipe 1000 640 1000 200 110; sleep 1; done; for k in 1 2; do adb shell input swipe 1000 200 1000 640 110; sleep 1; done; wait; film2 sa
-adb shell dumpsys battery unplug; for l in 100 30 15; do adb shell dumpsys battery set level $l; sleep 3; tab Utama; shot b$l 2; center b${l}p; done; adb shell dumpsys battery set ac 1; sleep 3; center bch; press Tetapan 0 3; seek3 "Pusat Prestasi.*"; seek3 "Sejarah pengoptimuman"; shot log 1; adb shell dumpsys battery reset
+adb shell dumpsys battery unplug; for l in 100 30 15; do adb shell dumpsys battery set level $l; sleep 3; tab Utama; shot b$l 2; center b${l}p; done; adb shell dumpsys battery set ac 1; sleep 3; center bch; perf; seek3 "Sejarah pengoptimuman"; shot log 1; adb shell dumpsys battery reset
 adb shell dumpsys activity services $P | grep -E "ServiceRecord" | sed 's/^/LQ note service /' | head; fi
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
