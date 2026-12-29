@@ -306,7 +306,7 @@ elif [ "$FOCUS" = v97 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 again(){ adb shell am force-stop $P; adb shell pm clear $P >/dev/null; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 11; }
 for k in 1 2 3; do again; adb shell input swipe 640 400 640 400 1240; adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 7; adb shell dumpsys gfxinfo $P | grep -E "Total frames|percentile:" | tr '\n' ' ' | sed "s/^/LQ note gfx $k /"; echo; sleep 6; done
-again; adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit 13 /sdcard/ma.mp4" & sleep 13; adb shell input swipe 640 400 640 400 1240; wait; film2 ma
+again; adb shell "screenrecord --size 960x600 --bit-rate 4000000 --time-limit 13 /sdcard/ma.mp4" & sleep 2; adb shell input swipe 640 400 640 400 1240; wait; film2 ma
 adb logcat -d -s CineOpening | grep Cine | tail -5 | sed 's/^/LQ note /'; adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v95 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
