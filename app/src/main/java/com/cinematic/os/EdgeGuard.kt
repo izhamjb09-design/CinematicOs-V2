@@ -65,7 +65,7 @@ class EdgeGuard : AccessibilityService() {
         val name = event.className?.toString().orEmpty(); val now = android.os.SystemClock.uptimeMillis()
         if (now < Recents.learning && canTeach(true, name)) Recents.learned(this, name)
         if (!Recents.takes(this) || now - last < 900 || !isRecents(true, name, Recents.taught(this)) || getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
-        last = now
+        last = now; Recents.asked = now
         runCatching { startActivity(Intent(this, MainActivity::class.java).setAction(Recents.SHOW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
     }
     override fun onInterrupt() {}

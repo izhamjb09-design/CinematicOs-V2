@@ -449,7 +449,7 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(sys.recents) { Recents.take(this@MainActivity, sys.recents) }
         val asks = vm.asks.intValue; var answered by remember { mutableIntStateOf(0) }
-        LaunchedEffect(asks) { if (asks == answered) return@LaunchedEffect; answered = asks
+        LaunchedEffect(asks, Opening.act) { if (Opening.act != Act.NONE) return@LaunchedEffect; val early = android.os.SystemClock.uptimeMillis() - Recents.asked < 6000 && Recents.asked > 0; if (asks == answered && !early) return@LaunchedEffect; answered = asks; Recents.asked = 0L
             studio = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false; if (sheet.side != null) sheet.shut(); switcher = true }
         val homes = vm.homes.intValue
         var homeSeen by remember { mutableIntStateOf(homes) }

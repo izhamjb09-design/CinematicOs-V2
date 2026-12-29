@@ -84,6 +84,8 @@ object Recents {
     const val SHOW = "com.cinematic.os.RECENTS"
     /** Until when the next screen of the tablet's launcher is learned as its list of recent apps. */
     var learning = 0L; private set
+    /** When they were asked for while the launcher itself still had to start. */
+    var asked = 0L
     fun take(c: Context, on: Boolean) = file(c).edit().putBoolean("take", on).apply()
     fun takes(c: Context) = file(c).getBoolean("take", true)
     fun taught(c: Context) = file(c).getString("taught", "").orEmpty()
