@@ -186,3 +186,15 @@ private fun rememberWatched(): Boolean { val c = LocalContext.current; var mic b
         mic = runCatching { a.activeRecordingConfigurations.isNotEmpty() }.getOrDefault(false); runCatching { a.registerAudioRecordingCallback(ear, null) }; runCatching { m.registerAvailabilityCallback(eye, android.os.Handler(android.os.Looper.getMainLooper())) }
         onDispose { runCatching { a.unregisterAudioRecordingCallback(ear) }; runCatching { m.unregisterAvailabilityCallback(eye) } } }
     return mic || films.isNotEmpty() }
+
+/** Lies over the tablet's own list of recent apps from the moment it is noticed until the launcher's own list stands. It comes softly, because a quick swipe Home may pass that list too, and takes no touch. */
+class ListCover(private val service: Context) { private val life = OverOwner(); private val windows = service.getSystemService(WindowManager::class.java); private var view: View? = null; private var out by mutableStateOf(false)
+    fun leave() { out = true }
+    fun gone() { val v = view ?: return; view = null; runCatching { windows.removeViewImmediate(v) }; life.end() }
+    fun open(): Boolean { val first = runBlocking { runCatching { service.store.data.first() }.getOrNull() } ?: return false; val v = android.widget.FrameLayout(service); v.setViewTreeLifecycleOwner(life); v.setViewTreeSavedStateRegistryOwner(life)
+        v.addView(ComposeView(service).apply { setContent { CompositionLocalProvider(LocalContext provides service) { FarTheme(service, first, {}) { _, _ -> val look = LocalLook.current; val k = remember { Animatable(0f) }; val soft = if (look.classic) null else rememberSoft(look.wall, Color(0x1F05071A)); val ground = LocalThemeTop.current
+            LaunchedEffect(out) { if (!out) k.animateTo(1f, tween(150, 70)) else { k.animateTo(0f, tween(170)); view?.post { gone() } } }
+            Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = k.value }) { drawRect(ground.copy(alpha = 1f)); if (soft != null) screenPicture(soft, Offset.Zero, size.width, size.height); drawRect(Color.Black.copy(alpha = .25f)) } } } } })
+        val at = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, android.graphics.PixelFormat.TRANSLUCENT)
+        at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; if (android.os.Build.VERSION.SDK_INT >= 30) at.fitInsetsTypes = 0
+        view = v; if (runCatching { windows.addView(v, at) }.isFailure) { view = null; life.end(); return false }; return true } }

@@ -47,6 +47,8 @@ class EdgeGuard : AccessibilityService() {
         /** The launcher came to the front or left it. */
         fun isle() { service?.island() }
         fun cover() { service?.coverBar() }
+        /** The launcher shows its own list, or Home: what lay over the one of the tablet goes. */
+        fun listed(wait: Long) { service?.let { it.handler.removeCallbacks(it.unveil); it.handler.postDelayed(it.unveil, wait) } }
         val ready get() = service != null
         /** Android's own picture of the whole screen. */
         fun picture() = service?.performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) == true
@@ -104,20 +106,21 @@ class EdgeGuard : AccessibilityService() {
         val name = event.className?.toString().orEmpty(); val now = android.os.SystemClock.uptimeMillis()
         if (now < Recents.learning && canTeach(true, name)) Recents.learned(this, name)
         if (!Recents.takes(this) || now - last < 900 || !isRecents(true, name, Recents.taught(this)) || getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
-        last = now; handler.removeCallbacks(take); handler.postDelayed(take, 320)
+        last = now; handler.removeCallbacks(take); handler.postDelayed(take, 320); veil?.gone(); veil = ListCover(this).takeIf { it.open() }; handler.removeCallbacks(unveil); handler.postDelayed(unveil, 2200)
     }
     private fun direct() = runCatching { startActivity(Intent(this, MainActivity::class.java).setAction(Recents.SHOW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
     /**
      * The tablet's list is first left the regular way, by going Home, and the launcher then shows its own. Opening the launcher straight over the list while its movement
      * still runs can leave the list lying on top.
      */
-    private val take = Runnable { if (Recents.home > last - 600) return@Runnable
+    private var veil: ListCover? = null; private val unveil = Runnable { veil?.leave(); veil = null }
+    private val take = Runnable { if (Recents.home > last - 600) { unveil.run(); return@Runnable }
         Recents.asked = android.os.SystemClock.uptimeMillis()
         val home = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
         if (home && performGlobalAction(GLOBAL_ACTION_HOME)) handler.postDelayed({ if (Recents.asked > 0) direct() }, 1200) else direct()
     }
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { hide(); isle?.gone(); isle = null; upper?.gone(); upper = null; ring?.gone(); runCatching { unregisterReceiver(current) }; runCatching { unregisterReceiver(dark) }; reads.cancel(); service = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { hide(); isle?.gone(); isle = null; upper?.gone(); upper = null; veil?.gone(); veil = null; ring?.gone(); runCatching { unregisterReceiver(current) }; runCatching { unregisterReceiver(dark) }; reads.cancel(); service = null; return super.onUnbind(intent) }
 
     private fun add(view: View, height: Int, extra: Int) = runCatching {
         windows.addView(view, WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

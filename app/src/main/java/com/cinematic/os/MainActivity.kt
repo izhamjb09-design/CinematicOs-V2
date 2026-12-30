@@ -304,8 +304,8 @@ class MainActivity : ComponentActivity() {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); if (intent.action == Over.PAGE) { intent.getStringExtra("page")?.takeIf { p -> p in FAMILIES.flatMap { it.pages } || parentPage(p) != null }?.let { Over.want = it }; lastTouch = System.currentTimeMillis(); backFromApp = 0L; return }
-        if (intent.action == Recents.SHOW || Recents.asked > 0 && android.os.SystemClock.uptimeMillis() - Recents.asked < 2500) { Recents.asked = 0L; lastTouch = System.currentTimeMillis(); backFromApp = 0L; if (Opening.act == Act.NONE) vm.asks.intValue++; return }
-        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { Recents.home = android.os.SystemClock.uptimeMillis(); lastTouch = System.currentTimeMillis(); 
+        if (intent.action == Recents.SHOW || Recents.asked > 0 && android.os.SystemClock.uptimeMillis() - Recents.asked < 2500) { Recents.asked = 0L; lastTouch = System.currentTimeMillis(); backFromApp = 0L; if (Opening.act == Act.NONE) vm.asks.intValue++; EdgeGuard.listed(260); return }
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { Recents.home = android.os.SystemClock.uptimeMillis(); EdgeGuard.listed(0); lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
             vm.homeFrom = elsewhere(now) || backFromApp > 0 && now - backFromApp < 4000
             backFromApp = 0L; if (Opening.act != Act.NONE && Opening.act != Act.READY && Opening.act != Act.HOLD) Opening.leave(this)
