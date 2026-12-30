@@ -47,16 +47,16 @@ object Turns { var opened by mutableIntStateOf(0); var slept = false }
 // ---- Scenes ----
 
 /** The way to another scene from anywhere in the launcher. */
-object SceneDoor { var now by mutableStateOf(Scene.DAILY); var go: (Scene) -> Unit = {} }
+object SceneDoor { var now by mutableStateOf(Ambience.DAILY); var go: (Ambience) -> Unit = {} }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SceneRow(ink: Color, modifier: Modifier = Modifier) = Row(modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { Scene.entries.forEach { s -> GlassChip(s.title, SceneDoor.now == s, s.icon) { if (SceneDoor.now != s) SceneDoor.go(s) } } }
+fun SceneRow(ink: Color, modifier: Modifier = Modifier) = Row(modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { Ambience.entries.forEach { s -> GlassChip(s.title, SceneDoor.now == s, s.icon) { if (SceneDoor.now != s) SceneDoor.go(s) } } }
 
 @Composable
 fun ScenesPage(h: SetHost) { val t = tintOf(Tone.FOLLOW); val now = SceneDoor.now
     SetGroup(say("Scenes", "Suasana"), SetKind.OWN, say("One press changes wallpaper, widgets, dock, order of the apps, colour and speed of movement. What you change afterwards is kept for that scene. Daily is your Home as it is now.", "Sekali tekan tukar kertas dinding, widget, dok, susunan app, warna dan kelajuan gerakan. Apa yang awak ubah selepas itu disimpan untuk suasana itu. Harian ialah Home awak seperti sekarang.")) {
-        Scene.entries.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(14.dp)) { row.forEach { s -> val on = s == now
+        Ambience.entries.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(14.dp)) { row.forEach { s -> val on = s == now
             Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(t.ink.copy(alpha = .07f)).then(if (on) Modifier.border(2.5.dp, t.accent, RoundedCornerShape(24.dp)) else Modifier).clickable { if (!on) SceneDoor.go(s) }.semantics(mergeDescendants = true) { contentDescription = s.title }.padding(12.dp), Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(16.dp))) { Canvas(Modifier.fillMaxSize()) { hills(s.wall) } }; Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { LineIcon(s.icon, t.ink, 20.dp); Say(s.title, 16, t.ink, weight = FontWeight.SemiBold) } } } } } }
     SetGroup(say("On the Normal Home", "Di Home Normal"), null, say("Hold an empty place on Home; the scenes are in the row at the top.", "Tekan lama tempat kosong di Home; suasana ada pada barisan di atas.")) { PanelRow(say("Which Home", "Pilihan Home"), if (h.prefs.normal.on) "Home Normal" else say("Cinematic. Widgets, dock and order show on the Normal Home", "Cinematic. Widget, dok dan susunan dipapar di Home Normal")) { h.go("nhome") } }
@@ -65,10 +65,10 @@ fun ScenesPage(h: SetHost) { val t = tintOf(Tone.FOLLOW); val now = SceneDoor.no
 // ---- Trying a theme ----
 
 /** A theme that is only tried: without a word it goes back to the one before. */
-object Trial { var was by mutableStateOf<Skin?>(null); var ends = 0L }
+object TryOn { var was by mutableStateOf<Skin?>(null); var ends = 0L }
 @Composable
-fun BoxScope.TrialBar(put: (Skin) -> Unit) { val was = Trial.was ?: return; var left by remember(was) { mutableIntStateOf(20) }
-    LaunchedEffect(was) { while (true) { left = ((Trial.ends - android.os.SystemClock.elapsedRealtime() + 999) / 1000).toInt(); if (left <= 0) { Trial.was = null; put(was); break }; delay(250) } }
+fun BoxScope.TrialBar(put: (Skin) -> Unit) { val was = TryOn.was ?: return; var left by remember(was) { mutableIntStateOf(20) }
+    LaunchedEffect(was) { while (true) { left = ((TryOn.ends - android.os.SystemClock.elapsedRealtime() + 999) / 1000).toInt(); if (left <= 0) { TryOn.was = null; put(was); break }; delay(250) } }
     Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp).clip(CircleShape).background(Color(0xF2141318)).border(1.dp, Color(0x33FFFFFF), CircleShape).padding(start = 22.dp, end = 10.dp, top = 9.dp, bottom = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Say(say("Trying ", "Mencuba ") + CinematicThemeEngine.now.title + "  ·  ${left}s", 15, Color.White)
         @Composable fun key(n: String, main: Boolean, act: () -> Unit) = Box(Modifier.height(42.dp).clip(CircleShape).background(if (main) Color.White else Color(0x2EFFFFFF)).clickable(onClick = act).padding(horizontal = 18.dp), Alignment.Center) { Say(n, 15, if (main) Color(0xFF15151A) else Color.White) }
-        key(say("Go back", "Balik asal"), false) { Trial.was = null; put(was) }; key(say("Keep it", "Guna tema ini"), true) { Trial.was = null } } }
+        key(say("Go back", "Balik asal"), false) { TryOn.was = null; put(was) }; key(say("Keep it", "Guna tema ini"), true) { TryOn.was = null } } }

@@ -3,7 +3,7 @@ package com.cinematic.os
 // The six scenes. Pure Kotlin, so it can be checked on its own.
 
 /** [kinds]: groups of apps that come to the front, in this order. [first] keeps what was there before scenes were used. */
-enum class Scene(val id: String, private val en: String, private val ms: String, val icon: String, val wall: String, val hue: Long, val widgets: List<String>, val kinds: List<String>, val speed: Int) {
+enum class Ambience(val id: String, private val en: String, private val ms: String, val icon: String, val wall: String, val hue: Long, val widgets: List<String>, val kinds: List<String>, val speed: Int) {
     DAILY("daily", "Daily", "Harian", "home", "hill_day", 0, listOf("analog", "liquid", "week"), emptyList(), 100),
     FILM("film", "Movie", "Filem", "film", "hill_film", 0xFFE0566B, listOf("player", "liquid", "digital"), listOf("video", "music"), 85),
     GAME("game", "Gaming", "Permainan", "game", "hill_game", 0xFFB06BFF, listOf("liquid", "analog", "player"), listOf("game", "music"), 125),
@@ -14,9 +14,9 @@ enum class Scene(val id: String, private val en: String, private val ms: String,
     companion object { fun of(id: String) = entries.find { it.id == id } ?: DAILY }
 }
 /** What is on and what the others had: the first line names the scene, the rest is a [Wardrobe]. */
-data class Scenes(val now: Scene = Scene.DAILY, val kept: String = "") {
+data class Scenes(val now: Ambience = Ambience.DAILY, val kept: String = "") {
     fun encode() = now.id + "\n" + kept
-    companion object { fun decode(text: String) = Scenes(Scene.of(text.substringBefore('\n')), text.substringAfter('\n', "")) }
+    companion object { fun decode(text: String) = Scenes(Ambience.of(text.substringBefore('\n')), text.substringAfter('\n', "")) }
 }
 
 /** Where windows go, as parts of the screen: left, top, width, height. */

@@ -62,6 +62,7 @@ fun ColorScheme.calm(top: Color): ColorScheme {
 /** Line icons on a 24 x 24 grid with one stroke weight. The browser preview uses the same paths. */
 private val LINE_ICONS = mapOf(
     "text" to "M4 6h16M4 12h16M4 18h10",
+    "mic" to "M12 15a3 3 0 0 0 3-3V7a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3M6 12a6 6 0 0 0 12 0M12 18v3", "book" to "M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 17h14", "eye" to "M2.5 12S6 5.5 12 5.5S21.5 12 21.5 12S18 18.5 12 18.5S2.5 12 2.5 12M12 9.5a2.5 2.5 0 1 0 .01 0", "brush" to "M4 20c3 0 5-1 5-3.500a2.500 2.500 0 0 0-5 0zM9 14L19 4l2 2L11 16", "layers" to "M12 4l9 5-9 5-9-5zM4 13l8 4.500 8-4.500",
     "wifi" to "M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 19.5h.01",
     "bluetooth" to "M7 7l10 10-5 4V3l5 4L7 17",
     "plane" to "M12 3v7l9 5v2l-9-3v4l3 2v1l-3-1-3 1v-1l3-2v-4l-9 3v-2l9-5V3z",

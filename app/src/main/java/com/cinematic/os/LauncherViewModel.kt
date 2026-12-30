@@ -131,7 +131,7 @@ class LauncherViewModel(app: Application, private val kept: SavedStateHandle) : 
             p[LOCK] = (on[LOCK.name]?.let { LockConfig.decode(it).device(now) } ?: lockOf(skin, now)).encode() }
         p[DRESSED] = skin.id }
     /** Goes to another scene. What was laid out for it comes back; the first time [fresh] lays it out from what is there. */
-    fun scene(to: Scene, fresh: (MutablePreferences) -> Unit) = edit { p -> val s = Scenes.decode(p[SCENES].orEmpty()); if (s.now == to) return@edit; val held = NormalConfig.decode(p[NORMAL].orEmpty()); val lock = LockConfig.decode(p[LOCK].orEmpty())
+    fun scene(to: Ambience, fresh: (MutablePreferences) -> Unit) = edit { p -> val s = Scenes.decode(p[SCENES].orEmpty()); if (s.now == to) return@edit; val held = NormalConfig.decode(p[NORMAL].orEmpty()); val lock = LockConfig.decode(p[LOCK].orEmpty())
         val keys = listOf(NORMAL, WORKS, KITS, GLASS, DRESSED, DRESSES, NORMAL_WIDGETS, LOCK); val (kept, on) = Wardrobe.change(s.kept, s.now.id, to.id, keys.associate { it.name to p[it].orEmpty() })
         if (on.isEmpty()) fresh(p) else { keys.forEach { k -> on[k.name]?.let { v -> if (v.isEmpty()) p.remove(k) else p[k] = v } }; p[NORMAL] = NormalConfig.decode(p[NORMAL].orEmpty()).copy(on = held.on, desk = held.desk, hello = held.hello).encode(); p[LOCK] = LockConfig.decode(p[LOCK].orEmpty()).device(lock).encode() }
         p[SCENES] = Scenes(to, kept).encode() }
