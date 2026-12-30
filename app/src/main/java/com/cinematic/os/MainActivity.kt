@@ -303,7 +303,7 @@ class MainActivity : ComponentActivity() {
      * it leads to the Home tab. Android sends it here because this is the launcher.
      */
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent); if (intent.action == Over.PAGE) { lastTouch = System.currentTimeMillis(); backFromApp = 0L; return }
+        super.onNewIntent(intent); if (intent.action == Over.PAGE) { intent.getStringExtra("page")?.takeIf { p -> p in FAMILIES.flatMap { it.pages } || parentPage(p) != null }?.let { Over.want = it }; lastTouch = System.currentTimeMillis(); backFromApp = 0L; return }
         if (intent.action == Recents.SHOW || Recents.asked > 0 && android.os.SystemClock.uptimeMillis() - Recents.asked < 2500) { Recents.asked = 0L; lastTouch = System.currentTimeMillis(); backFromApp = 0L; if (Opening.act == Act.NONE) vm.asks.intValue++; return }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { Recents.home = android.os.SystemClock.uptimeMillis(); lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
