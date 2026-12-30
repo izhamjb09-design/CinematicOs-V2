@@ -36,7 +36,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -96,7 +98,7 @@ private fun SmallRound(icon: String, name: String, on: Boolean, press: () -> Uni
 @Composable
 internal fun OneQuick(ctl: Sheet, modifier: Modifier, layout: CcLayout, d: QuickDeeds, edit: Boolean, setEdit: (Boolean) -> Unit, power: Battery, wifi: Pair<Boolean, String>, blue: Pair<Boolean, String>, bright: Float, auto: Boolean, volume: Float, song: @Composable () -> Unit) {
     val scroll = rememberScrollState(); val density = LocalDensity.current.density; val nest = remember(density) { SheetScroll(ctl, density) }; val quiet = remember { MutableInteractionSource() }
-    var whole by remember { mutableStateOf(false) }; val all = whole || edit || ctl.goal == 2; val own = layout.visible.filter { it != "wifi" && it != "bluetooth" }; val shown = if (all) own else own.take(8)
+    var whole by remember { mutableStateOf(false) }; val begin = remember { android.os.SystemClock.uptimeMillis() }; val goal = ctl.goal; LaunchedEffect(goal) { if (goal == 1) whole = false else if (goal == 2 && android.os.SystemClock.uptimeMillis() - begin > 900) whole = true }; val all = whole || edit; val own = layout.visible.filter { it != "wifi" && it != "bluetooth" }; val shown = if (all) own else own.take(8)
     var held by remember { mutableStateOf<String?>(null) }; var by by remember { mutableStateOf(Offset.Zero) }; val c = LocalContext.current
     CompositionLocalProvider(LocalPanelCards provides true) { Column(modifier.graphicsLayer { alpha = (ctl.open * 2.4f).coerceAtMost(1f); val z = .9f + .1f * ctl.open.coerceAtMost(1f); scaleX = z; scaleY = z; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.9f, 0f) }.onePanel().clickable(quiet, null) {}.pullsSheet(ctl).nestedScroll(nest).verticalScroll(scroll, flingBehavior = rememberGlide()).padding(14.dp), Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
@@ -136,14 +138,17 @@ fun OneClock(press: () -> Unit, phone: Boolean) { val n = rememberTime(); val w 
 /** All apps from A to Z in one page that runs downwards: the search below, where the thumb is, and the letters at the side. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun OneDrawer(apps: List<App>, style: Int, phone: Boolean, ink: Color, menu: (App) -> List<Deed>, open: (App) -> Unit, close: () -> Unit) { var typed by remember { mutableStateOf("") }; var held by remember { mutableStateOf<String?>(null) }; val focus = LocalFocusManager.current; val scope = rememberCoroutineScope(); val at = rememberLazyGridState(); val soft = LocalBehind.current; val ground = MaterialTheme.colorScheme.background; val quiet = remember { MutableInteractionSource() }
+fun OneDrawer(apps: List<App>, style: Int, phone: Boolean, ink: Color, menu: (App) -> List<Deed>, open: (App) -> Unit, close: () -> Unit) { var typed by remember { mutableStateOf("") }; var held by remember { mutableStateOf<String?>(null) }; val focus = LocalFocusManager.current; val scope = rememberCoroutineScope(); val at = rememberLazyGridState(); val soft = LocalBehind.current; val ground = MaterialTheme.colorScheme.background; val quiet = remember { MutableInteractionSource() }; val barTop = LocalTop.current
     val list = remember(apps, typed) { if (typed.isBlank()) apps.sortedBy { it.name.lowercase() } else findApps(apps, typed) }; val letters = remember(list) { drawerLetters(list.map { it.name }) }
     BackHandler { if (typed.isNotEmpty()) { typed = ""; focus.clearFocus() } else close() }
     val far = with(LocalDensity.current) { 90.dp.toPx() }; val shut by rememberUpdatedState(close)
     val nest = remember { object : NestedScrollConnection { var sum = 0f
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (source != NestedScrollSource.UserInput) return Offset.Zero; if (available.y > 0f) { sum += available.y; if (sum > far) { sum = -1e6f; shut() } } else if (consumed.y != 0f) sum = 0f; return Offset.Zero }
         override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity { sum = 0f; return androidx.compose.ui.unit.Velocity.Zero } } }
-    BoxWithConstraints(Modifier.fillMaxSize().drawBehind { if (soft != null) { screenPicture(soft, Offset.Zero, size.width, size.height); drawRect(ground.copy(alpha = .34f)) } else drawRect(ground.copy(alpha = .86f)) }.clickable(quiet, null) { focus.clearFocus() }.nestedScroll(nest)) {
+    val screen = LocalView.current.rootView; var from by remember { mutableStateOf(Offset.Zero) }
+    // The ground also covers the strip of the bar above and beside the camera
+    Box(Modifier.fillMaxSize().onGloballyPositioned { if (from == Offset.Zero) from = it.localToRoot(Offset.Zero).let { p -> Offset(maxOf(0f, p.x), 0f) } }) { Canvas(Modifier.fillMaxSize()) { val top = barTop.toPx(); val w = screen.width.toFloat(); val h = screen.height.toFloat(); drawContext.canvas.save(); drawContext.transform.translate(-from.x, -top); drawContext.transform.clipRect(0f, 0f, w, h); if (soft != null) { drawImage(soft, dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt())); drawRect(ground.copy(alpha = .34f), size = Size(w, h)) } else drawRect(ground.copy(alpha = .9f), size = Size(w, h)); drawContext.canvas.restore() }
+    BoxWithConstraints(Modifier.fillMaxSize().clickable(quiet, null) { focus.clearFocus() }.nestedScroll(nest)) {
         val s = if (phone) 58.dp else 68.dp; val side = if (phone) 14.dp else 52.dp
         LazyVerticalGrid(GridCells.Adaptive(s + if (phone) 24.dp else 52.dp), Modifier.fillMaxSize().padding(start = side, end = side + 16.dp), at, contentPadding = PaddingValues(top = 20.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(if (phone) 20.dp else 28.dp), flingBehavior = rememberGlide()) { items(list, key = { it.pkg }) { a ->
             Box(contentAlignment = Alignment.TopCenter) { Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).combinedClickable(onLongClick = { held = a.pkg }) { open(a) }.padding(vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) { NormalIcon(a, s, style); Text(a.name, Modifier.padding(horizontal = 4.dp), color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
@@ -154,4 +159,4 @@ fun OneDrawer(apps: List<App>, style: Int, phone: Boolean, ink: Color, menu: (Ap
         Row(Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = 26.dp, start = 20.dp, end = 20.dp).widthIn(max = 560.dp).fillMaxWidth().height(54.dp).crystal(27.dp).padding(start = 20.dp, end = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { LineIcon("search", ink, 20.dp)
             Box(Modifier.weight(1f)) { if (typed.isEmpty()) Say(say("Search", "Cari"), 16, ink.copy(alpha = .7f), weight = FontWeight.Normal); BasicTextField(typed, { typed = it }, Modifier.fillMaxWidth().semantics { contentDescription = tr("Search apps") }, textStyle = TextStyle(ink, 16.sp), singleLine = true, cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions { list.firstOrNull()?.takeIf { typed.isNotBlank() }?.let(open) }) }
             if (typed.isNotEmpty()) Box(Modifier.size(40.dp).clip(CircleShape).clickable { typed = "" }.semantics { contentDescription = say("Clear search", "Kosongkan carian") }, Alignment.Center) { LineIcon("close", ink, 16.dp) } }
-    } }
+    } } }
