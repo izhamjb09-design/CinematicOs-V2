@@ -37,11 +37,13 @@ object ZaneWords {
     private fun number(w: List<String>): Double? { w.firstNotNullOfOrNull { Regex("^\\d+([.,]\\d+)?").find(it)?.value?.replace(',', '.')?.toDoubleOrNull() }?.let { return it }
         w.forEachIndexed { i, x -> if (x == "setengah") return .5; val n = numbers[x] ?: return@forEachIndexed; return when (w.getOrNull(i + 1)) { "belas" -> n + 10.0; "puluh" -> n * 10.0 + (numbers[w.getOrNull(i + 2)] ?: 0).let { if (it > 9) 0 else it }; else -> n.toDouble() } }; return null }
     private fun neat(d: Double) = if (d == Math.floor(d) && kotlin.math.abs(d) < 1e12) d.toLong().toString() else (Math.round(d * 1e4) / 1e4).toString()
+    /** Words with a meaning of their own are never a slip in the name of an app: "filem" is not "Files". */
+    private val known by lazy { (scenes.values + themes.values + tabs.values).flatten().toSet() + east.values + short.values }
     /** The name of the app that is meant, out of [names]. */
     fun app(w: List<String>, names: List<String>): String? { val low = names.associateWith { n -> n.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex(" +"), " ").trim() }; val said = w.joinToString(" ")
         val exact = low.filter { (_, l) -> l.length > 1 && " $said ".contains(" $l ") }.maxByOrNull { it.value.length }?.key; if (exact != null) return exact
         val sign = find(w, apps); if (sign != null) { val all = apps.getValue(sign); low.entries.filter { (_, l) -> all.any { a -> l == a || l.split(" ").contains(a) || l.replace(" ", "") == a } }.minByOrNull { it.value.length }?.let { return it.key } }
-        return low.entries.firstOrNull { (_, l) -> val n = l.count { it == ' ' } + 1; (0..w.size - n).any { i -> near(w.subList(i, i + n).joinToString(" "), l) } }?.key
+        return low.entries.firstOrNull { (_, l) -> val n = l.count { it == ' ' } + 1; (0..w.size - n).any { i -> w.subList(i, i + n).joinToString(" ").let { it !in known && near(it, l) } } }?.key
             ?: low.entries.filter { (_, l) -> l.split(" ").any { p -> p.length > 3 && w.any { it == p } } }.minByOrNull { it.value.length }?.key }
     private val sum = Regex("^\\D*?(\\d+(?:[.,]\\d+)?)\\s*([+\\-*/])\\s*(\\d+(?:[.,]\\d+)?)\\D*$")
     private fun reckon(t: String): Errand? { val m = sum.find(t.lowercase().replace(Regex("(?<=\\d)\\s*(x|×|darab|kali)\\s*(?=\\d)"), "*").replace(Regex("\\s(campur|tambah)\\s"), "+").replace(Regex("\\stolak\\s"), "-").replace(Regex("\\sbahagi\\s|÷"), "/")) ?: return null
@@ -59,7 +61,7 @@ object ZaneWords {
 
     private fun one(text: String, names: List<String>, mind: ZaneMind): Errand {
         Regex("^(?:ajar\\s+)?bila\\s+(?:aku|saya|kite|ambe)\\s+(?:kata|sebut|cakap)\\s+[\"“]?(.+?)[\"”]?\\s*,?\\s+(?:buat|maksudnya|maksud)\\s+(.+)$|^ajar\\s+(.+?)\\s+(?:maksudnya|maksud|=|ialah)\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { m -> val g = m.groupValues; val a = split(g[1].ifEmpty { g[3] }).joinToString(" "); val b = g[2].ifEmpty { g[4] }.trim()
-            return if (a.isEmpty() || b.isEmpty()) Errand(ZaneDo.ASK, "Cakap macam ni: ajar tido maksudnya mod filem") else Errand(ZaneDo.TEACH, "Ok, “$a” maksudnya “$b”", "$a\t$b") }
+            return if (a.isEmpty() || b.isEmpty()) Errand(ZaneDo.ASK, "Cakap macam ni: ajar tido maksudnya mod filem") else Errand(ZaneDo.TEACH, "Ok, “$a” maksudnya “$b”" + if (one(b, names, mind).what == ZaneDo.LOST) ". Tapi “$b” sendiri bukan arahan yang aku faham" else "", "$a\t$b") }
         Regex("^bila\\s+(?:mod|suasana|mode)\\s+(\\S+?)\\s*,?\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { m -> val s = find(norm(m.groupValues[1]), scenes) ?: return Errand(ZaneDo.ASK, "Suasana mana: Filem, Permainan, Belajar, Produktif, Hiburan atau Harian?"); val then = m.groupValues[2].trim(); val d = one(then, names, mind)
             return if (d.what in setOf(ZaneDo.LOST, ZaneDo.ASK, ZaneDo.ROUTINE, ZaneDo.TEACH, ZaneDo.SCENE, ZaneDo.YES, ZaneDo.NO)) Errand(ZaneDo.TELL, "Aku tak faham bahagian “$then”, jadi rutin tak disimpan") else Errand(ZaneDo.ROUTINE, "Rutin disimpan: bila ${sceneNames[s]}, $then", "$s\t$then") }
         Regex("^(?:lupakan|padam|buang)\\s+(?:perkataan\\s+|rutin\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { m -> val a = split(m.groupValues[1]).joinToString(" "); val r = find(norm(a), scenes); if (a in mind.words) return Errand(ZaneDo.FORGET, "“$a” dilupakan", "w\t$a"); if (text.contains("rutin", true) && r != null && r in mind.routines) return Errand(ZaneDo.FORGET, "Rutin ${sceneNames[r]} dipadam", "r\t$r") }
