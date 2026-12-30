@@ -176,7 +176,7 @@ object CinematicPerformanceEngine {
             override fun onConfigurationChanged(config: Configuration) = Unit
             @Deprecated("Android still calls it") override fun onLowMemory() = pressure(MemStep.CRITICAL)
             override fun onTrimMemory(level: Int) = when {
-                level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> release(if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) 2 else 1, false)
+                level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> { SoundEngine.release(); release(if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) 2 else 1, false) }
                 level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> release(0, false)
                 level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> pressure(MemStep.CRITICAL)
                 level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> pressure(MemStep.LOW)

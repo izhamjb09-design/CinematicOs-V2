@@ -273,7 +273,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
-    override fun onResume() { super.onResume(); if (goneAt > 0L) Diving.back++; if (leaving && goneAt > 0L) SoundEngine.play(Fx.APP_CLOSE); lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); if (goneAt > 0L && leaving) Depth.back++; PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
+    override fun onResume() { super.onResume(); SoundEngine.back(); if (goneAt > 0L) Diving.back++; if (leaving && goneAt > 0L) SoundEngine.play(Fx.APP_CLOSE); lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); if (goneAt > 0L && leaving) Depth.back++; PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
         android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard(); greet(); if (calmed != 0) window.decorView.postDelayed({ if (calmed != 0 && !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) { window.setWindowAnimations(calmed); calmed = 0 } }, 1800) }
     /** The movement of the window as it was before the screen went dark. Until Home is back, its window comes without one. */
     private var calmed = 0

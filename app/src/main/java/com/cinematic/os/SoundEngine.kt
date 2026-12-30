@@ -35,8 +35,6 @@ object SoundEngine {
     private val ids = HashMap<String, Int>(); private val ready = HashSet<Int>(); private var wanted = -1; private var stream = 0
     var config = SoundConfig(); private set
     private var skin = 0; private var set = -1
-    /** Whether the launcher is in front. */
-    var front = false
     /** What the opening film or a call demands. */
     private var quietAt = 0L; private var quiet = false; private var music = false
 
@@ -49,13 +47,15 @@ object SoundEngine {
         val p = pool ?: SoundPool.Builder().setMaxStreams(3).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build().also { n -> pool = n
             n.setOnLoadCompleteListener { from, id, ok -> main.post { if (from === pool && ok == 0) { ready += id; if (id == wanted) { wanted = -1; sound(id, wantLoud) } } } } }
         // The old set goes first; the change of theme itself already sounds in the new one
-        forget { !it.startsWith("$to/") }; set = to; Fx.entries.forEach { load(p, to, it) }
+        forget { !it.startsWith("$to/") }; set = to; load(p, to, Fx.THEME); Fx.entries.forEach { load(p, to, it) }
     }
     private fun load(p: SoundPool, s: Int, fx: Fx) { val key = "$s/${fx.file}"; if (key in ids) return; ids[key] = 0
         loader.execute { val id = runCatching { app.assets.openFd("sounds/${SOUND_SETS[s]}/${fx.file}.ogg").use { p.load(it, 1) } }.getOrDefault(0); main.post { if (p !== pool) return@post; if (id == 0) ids.remove(key) else { ids[key] = id; if (wanting == key) { wanting = ""; if (id in ready) sound(id, wantLoud) else wanted = id } } } } }
     private fun forget(which: (String) -> Boolean) { ids.keys.filter(which).forEach { k -> ids.remove(k)?.let { if (it != 0) { pool?.unload(it); ready -= it } } } }
     /** Frees the memory. The next use loads the set again. */
     fun release() { pool?.release(); pool = null; ids.clear(); ready.clear(); set = -1; wanted = -1; wanting = "" }
+    /** The launcher is in front again: whatever was given back for lack of memory returns. */
+    fun back() = fit()
     /** Asked at most every half second, because each question goes to the system. */
     private fun ask(now: Long) { if (now - quietAt < 500) return; quietAt = now; quiet = runCatching { audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || audio.mode != AudioManager.MODE_NORMAL }.getOrDefault(false); music = runCatching { audio.isMusicActive }.getOrDefault(false) }
     private fun sound(id: Int, loud: Float) { val p = pool ?: return; if (stream != 0) p.stop(stream); stream = p.play(id, loud, loud, 1, 0, 1f); if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "${ids.entries.find { it.value == id }?.key} stream=$stream loud=%.3f after=${SystemClock.uptimeMillis() - asked}ms".format(loud)) }
@@ -70,8 +70,8 @@ object SoundEngine {
         // A plain touch waits a frame or two: when it opens something, only that is heard
         if (fx.weight == 0) { val r = Runnable { soft = null; fire(fx, loud) }; soft = r; main.postDelayed(r, 24) } else fire(fx, loud) }
     private fun fire(fx: Fx, loud: Float) { if (!gate.pass(fx, SystemClock.uptimeMillis())) return; val key = "$set/${fx.file}"; val id = ids[key] ?: return; if (id in ready) sound(id, loud)
-        // A new theme sounds as soon as its set is there
-        else if (fx == Fx.THEME) { wantLoud = loud; if (id == 0) wanting = key else wanted = id } }
+        // A new theme sounds as soon as its set is there, but never long after the press
+        else if (fx == Fx.THEME) { main.postDelayed({ if (id == 0) { if (wanting == key) wanting = "" } else if (wanted == id) wanted = -1 }, 1500); wantLoud = loud; if (id == 0) wanting = key else wanted = id } }
 
     // ---- Sound Studio ----
     private var wanting = ""; private var wantLoud = 0f
