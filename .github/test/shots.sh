@@ -445,6 +445,25 @@ look; A=$(pos Contacts); B=$(pos Clock); film fd 16; drag $A $B 1.2; sleep 1; sh
 up2(){ adb shell wm size $2; adb shell wm density $3; sleep 8; adb shell input keyevent HOME; sleep 5; W=${2%x*}; H=${2#*x}; shot $1_1 0; for k in 2 3 4; do adb shell input swipe $((W*8/10)) $((H*6/10)) $((W/10)) $((H*6/10)) 180; sleep 2; shot $1_$k 0; done; adb shell input keyevent HOME; sleep 2; look; xy=$(pos Folder); [ -n "$xy" ] && adb shell input tap $xy; sleep 2; shot $1_f 0; adb shell input keyevent BACK; sleep 1; }
 up2 tab 800x1280 160; up2 tel 1080x2340 420; up2 kecil 720x1560 320
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9p ]; then
+seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3
+theme(){ if [ -n "$DESK" ]; then adb shell input tap ${DESK} 768; sleep 3; else press Tetapan 0 3; fi; seek4 "Tema OS" 200; press "$1" 0 6; adb shell input keyevent HOME; sleep 4; }
+seek5(){ for z in 1 2 3 4 5 6 7 8 9; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 900 640 900 330 450; sleep 2; done; echo "LQ MISSING $1"; }
+adb shell cmd notification post -t "Aiman" satu "Jadi tak" >/dev/null
+theme "CinematicOS Original"; press Tetapan 0 3; seek4 "Home Normal atau Cinematic" 200; press "Home Normal" 0 4; seek5 "Widget bertindan"; sleep 1; seek5 "Pasangan app dan pintasan"; look; echo "LQ note $(pos Contacts 0) $(pos Contacts 1) $(pos Contacts 2) $(pos Contacts 3)"; [ -z "$(pos "Pilih satu app dalam setiap baris")" ] && adb shell input swipe 900 300 900 640 450; sleep 1; look; python3 - > /tmp/two <<'PY'
+import re
+r=[]
+for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
+    m=re.search(r'content-desc="(Contacts|Calendar)"',n)
+    if m: a=list(map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n).groups())); r.append((m[1],(a[0]+a[2])//2,(a[1]+a[3])//2))
+c=[x for x in r if x[0]=='Contacts']; k=[x for x in r if x[0]=='Calendar']
+print(*c[0][1:]); print(*k[-1][1:])
+PY
+while read -r xy <&3; do adb shell input tap $xy; sleep 1; done 3< /tmp/two; shot p1 0; press "Contacts . Calendar" 0 2; shot p2 0; adb shell input keyevent HOME; sleep 4; shot p3 0; press "Contacts . Calendar" 0 6; shot p4 0; adb shell dumpsys activity activities | grep -E "ResumedActivity|mode=split|windowingMode=multi" | cut -c1-140 | sort -u | head -8 | sed "s/^/LQ note /"; adb shell input keyevent HOME; sleep 4
+adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 5; press "Contacts . Calendar" 0 8; shot p5 0; adb shell dumpsys activity activities | grep -E "ResumedActivity|mode=split|windowingMode=multi" | cut -c1-140 | sort -u | head -8 | sed "s/^/LQ note /"; alive pair; adb shell input keyevent HOME; sleep 5; shot p6 0; alive end
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v9x ]; then
 seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
 alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
