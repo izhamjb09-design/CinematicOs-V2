@@ -123,7 +123,7 @@ fun rememberPaper(id: String, part: Part): ImageBitmap? { val c = LocalContext.c
     val now = first ?: if (part == Part.SMALL && !id.startsWith("own:")) remember(id) { Walls.read(c.applicationContext, id, part) } else null // Small ones are read at once: a page never begins with an empty wall
     return produceState(now, id, part) { value = Walls.peek("$id|$part") ?: withContext(Dispatchers.IO) { Walls.read(c.applicationContext, id, part) } }.value }
 /** Wallpapers that are drawn from colours, so they follow the theme at once. */
-val DRAWN = setOf("theme", "oneui", "dots", "liquid") + PAPERS.map { it.id }.filter { it.startsWith("one_") || it.startsWith("not_") || it.startsWith("ios_") || it.startsWith("cin_") }
+val DRAWN = setOf("theme", "oneui", "dots", "liquid") + PAPERS.map { it.id }.filter { it.startsWith("one_") || it.startsWith("not_") || it.startsWith("ios_") || it.startsWith("cin_") || it.startsWith("hill_") }
 /** What a drawn wallpaper is drawn with. The one in the colours of the theme is always deep, because the clock of the lock screen stands on it in white. */
 private class Paint9(val light: Boolean, val ground: Color, val accent: Color)
 @Composable
@@ -132,10 +132,14 @@ private fun rememberPaint(id: String): Paint9 { val s = MaterialTheme.colorSchem
 private fun DrawScope.drawn(id: String, p: Paint9) = if (id == "theme") themePaper(p.ground, p.accent, p.light) else skinPaper(id, p.light)
 /** The wallpaper as it is, for the edge of clear glass. A drawn one is drawn into a picture once. */
 @Composable
-fun rememberSharp(id: String): ImageBitmap? { if (id !in DRAWN) return rememberPaper(id, Part.FULL); val p = rememberPaint(id); val skin = CinematicThemeEngine.now; val v = LocalView.current.rootView; val d = LocalContext.current.resources.displayMetrics; val wide = (if (v.width > 0) v.width else d.widthPixels) / 2; val high = (if (v.height > 0) v.height else d.heightPixels) / 2
+fun rememberSharp(id: String): ImageBitmap? { val m = CinematicThemeEngine.kit.mood; val b = sharpOf9(id); return remember(b, m) { b?.mooded(m) } }
+@Composable
+private fun sharpOf9(id: String): ImageBitmap? { if (id !in DRAWN) return rememberPaper(id, Part.FULL); val p = rememberPaint(id); val skin = CinematicThemeEngine.now; val v = LocalView.current.rootView; val d = LocalContext.current.resources.displayMetrics; val wide = (if (v.width > 0) v.width else d.widthPixels) / 2; val high = (if (v.height > 0) v.height else d.heightPixels) / 2
     return remember(id, p, skin, wide, high) { ImageBitmap(wide, high).also { b -> androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(d.density / 2), androidx.compose.ui.unit.LayoutDirection.Ltr, Canvas(b), Size(wide.toFloat(), high.toFloat())) { drawn(id, p) } } } }
 @Composable
-fun rememberSoft(id: String, veil: Color): ImageBitmap? { if (id in DRAWN) { val p = rememberPaint(id); val skin = CinematicThemeEngine.now
+fun rememberSoft(id: String, veil: Color): ImageBitmap? { val m = CinematicThemeEngine.kit.mood; val b = softOf9(id, veil); return remember(b, m) { b?.mooded(m) } }
+@Composable
+private fun softOf9(id: String, veil: Color): ImageBitmap? { if (id in DRAWN) { val p = rememberPaint(id); val skin = CinematicThemeEngine.now
         return remember(id, p, skin) { ImageBitmap(200, 125).also { b -> androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, Canvas(b), Size(200f, 125f)) { drawn(id, p) } } } }
     return softOf(id, veil) }
 @Composable
@@ -182,11 +186,11 @@ fun Modifier.drift(on: Boolean, millis: Int = 92_000, glass: Boolean = false): M
 private fun veil(light: Boolean) = if (light) Color(0x70FFFFFF) else Color(0x3D05071A)
 /** A page on the wallpaper: the picture, a veil that keeps words readable, slow light, and the blurred copy for all glass on it. */
 @Composable
-fun WallPage(id: String, modifier: Modifier = Modifier, /** Dark also under the light theme */ night: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+fun WallPage(id: String, modifier: Modifier = Modifier, /** Dark also under the light theme */ night: Boolean = false, /** The clock may stand in the picture */ id9: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     if (LocalLook.current.classic) { Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { CompositionLocalProvider(LocalBehind provides null) { content() } }; return }
     val light = !night && MaterialTheme.colorScheme.background.luminance() > .5f; val v = if (night) Color(0x1F15121A) else if (id in DRAWN) Color.Transparent else veil(light); val go = alive() && !night; val lively = LocalLook.current.live == 2
     Box(modifier.fillMaxSize().clipToSize().background(if (night) Color(0xFF564F4B) else MaterialTheme.colorScheme.background)) {
-        val part = LocalLook.current.through / 100f; Box(Modifier.fillMaxSize().drift(go, if (lively) 46_000 else 92_000, true)) { PaperPicture(id); if (Ripples.waves.isNotEmpty()) RippleLayer(rememberSharp(id), light) }; if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
+        val part = LocalLook.current.through / 100f; Box(Modifier.fillMaxSize().drift(go, if (lively) 46_000 else 92_000, true)) { if (id.startsWith("hill_")) HillScene(id, id9) else PaperPicture(id); val mood = CinematicThemeEngine.kit.mood; if (mood > 0) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { moodOver(mood) }; if (Ripples.waves.isNotEmpty()) RippleLayer(rememberSharp(id), light) }; if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
         val sharp = if (LocalLook.current.kind == GlassKind.CLEAR) rememberSharp(id) else null
         CompositionLocalProvider(LocalAir provides false, LocalBehind provides rememberSoft(id, v), LocalSharp provides remember(sharp) { sharp?.let { Behind(it, false) } }) { SheenClock(); content() }
     }

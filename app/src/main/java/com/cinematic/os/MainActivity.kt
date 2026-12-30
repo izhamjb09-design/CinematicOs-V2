@@ -1,5 +1,7 @@
 package com.cinematic.os
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
@@ -254,7 +256,8 @@ class MainActivity : ComponentActivity() {
             SideEffect { MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() }; if (prefs !== Prefs.FIRST) EdgeGuard.away(sys.away, sys.edge) }
             // A bedroom that was chosen follows the hour; any other wallpaper stays
             val bedNow by produceState(if (Helpers.now.room) java.time.LocalTime.now().let { roomAt(it.hour * 60 + it.minute) } else "", Helpers.now.room) { while (Helpers.now.room) { val n = java.time.LocalTime.now(); val m = n.hour * 60 + n.minute; value = roomAt(m); delay(roomLeft(m) * 60_000L - n.second * 1000L + 500) }; value = "" }
-            val look = remember(dress.first, bedNow) { GlassLook.decode(dress.first).worn().let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it } }
+            val turn = Kits.of(prefs.kits, GlassLook.decode(dress.first).skin).turn; val hourNow by produceState(java.time.LocalDateTime.now(), turn) { while (turn in 1..2) { value = java.time.LocalDateTime.now(); delay(60_000L * (60 - value.minute)) } }
+            val look = remember(dress.first, bedNow, turn, hourNow, Turns.opened) { GlassLook.decode(dress.first).worn().let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it }.let { l -> if (turn == 0 || l.wall.startsWith("own:")) l else l.copy(wall = turned((if (l.wall.startsWith("hill_")) HILL_PAPERS else papersOf(l.skin)).map { it.id }, l.wall, turn, hourNow.toLocalDate().toEpochDay(), hourNow.hour, Turns.opened)) } }
             val skin = look.skin; remember(skin, prefs.kits) { CinematicThemeEngine.wear(this@MainActivity, skin); CinematicThemeEngine.paint(Kits.of(prefs.kits, skin, prefs.normal)); skin }; LaunchedEffect(skin) { SoundEngine.wear(skin.ordinal) }; LaunchedEffect(skin, prefs === Prefs.FIRST) { if (prefs !== Prefs.FIRST) vm.dress(skin) }
             SoundEach(dress.second to look.skin, Fx.THEME); SoundEach(listOf(look.wall, look.home, prefs.wall), Fx.WALLPAPER); remember(skin, sys.radius) { Radius.part = sys.radius / 100f * CinematicThemeEngine.round; skin }
             val hour by produceState(java.time.LocalTime.now().hour, look.shade) { while (look.shade == Shade.TIME) { value = java.time.LocalTime.now().hour; delay(60_000) } }
@@ -311,8 +314,8 @@ class MainActivity : ComponentActivity() {
     /** The window still holds the picture from before the screen went dark. It stays unseen until the greeting has been drawn in its place. */
     private fun veil(part: Float) { if (window.attributes.alpha != part) window.attributes = window.attributes.apply { alpha = part } }
     private fun unveil(left: Int) { if (left == 0) veil(1f) else window.decorView.postOnAnimation { unveil(left - 1) } }
-    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; Over.home = true; EdgeGuard.isle(); CinematicPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
-    override fun onStop() { Over.home = false; CinematicPerformanceEngine.close(); EdgeGuard.isle(); VirtualAppBridge.covered(this); super.onStop() }
+    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; Over.home = true; if (Turns.slept) { Turns.slept = false; Turns.opened++ }; EdgeGuard.isle(); CinematicPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
+    override fun onStop() { if (!getSystemService(android.os.PowerManager::class.java).isInteractive) Turns.slept = true; Over.home = false; CinematicPerformanceEngine.close(); EdgeGuard.isle(); VirtualAppBridge.covered(this); super.onStop() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
@@ -507,7 +510,7 @@ class MainActivity : ComponentActivity() {
         if (scene != null) WeatherBackground(scene) else WeatherSky()
         AnimatedVisibility(tab == "Music" && prefs.songWide == 1, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (sys.player == 8 && !look.classic) PosterBackdrop() else MusicTabWallpaper() }
         AnimatedVisibility(tab == "Home" && mods.room, enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { if (isRoom(look.home)) { RoomBackdrop(); RoomLife(); RoomAir() } else HomePaper(look.home) }
-        AnimatedVisibility(tab == "Apps" || tab == "Gaming" || tab == "Normal", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { WallPage(look.wall) {} }
+        AnimatedVisibility(tab == "Apps" || tab == "Gaming" || tab == "Normal", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { WallPage(look.wall, id9 = tab == "Normal") {} }
         val streaming = remember(shown, prefs.videoAdd, prefs.videoRemove) { shown.filter(prefs::isVideo) }
         val streams = rememberStreams(this@MainActivity, tab == "Movies", prefs.movie, streaming)
         AnimatedVisibility(tab == "Movies", enter = fadeIn(tween(500)), exit = fadeOut(tween(300))) { Box(Modifier.tilted().drift(LocalPerf.current.moving && !LocalMoves.current.still, 46_000)) { FilmBackdrop(streams, prefs.stream, shown, tab == "Movies" && !controls && !perf.covered && menu.isEmpty() && picker.isEmpty()) } }
@@ -542,8 +545,15 @@ class MainActivity : ComponentActivity() {
         val paperNow = when (tab) { "Home" -> (if (isRoom(look.home)) look.bed else look.home).takeIf { mods.room }; "Apps", "Gaming", "Normal" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
         val soft = if (look.classic || paperNow == null) null else if (isRoom(paperNow)) roomSoft(paperNow) else rememberSoft(paperNow, dim); SideEffect { softNow.value = soft }
         CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open }.standsBack(!calm).underTop()) {
+            SideEffect { SceneDoor.go = { s -> val p9 = vm.prefs.value; val list = shown.filter { !it.pkg.startsWith(OWN_ENTRY) }
+                val dock9 = s.kinds.flatMap { k -> list.filter { a -> (groupOf(a.category, p9.isGame(a), p9.isVideo(a), a.real in music).let { if (it == "other" && signOf(a.real) in setOf("mail", "calendar", "note", "globe", "folder", "calc", "book")) "work" else it }) == k }.sortedByDescending { it.pkg in p9.recent }.take(4) }.map { it.pkg }.distinct().take(5)
+                SoundEngine.play(Fx.WALLPAPER); vm.scene(s) { p -> val worn = GlassLook.decode(p[GLASS].orEmpty()).worn(); val skin = worn.skin; val n = NormalConfig.decode(p[NORMAL].orEmpty()); val k = Kits.of(p[KITS].orEmpty(), skin, n)
+                    p[NORMAL] = n.copy(dock = if (dock9.isEmpty()) n.dock else dock9 + n.dock.filter { it.startsWith("@") }, spots = n.spots.sortedBy { x -> if (x.id in dock9) 0 else 1 }, made = n.made).encode()
+                    p[GLASS] = worn.copy(wall = s.wall, speed = s.speed, accent = if (skin == Skin.ORIGINAL && s.hue != 0L) s.hue.toInt() else worn.accent).encode()
+                    p[KITS] = Kits.put(p[KITS].orEmpty(), skin, k.copy(widgets = encodeWidgets(s.widgets.map { designed(it, "glass") }), hue = if (skin == Skin.ORIGINAL) k.hue else s.hue.toInt())) } } }
+            val scene9 by remember { store.data.map { Scenes.decode(it[SCENES].orEmpty()).now }.distinctUntilChanged() }.collectAsState(Scene.DAILY); LaunchedEffect(scene9) { SceneDoor.now = scene9 }
             if (tab == "Normal") NormalHome(prefs.normal, shown, facts, widgets, prefs.city, widget, vm.homes.intValue, { vm.homeFrom }, saveWidgets, { widget = it }, { a -> groupOf(a.category, prefs.isGame(a), prefs.isVideo(a), a.real in music) },
-                NormalTools({ n -> vm.update(NORMAL) { n.encode() } }, ::open, { tab = "Home" }, { openSettings("main") }, { picker = "search" }, { openControls() }, { openAlerts() }, { a -> deeds(a, prefs) }, { gallery = "all" }, prefs.recent, remember(prefs.works, prefs.normalText) { DeskTools(Works.decode(prefs.works), { n -> val (w, c) = Works.decode(vm.prefs.value.works).to(n, vm.prefs.value.normal); vm.update(WORKS) { w.encode() }; vm.update(NORMAL) { c.encode() } }, { on -> vm.update(NORMAL) { NormalConfig.decode(it).copy(desk = on).encode() } }, if (Entries.windows(this@MainActivity)) ({ a -> if (Entries.window(this@MainActivity, a.pkg, (System.currentTimeMillis() / 1000).toInt())) vm.opened(a.pkg) }) else null) { if (!EdgeGuard.power()) { Toast.makeText(this@MainActivity, say("Needs CinematicOS in Accessibility", "Perlu CinematicOS dalam Kebolehcapaian"), Toast.LENGTH_SHORT).show(); start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } } }), Modifier.weight(1f))
+                NormalTools({ n -> vm.update(NORMAL) { n.encode() } }, ::open, { tab = "Home" }, { openSettings("main") }, { picker = "search" }, { openControls() }, { openAlerts() }, { a -> deeds(a, prefs) }, { gallery = "all" }, prefs.recent, remember(prefs.works, prefs.normalText) { DeskTools(Works.decode(prefs.works), { n -> val (w, c) = Works.decode(vm.prefs.value.works).to(n, vm.prefs.value.normal); vm.update(WORKS) { w.encode() }; vm.update(NORMAL) { c.encode() } }, { on -> vm.update(NORMAL) { NormalConfig.decode(it).copy(desk = on).encode() } }, if (Entries.windows(this@MainActivity)) ({ a -> if (Entries.window(this@MainActivity, a.pkg, (System.currentTimeMillis() / 1000).toInt())) vm.opened(a.pkg) }) else null, { x -> val live = vm.prefs.value; val list = live.recent.mapNotNull { r -> shown.find { it.pkg == r } }.filter { !it.pkg.startsWith(OWN_ENTRY) && !isShortcut(it.pkg) }; if (!Entries.tile(this@MainActivity, x, list) { a -> open(a); true }) Toast.makeText(this@MainActivity, say("Open a few apps first", "Buka beberapa app dulu"), Toast.LENGTH_SHORT).show() }) { if (!EdgeGuard.power()) { Toast.makeText(this@MainActivity, say("Needs CinematicOS in Accessibility", "Perlu CinematicOS dalam Kebolehcapaian"), Toast.LENGTH_SHORT).show(); start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } } }), Modifier.weight(1f))
             else Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
             TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)
@@ -725,7 +735,7 @@ class MainActivity : ComponentActivity() {
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
-                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "entries" -> EntriesPage(host); "topline" -> TopPage(host); "dock" -> DockPage(host); "hue" -> HuePage(host); "charge" -> ChargePage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
+                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "entries" -> EntriesPage(host); "topline" -> TopPage(host); "dock" -> DockPage(host); "hue" -> HuePage(host); "charge" -> ChargePage(host); "scenes" -> ScenesPage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
                     "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
                     "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "helpers" -> HelpersPage(host); "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
@@ -796,7 +806,8 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(lifted, calm) { if (calm) Depth.step.snapTo(0f) else if (vm.visible) Depth.step.animateTo(if (lifted) 1f else 0f, spring(.86f, 260f)) }
         LaunchedEffect(Depth.back) { if (Depth.back > 0 && !calm) { Depth.step.snapTo(1.4f); Depth.step.animateTo(if (lifted) 1f else 0f, spring(.84f, 150f)) } }
         if (look.pop && !look.classic) MessageCard(look, controls || alerts || lifted || studio || SongNow.full || connect || system || center || Diving.now != null || widget >= 0)
-        CompositionLocalProvider(LocalSharp provides sharp) { LiveIsland(if (look.pop && !look.classic) mods.copy(isles = mods.isles - Isle.NOTES) else mods, controls || alerts || studio || switcher || menu.isNotEmpty() && menu != "island" || gallery.isNotEmpty() || SongNow.full || connect || system || center || widget >= 0 || picker.isNotEmpty() || tab == "Music" || tab == "Kids", false) }
+        CompositionLocalProvider(LocalSharp provides sharp) { LiveIsland(if (look.pop && !look.classic) mods.copy(isles = mods.isles - Isle.NOTES) else mods, controls || alerts || studio || switcher || menu.isNotEmpty() && menu != "island" || gallery.isNotEmpty() || BigWidget.now != null || SongNow.full || connect || system || center || widget >= 0 || picker.isNotEmpty() || tab == "Music" || tab == "Kids", false) }
+        PanelTheme { BigWidgetLayer() }; TrialBar { s -> vm.update(GLASS) { GlassLook.decode(it).worn().copy(skin = s).encode() } }
         if (ClimateLink.picking) PanelTheme { AircondPicker(apps, ::open) { menu = "climate" } }
         Beam(tab, !calm && perf.moving); SideArrow(sideBack); WaterDive()
         if (effects) TouchFxLayer(fx, if (perf.particles) fxConfig else fxConfig.copy(particles = false), Modifier.fillMaxSize())

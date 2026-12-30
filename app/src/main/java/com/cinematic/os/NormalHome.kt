@@ -1,5 +1,6 @@
 package com.cinematic.os
 
+import androidx.compose.ui.zIndex
 import android.content.Context
 import android.content.Intent
 import android.view.HapticFeedbackConstants
@@ -122,7 +123,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
     val spots = remember(now, by) { now.spots.mapNotNull { s -> if (s.folder) s.copy(apps = s.apps.filter(by::containsKey)).takeIf { it.apps.isNotEmpty() } else s.takeIf { known(it.id) } } }
     val dock = now.dock.filter(::known); val calm = LocalMoves.current.let { it.still || !it.travels }
     LaunchedEffect(homes) { if (homes > 0) { desk.edit = false; desk.folder = null; desk.menu = null; desk.drawer = false; desk.start = false; desk.over = false } }
-    BackHandler(desk.edit) { desk.edit = false }
+    BackHandler(desk.edit) { desk.edit = false }; SideEffect { IslePlace.aside = desk.drawer }; DisposableEffect(Unit) { onDispose { IslePlace.aside = false } }
     SoundOn(desk.folder != null, Fx.FOLDER_OPEN, Fx.FOLDER_CLOSE); SoundOn(desk.drawer || desk.start, Fx.DRAWER_OPEN, Fx.DRAWER_CLOSE)
     val ink = MaterialTheme.colorScheme.onBackground; val shade = if (ink.luminance() > .5f) Shadow(Color(0x73000000), Offset(0f, 2f), 6f) else null
     WeatherUpdates(city)
@@ -225,6 +226,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
                 else if (oneNow && !deskNow && way < -6.dp.toPx()) { up = true; desk.pulls = true; e.consume() } } }
         // How far the App Library has come in, 0 to 1
         fun library() = if (tall9 || bar9) 0f else (pager.currentPage + pager.currentPageOffsetFraction - (pages.size - 1)).coerceIn(0f, 1f)
+        if (desk.edit && desk.held == null) SceneRow(ink, Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp).graphicsLayer { alpha = 1f }.zIndex(5f))
         val softNow = LocalBehind.current; if (!tall9 && !bar9 && softNow != null) Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = library() }) { screenPicture(softNow, Offset.Zero, size.width, size.height); drawRect(Color.Black.copy(alpha = .12f)) }
         Box(Modifier.fillMaxSize().then(ups).then(hold)) {
             val behind by animateFloatAsState(if (desk.folder != null || desk.over) 1f else 0f, tween(if (calm) 0 else 240), label = "folder")

@@ -1,5 +1,8 @@
 package com.cinematic.os
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -100,14 +103,15 @@ fun OwnWidget(w: HomeWidget, given: Own, city: String, selected: Boolean, change
         Fill.SOLID -> drawRect(back.copy(alpha = a)); Fill.BLEND -> drawRect(Brush.linearGradient(listOf(back.copy(alpha = a), Color(o.back2).copy(alpha = a))))
         Fill.GLASS -> if (clear) { drawRect(if (t.light) Color(0x59FFFFFF) else Color(0x33121016)); drawRect(Brush.linearGradient(if (t.light) listOf(Color(0x8AFFFFFF), Color(0x52FFFFFF), Color(0x73FFFFFF)) else listOf(Color(0x2BFFFFFF), Color(0x0DFFFFFF), Color(0x1CFFFFFF)))) } else drawRect(Brush.linearGradient(0f to lerp(back, Color.White, if (t.light) .9f else .45f).copy(alpha = a * .8f), .58f to back.copy(alpha = a), 1f to back.copy(alpha = a))); else -> {} } }.then(if (clear) Modifier.lens(o.corner.dp, 16.dp).drawWithContent { drawContent(); clearRim(o.corner.dp.toPx(), t.light) } else Modifier)
     val border = when { selected -> Modifier.border(3.dp, t.accent, shape); o.border > 0 -> Modifier.border(1.3.dp, if (o.border == 2) accent else ink.copy(alpha = .34f), shape); else -> Modifier }
+    val spot = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
     val run: () -> Unit = tap ?: { when (o.design) {
         "timer" -> ToolClock.run { val now = SystemClock.elapsedRealtime(); if (timerEnd > 0) { timerLeft = timer(now); timerEnd = 0 } else { if (timerLeft <= 0) timerLeft = 25 * 60_000L; timerEnd = now + timerLeft } }
-        "now", "hours", "five", "path" -> if (city.isBlank()) hold?.invoke()
+        "now", "hours", "five", "path" -> if (city.isBlank()) hold?.invoke() else if (hold != null) BigWidget.open(w, spot[0], city)
         "photo", "note" -> if (w.data.isEmpty()) hold?.invoke()
-        else -> {}
+        else -> if (hold != null && w.type in BigWidget.kinds) BigWidget.open(w, spot[0], city)
     } }
     CompositionLocalProvider(LocalLetter provides Letter(rememberFont(o.font, o.weight), o.size / 100f * (FONT_SIZE[o.font] ?: 1f), ink, accent), androidx.compose.material3.LocalContentColor provides ink) {
-        Box(Modifier.fillMaxSize().clip(shape).then(face).combinedClickable(onLongClick = hold, onClick = run)) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned { spot[0] = it.boundsInRoot() }.clip(shape).then(face).combinedClickable(onLongClick = hold, onClick = run)) {
             if (o.fill == Fill.PICTURE) { Image(roomPicture(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Color(0x70000000))) }
             if (o.look == "paper") Canvas(Modifier.fillMaxSize()) { var y = 27.dp.toPx(); while (y < size.height) { drawLine(Color(0x2E5B7FAE), Offset(0f, y), Offset(size.width, y), 1.dp.toPx()); y += 27.dp.toPx() } }
             if (o.look == "lcd") Canvas(Modifier.fillMaxSize()) { val e = 7.dp.toPx(); drawRoundRect(Color(0xFF2C2F28), Offset(-e, -e), Size(size.width + 2 * e, size.height + 2 * e), CornerRadius((o.corner.dp.toPx() + e)), Stroke(4 * e)) }
@@ -167,7 +171,7 @@ private fun BoxScope.Face(w: HomeWidget, o: Own, city: String, live: Boolean, ch
             Row { (1..7).forEach { Big(12, java.time.DayOfWeek.of(it).getDisplayName(java.time.format.TextStyle.NARROW, locale), Modifier.weight(1f), soft, align = TextAlign.Center) } }
             cells.chunked(7).forEach { week -> Row { repeat(7) { i -> val d = week.getOrNull(i) ?: 0; Box(Modifier.weight(1f).height(34.dp), Alignment.Center) { if (d == today.dayOfMonth) Box(Modifier.size(34.dp).clip(CircleShape).background(accent)); if (d > 0) Big(14, "$d", color = if (d == today.dayOfMonth) on else ink) } } } } } }
         "week" -> { val today = rememberTime().toLocalDate(); Column(body, Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) { Big(16, today.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)), color = soft); val first = today.minusDays(today.dayOfWeek.value - 1L)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { repeat(7) { i -> val d = first.plusDays(i.toLong()); val now = d == today; Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (now) accent else Color.Transparent).padding(vertical = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Big(12, d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, locale), color = if (now) on else soft); Big(18, "${d.dayOfMonth}", color = if (now) on else ink) } } } } }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { repeat(7) { i -> val d = first.plusDays(i.toLong()); val now = d == today; Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).then(if (live && hold != null) Modifier.clickable { PickedDay.pick(d) } else Modifier).background(if (now) accent else if (d == PickedDay.at) accent.copy(alpha = .3f) else Color.Transparent).padding(vertical = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Big(12, d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, locale), color = if (now) on else soft); Big(18, "${d.dayOfMonth}", color = if (now) on else ink) } } } } }
         "plan" -> Agenda(if (s == 2) 6 else 3, body, live)
         "ring" -> { val b = rememberCharge(); ringOf((b.percent ?: 0) / 100f) { Big(34, b.percent?.toString() ?: "?", line = 1f); Big(13, say("percent", "peratus"), color = soft) } }
         "liquid" -> { val b = rememberCharge(); val v = b.percent ?: 0
@@ -219,16 +223,17 @@ private fun Agenda(count: Int, body: Modifier, live: Boolean) {
     var may by remember { mutableStateOf(c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { may = it }
     var list by remember { mutableStateOf<List<Event>?>(null) }
-    WhileVisible(may) { while (may) { list = withContext(Dispatchers.IO) { runCatching { events(c) }.getOrDefault(emptyList()) }; delay(5 * 60_000L) } }
+    val day = PickedDay.at; val now9 = day == LocalDate.now()
+    WhileVisible(may to day) { while (may) { list = withContext(Dispatchers.IO) { runCatching { events(c, day) }.getOrDefault(emptyList()) }; delay(5 * 60_000L) } }
     Column(body, Arrangement.spacedBy(9.dp, Alignment.CenterVertically)) {
-        Big(16, say("Today", "Hari ini"), color = l.accent)
+        Big(16, if (now9) say("Today", "Hari ini") else day.format(DateTimeFormatter.ofPattern("EEE, d MMM", if (malay) java.util.Locale("ms") else java.util.Locale.ENGLISH)), color = l.accent)
         if (!may) Box(Modifier.clip(RoundedCornerShape(14.dp)).then(if (live) Modifier.clickable { ask.launch(Manifest.permission.READ_CALENDAR) } else Modifier).background(l.ink.copy(alpha = .13f)).padding(horizontal = 14.dp, vertical = 10.dp)) { Big(15, say("Allow the calendar", "Benarkan kalendar")) }
-        else if (list.orEmpty().isEmpty()) Big(17, if (list == null) say("Loading…", "Memuatkan…") else say("Nothing more today", "Tiada apa lagi hari ini"), color = l.ink.copy(alpha = .7f), lines = 2)
+        else if (list.orEmpty().isEmpty()) Big(17, if (list == null) say("Loading…", "Memuatkan…") else if (now9) say("Nothing more today", "Tiada apa lagi hari ini") else say("Nothing on this day", "Tiada acara"), color = l.ink.copy(alpha = .7f), lines = 2)
         else list!!.take(count).forEach { e -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Big(16, if (e.whole) say("All day", "Sepanjang hari") else java.time.Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), color = l.accent); Big(16, e.title) } }
     }
 }
-private fun events(c: Context): List<Event> {
-    val now = System.currentTimeMillis(); val end = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+private fun events(c: Context, day: LocalDate): List<Event> {
+    val now = if (day == LocalDate.now()) System.currentTimeMillis() else day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(); val end = day.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().appendPath("$now").appendPath("$end").build(); val out = ArrayList<Event>()
     c.contentResolver.query(uri, arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.TITLE), null, null, CalendarContract.Instances.BEGIN)?.use { while (it.moveToNext() && out.size < 12) out += Event(it.getLong(0), it.getInt(1) == 1, it.getString(2) ?: say("(no title)", "(tiada tajuk)")) }
     return out

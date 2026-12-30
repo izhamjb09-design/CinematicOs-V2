@@ -121,7 +121,7 @@ object CinematicThemeEngine {
 }
 
 /** The wallpapers that belong to the identities. */
-fun DrawScope.skinPaper(id: String, light: Boolean) { if (collected(id, light)) return; val w = size.width; val h = size.height
+fun DrawScope.skinPaper(id: String, light: Boolean) { if (id.startsWith("hill_")) return hills(id); if (collected(id, light)) return; val w = size.width; val h = size.height
     fun spot(c: Color, x: Float, y: Float, r: Float) = drawRect(Brush.radialGradient(listOf(c, Color.Transparent), Offset(w * x, h * y), maxOf(w, h) * r))
     when (id) {
         "oneui" -> { drawRect(Brush.linearGradient(if (light) listOf(Color(0xFFCFE0FB), Color(0xFFAFCBFA), Color(0xFFD5DDF6)) else listOf(Color(0xFF365FA8), Color(0xFF2347A6), Color(0xFF162C78)), Offset.Zero, Offset(w, h)))
@@ -159,6 +159,7 @@ fun OsThemePage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOL
     SetGroup(say("OS theme", "Tema OS"), SetKind.OWN, say("Only the look changes. Places, sizes, apps, widgets and gestures stay as they are; the settings alone get a layout of their own. Your own look is kept and comes back with Original.", "Hanya rupa yang berubah. Kedudukan, saiz, app, widget dan gerak isyarat kekal; hanya Tetapan ada susun atur sendiri. Rupa awak sendiri disimpan dan kembali bila pilih Original.")) {
         Skin.entries.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(14.dp)) { row.forEach { s -> val on = l.skin == s
             Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(t.ink.copy(alpha = .07f)).then(if (on) Modifier.border(2.5.dp, t.accent, RoundedCornerShape(24.dp)) else Modifier).clickable { if (!on) h.glass(l.copy(skin = s)) }.semantics(mergeDescendants = true) { selected = on; role = Role.RadioButton }.padding(12.dp), Arrangement.spacedBy(10.dp)) { SkinPicture(s, Modifier.fillMaxWidth().height(150.dp)); Say(s.title, 16, t.ink, Modifier.padding(start = 4.dp), FontWeight.SemiBold) } } } } }
+    SetGroup(say("Try a theme first", "Cuba tema dulu"), SetKind.OWN, say("It is put on for 20 seconds. Without your word the old one comes back.", "Ia dipakai selama 20 saat. Kalau awak tak pilih, tema lama kembali sendiri.")) { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { Skin.entries.filter { it != l.skin }.forEach { s -> GlassChip(s.title, icon = "eye") { Trial.ends = android.os.SystemClock.elapsedRealtime() + 20_000; Trial.was = Trial.was ?: l.skin; h.glass(l.copy(skin = s)) } } } }
     if (l.skin != Skin.ORIGINAL) SetGroup(l.skin.title, SetKind.OWN, say("Kept for this theme alone.", "Disimpan untuk tema ini sahaja.")) { val all = listOf(Shade.DARK, Shade.LIGHT, Shade.SYSTEM, Shade.TIME)
         PanelChoice(say("Light or dark", "Cerah atau gelap"), listOf(say("Dark", "Gelap"), say("Light", "Cerah"), say("As the tablet", "Ikut tablet"), say("By clock, 7 to 19", "Ikut jam, 7 hingga 19")), all.indexOf(l.shade)) { h.glass(l.copy(shade = all[it])) }
         PanelRow(say("Wallpaper of Apps and Settings", "Kertas dinding Apps dan Tetapan"), paper(l.wall)?.name ?: say("Your picture", "Gambar awak")) { h.go("wallpapers") } }

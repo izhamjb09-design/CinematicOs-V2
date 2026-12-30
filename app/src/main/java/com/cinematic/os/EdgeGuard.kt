@@ -32,7 +32,7 @@ class EdgeGuard : AccessibilityService() {
         private var service: EdgeGuard? = null
         /** The tablet's own key for two apps side by side. */
         fun split() = service?.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN) == true
-        fun start(i: Intent) { service?.startActivity(i) }
+        fun start(i: Intent, o: android.os.Bundle? = null) { service?.startActivity(i, o) }
         /** Android's own menu to switch off or start again. False when the service is not allowed. */
         fun power() = service?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) == true
         private var swipe: ((Boolean) -> Unit)? = null

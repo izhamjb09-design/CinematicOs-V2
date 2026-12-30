@@ -36,7 +36,7 @@ class SetCategory(val id: String, val icon: String, val color: Color, private va
 /** The eleven groups of the sidebar and the pages in each. A group of one page is that page. */
 class SetFamily(val main: SetCategory, val pages: List<String>) { val start get() = if (pages.size == 1) pages[0] else main.id }
 val FAMILIES = listOf(
-    SetFamily(SetCategory("g_pers", "brush", Color(0xFF5B7FD6), "Personalization", "Personalisasi", "", ""), listOf("nhome", "ostheme", "appearance", "wallpapers", "look", "lockscreen", "opening", "island", "motion", "personal", "studio")),
+    SetFamily(SetCategory("g_pers", "brush", Color(0xFF5B7FD6), "Personalization", "Personalisasi", "", ""), listOf("nhome", "scenes", "ostheme", "charge", "appearance", "wallpapers", "look", "lockscreen", "opening", "island", "motion", "personal", "studio")),
     SetFamily(SetCategory("g_disp", "sun", Color(0xFF4B8FC9), "Display", "Paparan", "", ""), listOf("screen")),
     SetFamily(SetCategory("g_snd", "volume", Color(0xFFC96A5A), "Sound & Haptics", "Bunyi & getaran", "", ""), listOf("audio")),
     SetFamily(SetCategory("g_bell", "bell", Color(0xFFC98A4A), "Notifications", "Notifikasi", "", ""), listOf("alerts")),
@@ -51,6 +51,8 @@ val SET_CATEGORIES = listOf(
     SetCategory("studio", "brush", Color(0xFFC23B7E), "Studio", "Studio", "Everything at a glance", "Semua sekali pandang"),
     SetCategory("nhome", "home", Color(0xFF3F8AD8), "Home screen", "Skrin Utama", "Normal or Cinematic, icons, dock", "Normal atau Cinematic, ikon, dok"),
     SetCategory("ostheme", "layers", Color(0xFF3E6FD8), "OS theme", "Tema OS", "Original, One UI 8, Nothing OS, iOS 27", "Original, One UI 8, Nothing OS, iOS 27"),
+    SetCategory("scenes", "layers", Color(0xFFC96A7C), "Scenes", "Suasana", "Movie, gaming, study and more", "Filem, permainan, belajar dan lain-lain"),
+    SetCategory("charge", "battery", Color(0xFF3FA66A), "Charging animation", "Animasi mengecas", "Ring, colour, Live Island", "Gelang, warna, Live Island"),
     SetCategory("opening", "star4", Color(0xFF7A55C8), "Opening", "Pembukaan", "After a restart and after the lock", "Selepas restart dan selepas kunci"),
     SetCategory("access", "eye", Color(0xFF3F8FA8), "Accessibility", "Kebolehcapaian", "Text size, motion, voice", "Saiz tulisan, gerakan, suara"),
     SetCategory("helpers", "star4", Color(0xFF3F8F8A), "Smart helpers", "Pembantu pintar", "Scenes, app lock, system check", "Scene, kunci app, semakan sistem"),
@@ -77,7 +79,7 @@ val SET_CATEGORIES = listOf(
     SetCategory("about", "info", Color(0xFF7A7F8A), "About CinematicOS", "Tentang CinematicOS", "Version, device, diagnostics", "Versi, peranti, diagnostik"))
 
 /** Pages below a category, with the page they belong to. */
-private val PARENT = mapOf("modtheme" to "personal", "widgets" to "personal", "saver" to "personal", "display" to "screen", "sound" to "audio", "touch" to "audio", "eq" to "audio", "sounds" to "audio", "icons" to "ostheme", "entries" to "nhome", "topline" to "ostheme", "dock" to "ostheme", "hue" to "ostheme", "charge" to "g_pers", "senders" to "alerts", "past" to "alerts", "tiles" to "cc",
+private val PARENT = mapOf("modtheme" to "personal", "widgets" to "personal", "saver" to "personal", "display" to "screen", "sound" to "audio", "touch" to "audio", "eq" to "audio", "sounds" to "audio", "icons" to "ostheme", "entries" to "nhome", "topline" to "ostheme", "dock" to "ostheme", "hue" to "ostheme", "senders" to "alerts", "past" to "alerts", "tiles" to "cc",
     "connect" to "links", "bt" to "links", "kids" to "programs", "virtual" to "programs", "compat" to "virtual", "anim" to "perf", "perfram" to "perf", "perfbat" to "perf", "perfhz" to "perf", "perfmode" to "perf", "perflog" to "perf", "backup" to "system") + FAMILIES.filter { it.pages.size > 1 }.flatMap { f -> f.pages.map { it to f.main.id } }
 fun parentPage(page: String): String? = PARENT[page]
 fun familyOf(page: String): SetFamily { val top = categoryOf(page); return FAMILIES.first { it.main.id == top || top in it.pages } }

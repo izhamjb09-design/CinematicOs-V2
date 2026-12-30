@@ -45,7 +45,7 @@ private class Live(val kind: Isle, val id: String, val since: Long)
 
 /** The island in the launcher. It shows only what the tablet reports: a player, the launcher's timer, a device that connects, a new message, a download, the aircond. */
 /** Where the island stands in the window at this moment, so that a new message makes room for it. Null while there is none. */
-object IslePlace { var now by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+object IslePlace { /** A search field or the like lies in the middle of the upper edge: the island goes to the side. */ var aside by mutableStateOf(false); var now by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
 
 @Composable
 fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean, /** Set when it stands in a small window over other apps. */ far: FarIsle? = null) {
@@ -75,11 +75,16 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean, /** Set w
     val air = Climate.note
     // The charger was just plugged in
     val power = CinematicPerformanceEngine.signs; val had = remember { booleanArrayOf(power.charging) }; var plug by remember { mutableLongStateOf(0L) }; LaunchedEffect(power.charging) { if (power.charging && !had[0]) plug = SystemClock.elapsedRealtime(); had[0] = power.charging; if (!power.charging) plug = 0L }; LaunchedEffect(plug, big) { if (plug > 0 && !big) { delay(7000); plug = 0L } }
+    // Android tells that something records, not which app. The tablet's own sign for it stays as it is
+    var hears by remember { mutableStateOf(false) }
+    if (Isle.MIC in cfg.isles) DisposableEffect(Unit) { val a = c.getSystemService(android.media.AudioManager::class.java); val ear = object : android.media.AudioManager.AudioRecordingCallback() { override fun onRecordingConfigChanged(l: MutableList<android.media.AudioRecordingConfiguration>?) { hears = !l.isNullOrEmpty() } }
+        hears = runCatching { a.activeRecordingConfigurations.isNotEmpty() }.getOrDefault(false); runCatching { a.registerAudioRecordingCallback(ear, null) }; onDispose { runCatching { a.unregisterAudioRecordingCallback(ear) }; hears = false } }
     val list = buildList {
         fun put(kind: Isle, id: String, since: Long) { if (kind in cfg.isles && id !in gone) add(Live(kind, id, since)) }
         if (sent != null) put(Isle.NOTES, "n${sent.key}${sent.postTime}", 6)
         device?.let { put(Isle.BLUETOOTH, "b${it.second}", 5) }
         if (plug > 0 && power.battery in 0..100) put(Isle.CHARGE, "p$plug", 5)
+        if (hears) put(Isle.MIC, "mic", 4)
         if (air.isNotEmpty() || big && held == Isle.CLIMATE) put(Isle.CLIMATE, "air", 4)
         if (ends > 0) put(Isle.TIMER, "t$ends", 3) else if (watch > 0) put(Isle.TIMER, "s$watch", 3)
         if (load != null) put(Isle.DOWNLOADS, "d${load.key}", 2)
@@ -88,7 +93,7 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean, /** Set w
         // After its first seconds the charger waits behind everything else
         if (plug == 0L && cfg.stay && power.charging && power.battery in 0..100) put(Isle.CHARGE, "q", 0)
     }
-    LaunchedEffect(power.charging) { if (!power.charging) gone.remove("q") }
+    LaunchedEffect(power.charging, hears) { if (!power.charging) gone.remove("q"); if (!hears) gone.remove("mic") }
     val none = hidden || list.isEmpty(); if (far != null) { SideEffect { far.show(!none); if (far.left) { far.left = false; big = false } } }
     if (none) { if (big) SideEffect { big = false }; return }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { IslePlace.now = null } }
@@ -101,7 +106,7 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean, /** Set w
         val wide = far != null || maxWidth > maxHeight
         // Between the tabs and the clock on a wide screen, below the tabs on an upright one, and between clock and search on a phone, where the tabs lie below
         val slim = !wide && !bar && maxWidth < 600.dp
-        val place = when (cfg.side) { 0 -> Alignment.TopStart; 2 -> Alignment.TopEnd; else -> Alignment.TopCenter }
+        val place = if (IslePlace.aside && wide) Alignment.TopEnd else when (cfg.side) { 0 -> Alignment.TopStart; 2 -> Alignment.TopEnd; else -> Alignment.TopCenter }
         val drag = remember(at.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
         fun away() { val was = at; gone += was.id; big = false; swap = 0; val m = when (was.kind) { Isle.MUSIC -> say("Hidden. The music keeps playing", "Disorok. Lagu terus dimainkan"); Isle.TIMER -> say("Hidden. The timer keeps running", "Disorok. Pemasa terus berjalan"); else -> "" }; if (m.isNotEmpty()) Toast.makeText(c, m, Toast.LENGTH_SHORT).show(); if (was.kind == Isle.NOTES && sent != null) last = maxOf(last, sent.postTime) }
         // The music may come back once it was stopped
@@ -112,7 +117,7 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean, /** Set w
                 .clickable(remember { MutableInteractionSource() }, null, enabled = !big) { held = at.kind; big = true }.semantics { contentDescription = "Live Island" }.then(if (far != null) Modifier else Modifier.animateContentSize(spring(.8f, 420f)))) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) { if (big) Whole(at, song, device?.first, sent, load, now, ink, accent, t, hide, ::away) else Short(at, song, device?.first, sent, load, now, ink, accent, hide) }
             }
-            if (next != null && !big && !slim) Box(Modifier.size(46.dp).shadow(12.dp, CircleShape).clip(CircleShape).background(face).border(1.dp, ink.copy(alpha = .16f), CircleShape).clickable { swap = list.indexOf(next) }.semantics { contentDescription = "Live Island 2" }, Alignment.Center) { ModIcon(when (next.kind) { Isle.MUSIC -> "music"; Isle.TIMER -> "clock"; Isle.BLUETOOTH -> "bluetooth"; Isle.NOTES -> "bell"; Isle.DOWNLOADS -> "down"; Isle.CLIMATE -> "snow"; Isle.CHARGE -> "battery" }, 22.dp, accent, 2f) }
+            if (next != null && !big && !slim) Box(Modifier.size(46.dp).shadow(12.dp, CircleShape).clip(CircleShape).background(face).border(1.dp, ink.copy(alpha = .16f), CircleShape).clickable { swap = list.indexOf(next) }.semantics { contentDescription = "Live Island 2" }, Alignment.Center) { ModIcon(when (next.kind) { Isle.MUSIC -> "music"; Isle.TIMER -> "clock"; Isle.BLUETOOTH -> "bluetooth"; Isle.NOTES -> "bell"; Isle.DOWNLOADS -> "down"; Isle.CLIMATE -> "snow"; Isle.CHARGE -> "battery"; Isle.MIC -> "mic" }, 22.dp, accent, 2f) }
         }
     }
 }
@@ -130,16 +135,20 @@ private fun Short(at: Live, song: NowPlaying?, device: String?, sent: android.se
     val c = LocalContext.current
     when (at.kind) {
         Isle.MUSIC -> { CoverArt(song, Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)), ink); if (!phone()) Say(song?.title.orEmpty(), 15, ink, Modifier.widthIn(max = 170.dp)); Bars(accent, song?.playing == true) }
-        Isle.TIMER -> { ModIcon("clock", 24.dp, accent, 2.1f); Say(clock(if (ToolClock.timerEnd > 0) ToolClock.timer(now) else ToolClock.stopwatch(now)), 16, ink) }
+        Isle.TIMER -> { if (ToolClock.timerEnd > 0 && ToolClock.timerLeft > 0) PartRing(ToolClock.timer(now).toFloat() / ToolClock.timerLeft, 26.dp, accent, ink) else ModIcon("clock", 24.dp, accent, 2.1f); Say(clock(if (ToolClock.timerEnd > 0) ToolClock.timer(now) else ToolClock.stopwatch(now)), 16, ink) }
         Isle.BLUETOOTH -> { ModIcon("bluetooth", 24.dp, accent, 2f); Say((device ?: "Bluetooth") + say(" connected", " disambung"), 15, ink) }
         Isle.NOTES -> if (sent != null) { val from = remember(sent.key) { senderOf(c, sent) }; if (from.icon != null) androidx.compose.foundation.Image(from.icon, null, Modifier.size(28.dp).clip(RoundedCornerShape(9.dp))) else LineIcon("bell", accent, 24.dp); Say(if (secret(sent, hide)) from.name else listOf(title(sent), words(sent)).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { from.name }, 15, ink) }
-        Isle.DOWNLOADS -> if (load != null) { ModIcon("down", 24.dp, accent, 2.1f); Say(title(load).ifEmpty { senderOf(c, load).name }, 15, ink, Modifier.widthIn(max = 180.dp)); Say("${(part(load) * 100).toInt()}%", 14, ink.copy(alpha = .75f)) }
+        Isle.MIC -> { LineIcon("mic", Color(0xFFFFA45C), 23.dp); Say(say("Microphone on", "Mikrofon aktif"), 15, ink) }
+        Isle.DOWNLOADS -> if (load != null) { PartRing(part(load), 26.dp, accent, ink); Say(title(load).ifEmpty { senderOf(c, load).name }, 15, ink, Modifier.widthIn(max = 180.dp)); Say("${(part(load) * 100).toInt()}%", 14, ink.copy(alpha = .75f)) }
         Isle.CHARGE -> { ChargeRing(CinematicPerformanceEngine.signs.battery, 28.dp, ink); Say("${CinematicPerformanceEngine.signs.battery}%", 16, ink) }
         Isle.CLIMATE -> { val s = Climate.state; ModIcon(modeIcon(s.mode), 25.dp, accent); Say(if (s.on) "${modeName(s.mode)} ${s.degrees}°" else say("Aircond off", "Aircond tutup"), 15, ink) }
     }
 }
 /** Only what Android names; nothing when it does not say. */
-private fun chargeFrom(c: Context) = when (c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)) { android.os.BatteryManager.BATTERY_PLUGGED_AC -> say("Wall charger", "Pengecas dinding"); android.os.BatteryManager.BATTERY_PLUGGED_USB -> "USB"; android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> say("Wireless", "Tanpa wayar"); else -> "" }
+fun chargeFrom(c: Context) = when (c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)) { android.os.BatteryManager.BATTERY_PLUGGED_AC -> say("Wall charger", "Pengecas dinding"); android.os.BatteryManager.BATTERY_PLUGGED_USB -> "USB"; android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> say("Wireless", "Tanpa wayar"); else -> "" }
+/** How far something has come. */
+@Composable
+private fun PartRing(part: Float, size: androidx.compose.ui.unit.Dp, color: Color, ink: Color) { val p by androidx.compose.animation.core.animateFloatAsState(part.coerceIn(0f, 1f), androidx.compose.animation.core.tween(400), label = "part"); androidx.compose.foundation.Canvas(Modifier.size(size)) { val w = this.size.minDimension * .15f; val at = Offset(w / 2, w / 2); val s = androidx.compose.ui.geometry.Size(this.size.width - w, this.size.height - w); val pen = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = StrokeCap.Round); drawArc(ink.copy(alpha = .2f), -90f, 360f, false, at, s, style = pen); drawArc(color, -90f, 360f * p, false, at, s, style = pen) } }
 @Composable
 private fun Bars(color: Color, on: Boolean) { val move = on && LocalPerf.current.moving; val k = remember { mutableFloatStateOf(0f) }
     WhileVisible(move) { var last = SystemClock.uptimeMillis(); while (move) { beat(66); val n = SystemClock.uptimeMillis(); k.floatValue += (n - last) / 1000f; last = n } }
@@ -167,7 +176,8 @@ private fun Whole(at: Live, song: NowPlaying?, device: String?, sent: android.se
         Isle.NOTES -> if (sent != null) { val from = remember(sent.key) { senderOf(c, sent) }; val s = secret(sent, hide)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { if (from.icon != null) androidx.compose.foundation.Image(from.icon, null, Modifier.size(50.dp).clip(RoundedCornerShape(16.dp))); Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Say(if (s) from.name else title(sent).ifEmpty { from.name }, 18, ink, weight = FontWeight.SemiBold); Say(if (s) say("The words are hidden", "Kandungan disorok") else words(sent), 15, ink, lines = 4); Say(from.name, 13, soft) } }
             keys { if (sent.isClearable) key(say("Dismiss", "Buang")) { SoundEngine.play(Fx.DISMISS); MediaListener.service?.cancelNotification(sent.key); away() }; key(say("Open", "Buka"), null, true) { away(); openNotification(c, sent) } } }
-        Isle.DOWNLOADS -> if (load != null) { val p = part(load); Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { ModIcon("down", 44.dp, accent); Column { Say(title(load).ifEmpty { say("Download", "Muat turun") }, 18, ink, weight = FontWeight.SemiBold); Say("${(p * 100).toInt()}%  ·  " + remember(load.key) { senderOf(c, load).name }, 15, soft) } }; line(p); keys { key(say("Hide", "Sorok"), click = away); key(say("Open", "Buka"), null, true) { openNotification(c, load) } } }
+        Isle.MIC -> { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { LineIcon("mic", Color(0xFFFFA45C), 40.dp); Column { Say(say("Microphone in use", "Mikrofon sedang digunakan"), 18, ink, weight = FontWeight.SemiBold); Say(say("Android does not say by which app", "Android tidak beritahu app mana"), 14, soft) } }; keys { key(say("Hide", "Sorok"), click = away) } }
+        Isle.DOWNLOADS -> if (load != null) { val p = part(load); Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { PartRing(p, 54.dp, accent, ink); Column { Say(title(load).ifEmpty { say("Download", "Muat turun") }, 18, ink, weight = FontWeight.SemiBold); Say("${(p * 100).toInt()}%  ·  " + remember(load.key) { senderOf(c, load).name }, 15, soft) } }; line(p); keys { key(say("Hide", "Sorok"), click = away); key(say("Open", "Buka"), null, true) { openNotification(c, load) } } }
         Isle.CLIMATE -> { val s = Climate.state; Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { ModIcon(modeIcon(s.mode), 38.dp, accent); Column { Say(if (s.on) modeName(s.mode) else "Off", 18, ink); Say(Climate.status, 13, soft) } }; Degreesless("${s.degrees}°", ink) }
             keys { key(say("Cooler", "Lebih sejuk"), "minus") { Climate.step(c, -1) }; key(say("On or off", "Hidup atau tutup"), "power", true) { Climate.power(c) }; key(say("Warmer", "Lebih panas"), "plus") { Climate.step(c, 1) } } }
     }

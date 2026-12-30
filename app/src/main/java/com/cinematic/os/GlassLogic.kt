@@ -28,11 +28,13 @@ val PAPERS = listOf(Paper("room", "Bedroom", "Bilik tidur", false, false), Paper
     Paper("one_wave", "Petals", "Kelopak lembut", false, false), Paper("one_dawn", "Dawn", "Fajar", false, false), Paper("one_leaf", "Leaf", "Daun", false, false), Paper("one_night", "Night petals", "Kelopak malam", false, false),
     Paper("not_ring", "Dotted rings", "Gelang titik", false, false), Paper("not_wave", "Dotted wave", "Ombak titik", false, false), Paper("not_line", "Lines", "Garisan", false, false),
     Paper("ios_glow", "Glow", "Cahaya", false, false), Paper("ios_ribbon", "Ribbons", "Reben", false, false), Paper("ios_deep", "Deep water", "Air dalam", false, false),
-    Paper("cin_beam", "Projector", "Projektor", false, false), Paper("cin_amber", "Amber", "Ambar", false, false), Paper("cin_slate", "Slate", "Batu", false, false))
+    Paper("cin_beam", "Projector", "Projektor", false, false), Paper("cin_amber", "Amber", "Ambar", false, false), Paper("cin_slate", "Slate", "Batu", false, false),
+    Paper("hill_day", "Hills", "Bukit senja", false, false), Paper("hill_film", "Hills at night", "Bukit malam", false, false), Paper("hill_game", "Violet hills", "Bukit ungu", false, false), Paper("hill_study", "Golden hills", "Bukit emas", false, false), Paper("hill_work", "Blue hills", "Bukit biru", false, false), Paper("hill_fun", "Red hills", "Bukit merah", false, false))
 /** The collection of each identity, its own first. */
 fun papersOf(skin: Skin): List<Paper> = when (skin) { Skin.ONEUI -> listOf("one_wave", "one_dawn", "one_leaf", "one_night", "oneui"); Skin.NOTHING -> listOf("dots", "not_ring", "not_wave", "not_line"); Skin.IOS -> listOf("liquid", "ios_glow", "ios_ribbon", "ios_deep"); else -> listOf("silk", "mocha", "cin_beam", "cin_amber", "cin_slate", "ink") }.mapNotNull(::paper)
 private fun shut(t: String) = t.replace("%", "%25").replace(":", "%3a").replace(",", "%2c").replace("\n", "")
 private fun open9(t: String) = t.replace("%2c", ",").replace("%3a", ":").replace("%25", "%")
+val HILL_PAPERS get() = PAPERS.filter { it.id.startsWith("hill_") }
 /** The bedrooms. They take on the light of the aircond's temperature. */
 fun isRoom(id: String) = id == "room" || id.startsWith("r_")
 fun paper(id: String) = PAPERS.find { it.id == id }

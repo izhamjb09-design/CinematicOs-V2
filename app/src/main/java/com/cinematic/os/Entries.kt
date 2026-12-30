@@ -57,6 +57,14 @@ object Entries {
     fun window(c: Activity, pkg: String, turn: Int): Boolean { val i = c.packageManager.getLaunchIntentForPackage(pkg) ?: return false; val v = c.window.decorView; val w = (v.width * .56f).toInt(); val h = (v.height * .66f).toInt(); val d = (turn % 5) * 44; val x = (v.width - w) / 2 - 80 + d; val y = (v.height - h) / 3 + d
         return runCatching { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), ActivityOptions.makeBasic().setLaunchBounds(Rect(x, y, x + w, y + h)).toBundle()) }.isSuccess }
 
+    /** The last [apps] side by side: in windows where the tablet has them, otherwise the first two with its own split screen. */
+    fun tile(c: Activity, how: Tiling, apps: List<App>, open: (App) -> Boolean): Boolean { val two = apps.take(how.parts.size); if (two.size < how.parts.size) return false
+        if (!windows(c)) { val next = c.packageManager.getLaunchIntentForPackage(two[1].pkg) ?: return false; return pair(c, two[0], next, open) }
+        val v = c.window.decorView; val w = v.width; val h = v.height; val far = c.applicationContext; val main = Handler(Looper.getMainLooper()); val bar = (28 * c.resources.displayMetrics.density).toInt(); val high = h - bar
+        two.forEachIndexed { i, a -> val p = how.parts[i]; val i9 = c.packageManager.getLaunchIntentForPackage(a.pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return@forEachIndexed; val r = Rect((p[0] * w).toInt(), bar + (p[1] * high).toInt(), ((p[0] + p[2]) * w).toInt(), bar + ((p[1] + p[3]) * high).toInt()); val o = ActivityOptions.makeBasic().setLaunchBounds(r).toBundle()
+            main.postDelayed({ runCatching { if (i == 0) c.startActivity(i9, o) else if (EdgeGuard.ready) EdgeGuard.start(i9, o) else far.startActivity(i9, o) } }, i * 450L) }
+        return true }
+
     fun open(c: Activity, e: Entry, apps: List<App>, app: (App) -> Boolean): Boolean = when (e.kind) {
         EntryKind.LINK -> runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(e.a)).addCategory(Intent.CATEGORY_BROWSABLE)) }.isSuccess
         EntryKind.PAGE -> runCatching { c.startActivity(Intent(e.a)) }.isSuccess
