@@ -226,7 +226,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
                 else if (oneNow && !deskNow && way < -6.dp.toPx()) { up = true; desk.pulls = true; e.consume() } } }
         // How far the App Library has come in, 0 to 1
         fun library() = if (tall9 || bar9) 0f else (pager.currentPage + pager.currentPageOffsetFraction - (pages.size - 1)).coerceIn(0f, 1f)
-        if (desk.edit && desk.held == null) SceneRow(ink, Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp).graphicsLayer { alpha = 1f }.zIndex(5f))
+        if (desk.edit && desk.held == null) SceneRow(ink, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = foot + 6.dp).zIndex(5f))
         val softNow = LocalBehind.current; if (!tall9 && !bar9 && softNow != null) Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = library() }) { screenPicture(softNow, Offset.Zero, size.width, size.height); drawRect(Color.Black.copy(alpha = .12f)) }
         Box(Modifier.fillMaxSize().then(ups).then(hold)) {
             val behind by animateFloatAsState(if (desk.folder != null || desk.over) 1f else 0f, tween(if (calm) 0 else 240), label = "folder")

@@ -92,7 +92,7 @@ private class OverWindow(service: Context, private val bare: Boolean) : OnBackPr
             val perf = rememberPerf(remember(p[PERF]) { PerfConfig.decode(p[PERF].orEmpty()) }, true, !motionAllowed(), true); val sheet = remember { Sheet(scope) }; val d = LocalDensity.current; val moves = remember(sys.motion, perf.level, perf.reducedMotion) { Moves(moving(sys, perf)) }
             SideEffect { sheet.calm = moves.still }
             DisposableEffect(sheet) { sheet.calm = moves.still; Over.begin(sheet); onDispose { Over.end(sheet) } }
-            LaunchedEffect(sheet) { ClimateLink.start(c); snapshotFlow { sheet.side }.collect { if (it == null) leave() } }
+            LaunchedEffect(sheet) { ClimateLink.start(c); var was = false; snapshotFlow { sheet.side }.collect { if (it != null) was = true else if (was) leave() } }
             val bar = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
             MaterialTheme(colours, AppShapes, AppType) {
                 CompositionLocalProvider(LocalLook provides look, LocalSys provides sys, LocalMods provides mods, LocalDensity provides Density(d.density * sys.zoom / 100f * phoneSize(), d.fontScale * look.words / 100f), LocalThemeTop provides if (skin != Skin.ORIGINAL) CinematicThemeEngine.ground(skin, bright) else theme.ground(bright),
@@ -139,7 +139,7 @@ class FarIsle(private val service: Context) {
     @Composable
     private fun Body(first: androidx.datastore.preferences.core.Preferences) = FarTheme(c, first, ::page) { mods, _ -> SideEffect { place(mods) }
         // A film or a game fills the screen: what plays there itself is not announced over it
-        val filled = !WindowInsets.areStatusBarsVisible; val shown = if (filled) mods.copy(isles = mods.isles - Isle.MUSIC, stay = false) else mods
+        val filled = Bars.hidden; val shown = if (filled) mods.copy(isles = mods.isles - Isle.MUSIC, stay = false) else mods
         Box { LiveIsland(if (shown.look == 1) shown.copy(look = 0) else shown, Over.busy || filled && !mods.full, false, this@FarIsle) } }
 }
 /** The look of the launcher around [content] in a small window of the service. */
@@ -169,9 +169,15 @@ class FarBar(private val service: Context) {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Body(first: androidx.datastore.preferences.core.Preferences) = FarTheme(c, first, {}) { mods, _ -> val watched = rememberWatched(); val bright = when (mods.barTone) { 0 -> false; 1 -> true; else -> MaterialTheme.colorScheme.background.luminance() > .5f }
-        if (watched || Over.busy || !WindowInsets.areStatusBarsVisible) return@FarTheme
+        if (watched || Over.busy || Bars.hidden) return@FarTheme
         val ground = when (mods.barTone) { 0 -> Color.Black; 1 -> Color(0xFFF7F7F9); else -> LocalThemeTop.current.copy(alpha = 1f) }
         BoxWithConstraints(Modifier.fillMaxSize().background(ground)) { val plan = rememberTop(); TopLine(plan.copy(high = maxHeight.value, scale = minOf(plan.scale, maxHeight.value / 24f)), if (bright) Color(0xFF15171C) else Color.White, {}, {}) } } }
+/**
+ * Whether the app in front hides the bars of the tablet. A window of the service lies above those bars and is therefore told nothing about them, but Android answers when it is
+ * asked about the screen. It is asked only while the island or the bar stands over another app.
+ */
+object Bars { var hidden by mutableStateOf(false); private set
+    fun look(c: Context) { if (android.os.Build.VERSION.SDK_INT < 30) return; val now = runCatching { !c.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets.isVisible(android.view.WindowInsets.Type.statusBars()) }.getOrDefault(false); if (now != hidden) { hidden = now; android.util.Log.i("CinematicOS", "bars hidden $now") } } }
 /** Whether a microphone or a camera is in use now. Android tells both without a permission, but not which app it is. */
 @Composable
 private fun rememberWatched(): Boolean { val c = LocalContext.current; var mic by remember { mutableStateOf(false) }; val films = remember { mutableStateListOf<String>() }

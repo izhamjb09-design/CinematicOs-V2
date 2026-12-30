@@ -518,7 +518,7 @@ adb shell input keyevent 82; sleep 2; adb shell input text 1234; adb shell input
 st "charge_look=1,2,-12609287,-6660878,135,70,80,100,0,5"; adb shell input keyevent 223; sleep 3; adb shell dumpsys battery set ac 1; sleep 2.5; adb shell screencap -p /sdcard/r1.png; pic r1 gradien; adb shell input keyevent 224; sleep 4; home
 for w in "samsung_one_ui_8 one -1489048 45" "nothing_os not -29952 40" "ios_27 ios -6920232 45" "cinematic_original ori 0 0"; do set -- $w; st "liquid_glass=${G}$1" "theme_kits=$1 hu=$3	ca=$4	sg=2	sh=-29952"; shot $2_home 0; page hue; shot $2_warna 0; page cc; home; away; shot $2_app 0; home; look; adb shell input swipe 1100 5 1100 300 300; sleep 3; shot $2_cc 0; adb shell input keyevent BACK; alive $2; done
 st "normal_home=on=0" "theme_kits=" "liquid_glass=${G}cinematic_original"; adb shell input tap 455 60; shot tab1 3; tap Muzik; shot muzik_ori 4; page hue; adb shell input swipe 900 650 900 100 400; shot hue2 1
-adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -iE "EdgeGuard|AccessibilityManagerService" | tail -20 | cut -c1-200 | sed 's/^/LQ log /'
+adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9sua ]; then
 D=/data/data/$P/files/datastore/settings.preferences_pb
 adb root >/dev/null; sleep 5; adb wait-for-device; adb shell cmd role add-role-holder android.app.role.HOME $P; adb shell svc power stayon false; adb shell settings put system screen_off_timeout 1800000
@@ -539,8 +539,8 @@ st "theme_kits=" "liquid_glass=${G}cinematic_original\nwall=hill_day"; shot hill
 page wallpapers; shot dinding 0; adb shell input swipe 900 650 900 250 400; shot dinding2 1; home; st "theme_kits=cinematic_original mo=5	fc=1	c=0"; shot jam 0; st "theme_kits=cinematic_original mo=1"; shot hangat 0
 page ostheme; shot tema 0; adb shell input swipe 900 650 900 250 400; shot tema2 1; home; page island; shot pulau 0; home; alive tetapan
 st "normal_home=on=1;w=1" "theme_kits="; away; home; adb shell input tap 33 768; sleep 3; shot mula 0; adb shell input keyevent BACK; sleep 2; alive desk
-adb shell wm size 1080x2340; adb shell wm density 440; sleep 10; home; shot tel 0; page scenes; shot tel_sua 0; page charge; shot tel_cas 0; away; shot tel_app 0; alive tel
-adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -iE "EdgeGuard|AccessibilityManagerService" | tail -20 | cut -c1-200 | sed 's/^/LQ log /'
+adb shell wm size 1080x2340; adb shell wm density 440; sleep 10; home; shot tel 0; page scenes; shot tel_sua 0; page charge; shot tel_cas 0; adb shell dumpsys battery set ac 1; away; shot tel_app 0; alive tel
+adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9dua ]; then
 seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
 alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }

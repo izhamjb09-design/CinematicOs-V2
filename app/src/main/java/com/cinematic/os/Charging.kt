@@ -91,7 +91,7 @@ class ChargeWindow(private val service: Context, private val dark: Boolean, priv
         CinematicPerformanceEngine.start(service.applicationContext); CinematicPerformanceEngine.open()
         val v = android.widget.FrameLayout(service); v.setViewTreeLifecycleOwner(life); v.setViewTreeSavedStateRegistryOwner(life)
         v.addView(ComposeView(service).apply { setContent { CompositionLocalProvider(LocalContext provides service) { FarTheme(service, first, {}) { _, _ -> Face(look) } } } })
-        @Suppress("DEPRECATION") val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or (if (dark) WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0)
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         val at = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, android.graphics.PixelFormat.TRANSLUCENT); at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; if (android.os.Build.VERSION.SDK_INT >= 30) at.fitInsetsTypes = 0
         view = v; if (runCatching { windows.addView(v, at) }.isFailure) { view = null; life.end(); return false }; return true }
     @Composable

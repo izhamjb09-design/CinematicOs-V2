@@ -121,7 +121,7 @@ object CinematicThemeEngine {
 }
 
 /** The wallpapers that belong to the identities. */
-fun DrawScope.skinPaper(id: String, light: Boolean) { if (id.startsWith("hill_")) return hills(id); if (collected(id, light)) return; val w = size.width; val h = size.height
+fun DrawScope.skinPaper(id: String, light: Boolean) { if (id.startsWith("hill_")) return hills(id, light); if (collected(id, light)) return; val w = size.width; val h = size.height
     fun spot(c: Color, x: Float, y: Float, r: Float) = drawRect(Brush.radialGradient(listOf(c, Color.Transparent), Offset(w * x, h * y), maxOf(w, h) * r))
     when (id) {
         "oneui" -> { drawRect(Brush.linearGradient(if (light) listOf(Color(0xFFCFE0FB), Color(0xFFAFCBFA), Color(0xFFD5DDF6)) else listOf(Color(0xFF365FA8), Color(0xFF2347A6), Color(0xFF162C78)), Offset.Zero, Offset(w, h)))

@@ -75,19 +75,20 @@ class EdgeGuard : AccessibilityService() {
     private val current = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { handler.removeCallbacks(rings); if (i.action == Intent.ACTION_POWER_DISCONNECTED) { ring?.leave(); return }
         val l = Charging.look; val on = getSystemService(android.os.PowerManager::class.java).isInteractive; if (!l.on || on && lit && !shut) return; night = !on || android.os.SystemClock.elapsedRealtime() - litAt < 1500; handler.postDelayed(rings, l.wait * 1000L) } }
     private var night = false
-    private val rings = Runnable { if (ring == null && (night || shut || !lit || !getSystemService(android.os.PowerManager::class.java).isInteractive)) { var w: ChargeWindow? = null; w = ChargeWindow(this, night) { if (ring === w) ring = null }; ring = w; if (!w.show()) ring = null } }
+    private val rings = Runnable { if (ring == null && (night || shut || !lit || !getSystemService(android.os.PowerManager::class.java).isInteractive)) { var w: ChargeWindow? = null; w = ChargeWindow(this, night) { if (ring === w) ring = null }; ring = w; val ok = w.show(); android.util.Log.i("CinematicOS", "ring $ok night $night"); if (!ok) ring = null } }
     override fun onServiceConnected() { service = this; Charging.follow(this); registerReceiver(current, android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) }); registerReceiver(dark, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON) })
         if (swipe != null) show() else reads.launch { val s = runCatching { SysConfig.decode(applicationContext.store.data.first()[SYS].orEmpty()) }.getOrNull() ?: return@launch; away(s.away, s.edge) }
         reads.launch { applicationContext.store.data.collect { p -> val m = ModConfig.decode(p[MODS].orEmpty()); val yes = m.isle && m.far; if (yes != wanted || m.bar != barred) { wanted = yes; barred = m.bar; island() } } } }
     private val reads = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
     /** Over the lock of the tablet nothing of the launcher lies at the edge. */
-    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_ON) { litAt = android.os.SystemClock.elapsedRealtime(); if (!shut && !lit) handler.postDelayed({ if (!shut) { lit = true; rest(); island() } }, 700); return }; if (i.action == Intent.ACTION_SCREEN_OFF) { handler.removeCallbacks(rings); ring?.gone(); lit = false; Over.shut(); hide(); island() } else { lit = true; ring?.leave(); rest(); island() } } }
+    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_ON) { litAt = android.os.SystemClock.elapsedRealtime(); if (!shut && !lit) handler.postDelayed({ if (!shut) { lit = true; rest(); island() } }, 700); return }; if (i.action == Intent.ACTION_SCREEN_OFF) { handler.removeCallbacks(rings); ring?.gone(); lit = false; Over.shut(); hide(); island() } else { lit = true; if (!night || getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure) ring?.leave(); rest(); island() } } }
     /** Whether the app in front hides the bars of the tablet. */
     @Suppress("DEPRECATION") private fun bars(v: View) = if (android.os.Build.VERSION.SDK_INT >= 30) v.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.statusBars()) == false else v.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0
     private var isle: FarIsle? = null; private var upper: FarBar? = null; private var wanted = false; private var barred = false; private var lit = true
     /** The island over other apps: only while the person wants it, the screen is on and open, and the launcher is not in front. */
     private fun island() { val top = barred && far && lit && !Over.home && !shut; if (top && upper == null) { isle?.gone(); isle = null; upper = FarBar(this).takeIf { it.open() } } else if (!top) { upper?.gone(); upper = null }
-        val yes = wanted && lit && !Over.home && !shut; if (yes && isle == null) isle = FarIsle(this).takeIf { it.open() } else if (!yes) { isle?.gone(); isle = null } }
+        val yes = wanted && lit && !Over.home && !shut; if (yes && isle == null) isle = FarIsle(this).takeIf { it.open() } else if (!yes) { isle?.gone(); isle = null }; handler.removeCallbacks(looks); if (isle != null || upper != null) looks.run(); android.util.Log.i("CinematicOS", "island ${isle != null} bar ${upper != null} wanted $wanted barred $barred far $far lit $lit home ${Over.home}") }
+    private val looks = object : Runnable { override fun run() { if (isle == null && upper == null) return; Bars.look(this@EdgeGuard); handler.removeCallbacks(this); handler.postDelayed(this, 2000) } }
     private val shut get() = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
     /** The launcher is not in front: the strip stays for the panels over other apps, or goes. */
     private fun rest() { bare(); if (swipe != null || far && !shut) show() else hide() }
@@ -96,6 +97,7 @@ class EdgeGuard : AccessibilityService() {
     private var last = 0L
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (isle != null || upper != null) { Bars.look(this); handler.removeCallbacks(looks); handler.postDelayed(looks, 500) }
         val shell = event.packageName?.toString() in shells; if (!shell) return
         val name = event.className?.toString().orEmpty(); val now = android.os.SystemClock.uptimeMillis()
         if (now < Recents.learning && canTeach(true, name)) Recents.learned(this, name)
@@ -138,7 +140,7 @@ class EdgeGuard : AccessibilityService() {
                     if (e.rawY - start > 6 * density) coverBar()
                     if (over) { pace?.addMovement(e); Over.pull((e.rawY - lastY) / density); lastY = e.rawY }
                     if (!done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount)?.let { done = true; val own = swipe
-                        if (own != null) own(it == Side.LEFT) else if (!shut) { over = true; lastY = e.rawY; pace = android.view.VelocityTracker.obtain().also { p -> p.addMovement(e) }; Over.open(this, it, bars(v)) } }
+                        if (own != null) own(it == Side.LEFT) else if (!shut) { over = true; lastY = e.rawY; pace = android.view.VelocityTracker.obtain().also { p -> p.addMovement(e) }; Bars.look(this); Over.open(this, it, if (android.os.Build.VERSION.SDK_INT >= 30) Bars.hidden else bars(v)) } }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (over) { over = false; pace?.computeCurrentVelocity(1000); Over.let((pace?.yVelocity ?: 0f) / density); pace?.recycle(); pace = null }
             }
