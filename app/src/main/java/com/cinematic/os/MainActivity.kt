@@ -407,8 +407,8 @@ class MainActivity : ComponentActivity() {
             if (controls || alerts) { controls = false; alerts = false; menuFirst = page; menu = page; return }
             menuFirst = page; menu = page
         }
-        val swiped by rememberUpdatedState { left: Boolean -> if (menu.isNotEmpty() || pulling != null) Unit else if (left) openAlerts() else openControls() }
-        val pulled by rememberUpdatedState { _: Side -> if (menu.isNotEmpty() || studio) false else { if (sheet.side == null) shoot(); timerOpen = false; true } }
+        val swiped by rememberUpdatedState { left: Boolean -> if (pulling != null) Unit else if (left) openAlerts() else openControls() }
+        val pulled by rememberUpdatedState { _: Side -> if (studio) false else { if (sheet.side == null) shoot(); timerOpen = false; true } }
         DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; mayPull = { pulled(it) }; onDispose { edgeSwipe = null; mayPull = null } }
         LaunchedEffect(Over.want) { val w = Over.want ?: return@LaunchedEffect; Over.want = null; when (w) { "theater" -> { connectPage = "THEATER"; connect = true }; "hub" -> connect = true; "timer" -> timerOpen = true; "search" -> picker = "search"; "controls" -> openControls(350); else -> openSettings(w) } }
         val openPanelNow by rememberUpdatedState(::openSettings)
@@ -725,7 +725,7 @@ class MainActivity : ComponentActivity() {
         // The page stays drawn while the settings fade out
         var lastMenu by remember { mutableStateOf("main") }
         if (menu.isNotEmpty()) SideEffect { lastMenu = menu }
-        Passage(menu.isNotEmpty(), look.way("settings"), 0f, pressedAt) { PanelTheme {
+        Passage(menu.isNotEmpty(), look.way("settings"), 0f, pressedAt) { CompositionLocalProvider(LocalTop provides plan.high.dp) { PanelTheme {
             // Leaves the settings before another screen or a file picker opens
             fun leave(then: () -> Unit) { menu = ""; then() }
             val go: (String) -> Unit = { menu = it }
@@ -800,7 +800,7 @@ class MainActivity : ComponentActivity() {
                     } }
                 }
             }
-        } }
+        } } }
         AnimatedVisibility(studio, enter = fadeIn(tween(260)), exit = fadeOut(tween(200))) { LockStudio(remember(prefs.lock) { LockConfig.decode(prefs.lock) }, prefs.city, { n -> vm.update(LOCK) { n.encode() } }) { studio = false } }
         val lifted = menu.isNotEmpty() || picker == "search"
         LaunchedEffect(lifted, calm) { if (calm) Depth.step.snapTo(0f) else if (vm.visible) Depth.step.animateTo(if (lifted) 1f else 0f, spring(.86f, 260f)) }
@@ -816,9 +816,10 @@ class MainActivity : ComponentActivity() {
         var pullX by remember { mutableFloatStateOf(0f) }
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).pointerInput(Unit) {
             detectVerticalDragGestures(onDragStart = { pull = 0f; pullX = it.x },
-                onDragEnd = { if (menu.isEmpty()) when (EdgeRule.side(edgeLevel, pullX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> swiped(true); Side.RIGHT -> swiped(false); null -> {} } }) { _, dy -> pull += dy }
+                onDragEnd = { when (EdgeRule.side(edgeLevel, pullX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> swiped(true); Side.RIGHT -> swiped(false); null -> {} } }) { _, dy -> pull += dy }
         })
-        if (barred && !(desked && menu.isEmpty()) && !switcher && gallery.isEmpty() && !SongNow.full && !connect && !system && !center && widget < 0 && Opening.act == Act.NONE) TopLine(plan, MaterialTheme.colorScheme.onBackground, { if (menu.isEmpty()) openAlerts() }, { if (menu.isEmpty()) openControls() }, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open })
+        // The Cinematic Home of a tablet has its own signs; its settings had none
+        if ((barred || menu.isNotEmpty()) && !(desked && menu.isEmpty()) && !switcher && gallery.isEmpty() && !SongNow.full && !connect && !system && !center && widget < 0 && Opening.act == Act.NONE) TopLine(plan, MaterialTheme.colorScheme.onBackground, { openAlerts() }, { openControls() }, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open })
         if (sheet.side != null) CompositionLocalProvider(LocalSharp provides sharp) { PanelTheme { if (sheet.side == Side.RIGHT) ControlCenter(sheet, soft, cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true }, { openAlerts() }, { connect = true }, { timerOpen = true }, { picker = "search" }) { sheet.shut() }
             else NotificationShade(sheet, soft, cc, screen, { c -> vm.update(SYS) { c.encode() } }, ::openSettings) { sheet.shut() } } }
         if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Stopwatch(true) } } } }
