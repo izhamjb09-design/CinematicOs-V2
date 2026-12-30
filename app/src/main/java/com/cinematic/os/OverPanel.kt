@@ -10,6 +10,7 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.LocalContentColor
@@ -116,7 +117,7 @@ internal val FAR_ROOM = 10.dp
  * keys and no focus. While there is nothing to show it lets all touches through.
  */
 class FarIsle(private val service: Context) {
-    companion object { var on = false; private set }
+    companion object { /** Windows of this kind that stand now. */ internal var count = 0; val on get() = count > 0 }
     /** A press landed beside it: the open island closes. */
     var left by mutableStateOf(false)
     private val c = FarContext(service); private val life = OverOwner(); private val windows = service.getSystemService(WindowManager::class.java); private var view: View? = null; private var seen = false; private var side = 1
@@ -131,8 +132,8 @@ class FarIsle(private val service: Context) {
         val v = object : android.widget.FrameLayout(c) { override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { if (e.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) { this@FarIsle.left = true; return false }; return super.dispatchTouchEvent(e) } }
         v.setViewTreeLifecycleOwner(life); v.setViewTreeSavedStateRegistryOwner(life); v.addView(ComposeView(c).apply { setContent { CompositionLocalProvider(LocalContext provides c) { Body(first) } } }); v.visibility = View.INVISIBLE
         at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; if (android.os.Build.VERSION.SDK_INT >= 30) at.fitInsetsTypes = 0; place(ModConfig.decode(first[MODS].orEmpty()))
-        view = v; on = true; if (runCatching { windows.addView(v, at) }.isFailure) { view = null; on = false; life.end(); return false }; return true }
-    fun gone() { val v = view ?: return; view = null; on = false; runCatching { windows.removeViewImmediate(v) }; life.end(); if (!Over.home && !Over.busy) CinematicPerformanceEngine.close() }
+        view = v; if (runCatching { windows.addView(v, at) }.isFailure) { view = null; life.end(); return false }; count++; return true }
+    fun gone() { val v = view ?: return; view = null; count--; runCatching { windows.removeViewImmediate(v) }; life.end(); if (!Over.home && !Over.busy && !on) CinematicPerformanceEngine.close() }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -151,3 +152,31 @@ fun FarTheme(c: Context, first: androidx.datastore.preferences.core.Preferences,
         LocalPerf provides perf, LocalMoves provides moves, LocalOpenPanel provides page, LocalContentColor provides colours.onBackground) { content(mods, sys) } } }
 private const val LIVE = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 private const val QUIET = LIVE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+
+/**
+ * The launcher's own bar over that of the tablet in other apps. It takes no touch and lies only as high as the bar below. While something records or films it goes away, so that
+ * the tablet's own green sign for that is always seen; it also goes when an app hides the bars.
+ */
+class FarBar(private val service: Context) {
+    private val c = FarContext(service); private val life = OverOwner(); private val windows = service.getSystemService(WindowManager::class.java); private var view: View? = null
+    fun open(): Boolean { val first = runBlocking { runCatching { c.store.data.first() }.getOrNull() } ?: return false; malay = first[ENGLISH] ?: 0 == 0; CinematicPerformanceEngine.start(c.applicationContext); CinematicPerformanceEngine.open()
+        val v = android.widget.FrameLayout(c); v.setViewTreeLifecycleOwner(life); v.setViewTreeSavedStateRegistryOwner(life); v.addView(ComposeView(c).apply { setContent { CompositionLocalProvider(LocalContext provides c) { Body(first) } } })
+        val id = service.resources.getIdentifier("status_bar_height", "dimen", "android"); val high = maxOf(if (id > 0) service.resources.getDimensionPixelSize(id) else 0, (24 * service.resources.displayMetrics.density).toInt())
+        val at = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, high, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, android.graphics.PixelFormat.TRANSLUCENT)
+        at.gravity = android.view.Gravity.TOP; at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; if (android.os.Build.VERSION.SDK_INT >= 30) at.fitInsetsTypes = 0
+        view = v; if (runCatching { windows.addView(v, at) }.isFailure) { view = null; life.end(); return false }; FarIsle.count++; return true }
+    fun gone() { val v = view ?: return; view = null; FarIsle.count--; runCatching { windows.removeViewImmediate(v) }; life.end(); if (!Over.home && !Over.busy && !FarIsle.on) CinematicPerformanceEngine.close() }
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun Body(first: androidx.datastore.preferences.core.Preferences) = FarTheme(c, first, {}) { mods, _ -> val watched = rememberWatched(); val bright = when (mods.barTone) { 0 -> false; 1 -> true; else -> MaterialTheme.colorScheme.background.luminance() > .5f }
+        if (watched || Over.busy || !WindowInsets.areStatusBarsVisible) return@FarTheme
+        val ground = when (mods.barTone) { 0 -> Color.Black; 1 -> Color(0xFFF7F7F9); else -> LocalThemeTop.current.copy(alpha = 1f) }
+        BoxWithConstraints(Modifier.fillMaxSize().background(ground)) { val plan = rememberTop(); TopLine(plan.copy(high = maxHeight.value, scale = minOf(plan.scale, maxHeight.value / 24f)), if (bright) Color(0xFF15171C) else Color.White, {}, {}) } } }
+/** Whether a microphone or a camera is in use now. Android tells both without a permission, but not which app it is. */
+@Composable
+private fun rememberWatched(): Boolean { val c = LocalContext.current; var mic by remember { mutableStateOf(false) }; val films = remember { mutableStateListOf<String>() }
+    DisposableEffect(Unit) { val a = c.getSystemService(android.media.AudioManager::class.java); val m = c.getSystemService(android.hardware.camera2.CameraManager::class.java); val ear = object : android.media.AudioManager.AudioRecordingCallback() { override fun onRecordingConfigChanged(l: MutableList<android.media.AudioRecordingConfiguration>?) { mic = !l.isNullOrEmpty() } }
+        val eye = object : android.hardware.camera2.CameraManager.AvailabilityCallback() { override fun onCameraUnavailable(id: String) { if (id !in films) films += id }; override fun onCameraAvailable(id: String) { films -= id } }
+        mic = runCatching { a.activeRecordingConfigurations.isNotEmpty() }.getOrDefault(false); runCatching { a.registerAudioRecordingCallback(ear, null) }; runCatching { m.registerAvailabilityCallback(eye, android.os.Handler(android.os.Looper.getMainLooper())) }
+        onDispose { runCatching { a.unregisterAudioRecordingCallback(ear) }; runCatching { m.unregisterAvailabilityCallback(eye) } } }
+    return mic || films.isNotEmpty() }
