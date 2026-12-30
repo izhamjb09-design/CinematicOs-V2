@@ -99,6 +99,9 @@ val KITS = stringPreferencesKey("theme_kits")
 /** Pairs, links and settings pages of the person's own, and the workspaces that are not on. */
 val ENTRIES = stringPreferencesKey("own_entries")
 val WORKS = stringPreferencesKey("workspaces")
+/** The identity whose layout is on, and the layouts of the others. */
+val DRESSED = stringPreferencesKey("dressed")
+val DRESSES = stringPreferencesKey("dresses")
 
 private const val ART = 144
 

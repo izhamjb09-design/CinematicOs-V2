@@ -30,7 +30,7 @@ import kotlinx.coroutines.delay
 /** Runs work only while the launcher is in the foreground and this screen is shown. */
 @Composable
 fun WhileVisible(key: Any?, block: suspend () -> Unit) {
-    val lifecycle = (LocalContext.current as ComponentActivity).lifecycle
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(key) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { block() } }
 }
 

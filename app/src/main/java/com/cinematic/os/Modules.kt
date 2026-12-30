@@ -50,14 +50,17 @@ object OwnFonts {
     /** Families that come as one file per weight. */
     private val steps = mapOf("Poppins" to listOf(300, 500, 700), "Space Mono" to listOf(400, 700), "Bebas Neue" to listOf(400), "VT323" to listOf(400))
     private val read = ConcurrentHashMap<String, FontFamily>()
+    private val faces = ConcurrentHashMap<FontFamily, Typeface>()
+    fun face(f: FontFamily): Typeface? = faces[f]
+    private fun kept(t: Typeface) = FontFamily(t).also { faces[it] = t }
     fun of(c: Context, name: String, weight: Int): FontFamily = read.getOrPut("$name|$weight") {
         runCatching {
-            if (name.startsWith("own:")) return@runCatching FontFamily(Typeface.Builder(File(folder(c), name.drop(4))).build()!!)
+            if (name.startsWith("own:")) return@runCatching kept(Typeface.Builder(File(folder(c), name.drop(4))).build()!!)
             val step = steps[name]?.minByOrNull { kotlin.math.abs(it - weight) }
             val path = "fonts/" + files.getValue(name) + (if (step != null) "-$step" else "") + ".ttf"
             val b = Typeface.Builder(c.assets, path)
             if (step == null) b.setFontVariationSettings(arrayOf(FontVariationAxis("wght", weight.toFloat())))
-            FontFamily(b.build()!!)
+            kept(b.build()!!)
         }.getOrDefault(FontFamily.SansSerif)
     }
     private fun folder(c: Context) = File(c.filesDir, "fonts").apply { mkdirs() }

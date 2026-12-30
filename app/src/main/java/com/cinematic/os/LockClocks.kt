@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -31,7 +32,7 @@ import kotlin.math.sin
 
 /** The sixteen clocks of the lock screen and the four materials their digits are made of. */
 fun clockName(k: LockClock) = when (k) { LockClock.DIGITAL -> "Digital"; LockClock.STACKED -> say("Stacked", "Bertingkat"); LockClock.ANALOG -> "Analog"; LockClock.WORDS -> say("In words", "Perkataan"); LockClock.SMALL -> say("Small", "Kecil"); LockClock.GIANT -> say("Giant", "Gergasi"); LockClock.SPLIT -> say("Split", "Terbelah"); LockClock.DUO -> say("Two weights", "Dua ketebalan"); LockClock.FOUR -> say("Four", "Empat")
-    LockClock.FLIP -> say("Cards", "Kad"); LockClock.RING -> say("Ring", "Gelang"); LockClock.BAR -> say("Day bar", "Bar hari"); LockClock.ARC -> say("Arc", "Lengkung"); LockClock.DOTS -> say("Dots", "Titik"); LockClock.WEEK -> say("Week", "Minggu"); LockClock.PILL -> say("Pill", "Kapsul") }
+    LockClock.FLIP -> say("Cards", "Kad"); LockClock.RING -> say("Ring", "Gelang"); LockClock.BAR -> say("Day bar", "Bar hari"); LockClock.ARC -> say("Arc", "Lengkung"); LockClock.DOTS -> say("Dots", "Titik"); LockClock.WEEK -> say("Week", "Minggu"); LockClock.PILL -> say("Pill", "Kapsul"); LockClock.TALL -> say("Tall", "Tinggi") }
 fun inkName(k: LockInk) = when (k) { LockInk.SOLID -> say("Solid", "Padat"); LockInk.GLASS -> say("Glass", "Kaca"); LockInk.BLEND -> say("Gradient", "Gradien"); LockInk.LINE -> say("Outline", "Garis") }
 
 /** Digits in the chosen material. */
@@ -75,6 +76,8 @@ fun FaceClock(look: LockLook, now: LocalDateTime, locale: Locale, wide: Boolean,
         LockClock.ARC -> { val r = 250 * k; Box(contentAlignment = Alignment.TopCenter) { ArcWords(date.uppercase(locale), Modifier.size((2 * r).dp, (70 * k).dp), (27 * k * .85f).dp); Box(Modifier.padding(top = (46 * k).dp)) { N(168 * small, hm, m) } } }
         LockClock.DOTS -> { N(200 * small, hm, m, font = rememberFont("Doto", 800)); D(date) }
         LockClock.WEEK -> { N(190 * small, f("EEE").uppercase(locale), m, line = .92f); Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy((22 * k).dp)) { D(hm, 38); D(f("d MMMM"), 38, accent) } }
+        // The digits are drawn out in height and take that room as well
+        LockClock.TALL -> { D(date); Box(Modifier.layout { m, c -> val p = m.measure(c); val high = (p.height * 1.62f).toInt(); layout(p.width, high) { p.place(0, (high - p.height) / 2) } }.graphicsLayer { scaleY = 1.62f }) { N(205 * small, hm, m, line = 1.02f) } }
         LockClock.PILL -> Row(Modifier.clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x26FFFFFF)))).padding(horizontal = (36 * k).dp, vertical = (14 * k).dp), Arrangement.spacedBy((24 * k).dp), Alignment.CenterVertically) { N(74, hm, m); Box(Modifier.size(1.5.dp, (50 * k).dp).background(ink.copy(alpha = .5f))); D(f("EEE, d MMM"), 22) }
     }
 }

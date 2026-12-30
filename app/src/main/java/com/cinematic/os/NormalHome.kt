@@ -38,6 +38,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -100,14 +104,16 @@ private class Desk {
     var start by mutableStateOf(false); var over by mutableStateOf(false)
     /** Where a finger slides along the dock. */
     var glide by mutableFloatStateOf(Float.NaN)
+    /** The finger holds the drawer; how fast it was let go; counts each time it is let go. */
+    var pulls = false; var throws = 0f; var rests by mutableIntStateOf(0)
     val hits = HashMap<String, Rect>(); val grids = HashMap<Int, GridAt>(); var dock = Rect.Zero; var sheet = Rect.Zero
 }
 
 @Composable
 fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: List<HomeWidget>, city: String, chosen: Int, homes: Int, stay: () -> Boolean, saveWidgets: (List<HomeWidget>) -> Unit, choose: (Int) -> Unit, kind: (App) -> String, t: NormalTools, modifier: Modifier = Modifier) {
     val c = LocalContext.current; val view = LocalView.current; val scope = rememberCoroutineScope(); val desk = remember { Desk() }; val kit = LocalKit.current; val skin = CinematicThemeEngine.now; val one = skin == Skin.ONEUI; val dot = skin == Skin.NOTHING
-    // One UI and Nothing OS have all apps in a drawer from below, the others in a library after the last page
-    val tall9 = one || dot; val oneNow by rememberUpdatedState(tall9); val kitNow by rememberUpdatedState(kit); val by = remember(apps) { apps.associateBy { it.pkg } }
+    // iOS has all apps in a library after the last page, the others in a drawer that a swipe up brings
+    val tall9 = skin != Skin.IOS; val oneNow by rememberUpdatedState(tall9); val kitNow by rememberUpdatedState(kit); val by = remember(apps) { apps.associateBy { it.pkg } }
     fun known(id: String) = id == TO_CINEMA || id == TO_SETTINGS || id in by
     val base = remember(cfg, apps) { (if (cfg.made || apps.isEmpty()) cfg else cfg.copy(dock = firstDock(c, apps), made = true)).settled(apps.map { it.pkg }) }
     LaunchedEffect(cfg.made, apps.isEmpty()) { if (!cfg.made && apps.isNotEmpty()) t.save(base) }
@@ -189,27 +195,41 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
         val clip9 = RoundedCornerShape(dockIcon * iconCorner(kit))
         @Composable fun Dock(upright: Boolean) { val gap = (if (phone) 13.dp else 17.dp) * (kit.dockGap / 100f); val inner = if (phone) 13.dp else 15.dp; val long = if (upright) this@BoxWithConstraints.maxHeight - 60.dp else this@BoxWithConstraints.maxWidth - 40.dp
             // One UI and Nothing OS have no ground under the dock, the others glass. Whatever was chosen for this theme goes before that
-            val round = (dockIcon + inner * 2) / 2 * ((if (kit.dockRound < 0) 86 else kit.dockRound) / 100f); val bare = kit.dockBody == 0 || kit.dockBody < 0 && tall9
+            val round = (dockIcon + inner * 2) / 2 * ((if (kit.dockRound < 0) 86 else kit.dockRound) / 100f); val bare = kit.dockBody == 0 || kit.dockBody < 0 && (one || dot)
             val base = if (bare) Modifier else if (kit.dockBody < 0) Modifier.crystal(round) else (if (kit.dockBlur) Modifier.crystal(round) else Modifier.clip(RoundedCornerShape(round))).background((if (ink.luminance() > .5f) Color(0xFF14161C) else Color.White).copy(alpha = kit.dockBody / 100f), RoundedCornerShape(round))
             // On a narrow screen only as many as fit are shown; the others keep their place
-            val fits = ((long / (dockIcon + gap)).toInt() - if (tall9) 1 else 0).coerceAtLeast(3); val room = minOf(fits, kit.most); val show = if (dock.size <= room) dock else dock.filter { !it.startsWith("@") }.take((room - dock.count { it.startsWith("@") }).coerceAtLeast(0)) + dock.filter { it.startsWith("@") }
+            val fits = ((long / (dockIcon + gap)).toInt()).coerceAtLeast(3); val room = minOf(fits, kit.most); val show = if (dock.size <= room) dock else dock.filter { !it.startsWith("@") }.take((room - dock.count { it.startsWith("@") }).coerceAtLeast(0)) + dock.filter { it.startsWith("@") }
             val last = if (phone || !wide || desk.edit || !one) emptyList() else t.recent.filter { it in by && it !in dock }.take(minOf(3, fits - show.size))
             val near by animateFloatAsState(if (desk.glide.isNaN()) 0f else 1f, spring(.8f, 500f), label = "grow"); val step9 = with(LocalDensity.current) { (dockIcon + gap).toPx() }; val lastGlide = remember { floatArrayOf(0f) }
             val pieces: @Composable () -> Unit = { show.forEachIndexed { i, id -> key(id) { Box(Modifier.graphicsLayer { if (near > 0f) { if (!desk.glide.isNaN()) lastGlide[0] = desk.glide; val m = desk.hits[id]?.center; val d = if (m == null) 9f else ((if (upright) m.y else m.x) - lastGlide[0]) / step9; val z = 1f + (magnified(d) - 1f) * near; scaleX = z; scaleY = z; transformOrigin = if (upright) androidx.compose.ui.graphics.TransformOrigin(if (beside == 2) 1f else 0f, .5f) else androidx.compose.ui.graphics.TransformOrigin(.5f, 1f) } }) { Piece(id, dockIcon, false, i) } } }
-                // The way to all apps, and in One UI on a wide screen the apps used last
+                // In One UI on a wide screen also the apps used last
                 if (last.isNotEmpty()) { last.forEach { p -> key("last$p") { val a = by.getValue(p); Box(Modifier.size(dockIcon).clip(clip9).clickable { t.open(a) }.semantics { contentDescription = a.name + say(", used recently", ", baru digunakan") }) { NormalIcon(a, dockIcon, kit.tint) } } } }
-                if (tall9) Box(Modifier.size(dockIcon).clip(clip9).background(if (dot) Color(0xFFD81921) else ink.copy(alpha = .16f)).clickable { desk.drawer = true }.semantics { contentDescription = say("All apps", "Semua app") }, Alignment.Center) { LineIcon("apps", if (dot) Color.White else ink, dockIcon * .42f) } }
+                }
             val grows = kit.grow && !calm; val m = base.onGloballyPositioned { desk.dock = it.boundsInRoot() }.then(if (!grows) Modifier else Modifier.pointerInput(upright) { awaitEachGesture { val d = awaitFirstDown(false, PointerEventPass.Initial); var on = false
                 while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val p = e.changes.firstOrNull { it.id == d.id } ?: break; if (!p.pressed || p.isConsumed || desk.held != null || desk.edit) break; if (!on && (p.position - d.position).getDistance() > viewConfiguration.touchSlop) on = true; if (on) desk.glide = if (upright) desk.dock.top + p.position.y else desk.dock.left + p.position.x }
                 desk.glide = Float.NaN } }).padding(inner)
             if (upright) Column(m.widthIn(min = dockIcon).heightIn(min = dockIcon), Arrangement.spacedBy(gap)) { pieces() }
-            else { val n = show.size + last.size + 1; val spread = oneWide && bare; Row((if (spread) Modifier.width(minOf(this@BoxWithConstraints.maxWidth - side * 2 + inner * 2, (dockIcon + 46.dp) * n)) else Modifier).then(m).heightIn(min = dockIcon).widthIn(min = dockIcon), if (spread) Arrangement.SpaceBetween else Arrangement.spacedBy(gap)) { pieces() } } }
+            else { val n = show.size + last.size; val spread = oneWide && bare; Row((if (spread) Modifier.width(minOf(this@BoxWithConstraints.maxWidth - side * 2 + inner * 2, (dockIcon + 46.dp) * n)) else Modifier).then(m).heightIn(min = dockIcon).widthIn(min = dockIcon), if (spread) Arrangement.SpaceBetween else Arrangement.spacedBy(gap)) { pieces() } } }
 
-        Box(Modifier.fillMaxSize().then(hold)) {
-            val behind by animateFloatAsState(if (desk.folder != null || desk.drawer || desk.over) 1f else 0f, tween(if (calm) 0 else 240), label = "folder")
-            Box(Modifier.fillMaxSize().graphicsLayer { val s = 1f - .05f * behind; scaleX = s; scaleY = s; alpha = 1f - behind }) {
+        // ---- The drawer: it follows the finger, and each identity brings it in its own way ----
+        val lift = remember { Animatable(0f) }; val seen by remember { derivedStateOf { lift.value > .003f } }; val high = with(LocalDensity.current) { maxHeight.toPx() }; val far = high * .5f
+        LaunchedEffect(desk.drawer, desk.rests) { if (desk.pulls) return@LaunchedEffect; val to = if (desk.drawer && oneNow && !deskNow) 1f else 0f; if (calm) lift.snapTo(to) else lift.animateTo(to, when (skin) { Skin.NOTHING -> spring(1f, 420f); Skin.ORIGINAL -> spring(.95f, 130f); else -> spring(.94f, 260f) }, desk.throws); desk.throws = 0f }
+        val ups = Modifier.pointerInput(Unit) { var way = 0f; var up = false; val pace = androidx.compose.ui.input.pointer.util.VelocityTracker(); val free = { desk.folder == null && !desk.drawer && !desk.start && !desk.over && !desk.edit && desk.held == null }
+            fun end(v: Float) { if (up) { up = false; desk.pulls = false; desk.throws = -v / far; desk.drawer = lift.value > .42f && v < 900.dp.toPx() || v < -650.dp.toPx(); desk.rests++ } }
+            // The lowest edge belongs to Home and the recent apps of the tablet
+            detectVerticalDragGestures(onDragStart = { pace.resetTracking(); way = if (it.y > size.height - 26.dp.toPx() || !free()) -9999f else 0f }, onDragEnd = { end(pace.calculateVelocity().y) }, onDragCancel = { end(0f) }) { e, dy -> if (way < -9000f && !up) return@detectVerticalDragGestures; way += dy; pace.addPosition(e.uptimeMillis, e.position)
+                if (up) { e.consume(); scope.launch { lift.snapTo((-way / far).coerceIn(0f, 1f)) } }
+                else if (way > 70.dp.toPx()) { way = -9999f; e.consume(); if (oneNow || deskNow) { EdgeRule.at = .5f; tools.alerts() } else tools.search() }
+                else if (deskNow && way < -60.dp.toPx()) { way = -9999f; e.consume(); desk.start = true }
+                else if (oneNow && !deskNow && way < -6.dp.toPx()) { up = true; desk.pulls = true; e.consume() } } }
+        // How far the App Library has come in, 0 to 1
+        fun library() = if (tall9 || bar9) 0f else (pager.currentPage + pager.currentPageOffsetFraction - (pages.size - 1)).coerceIn(0f, 1f)
+        val softNow = LocalBehind.current; if (!tall9 && !bar9 && softNow != null) Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = library() }) { screenPicture(softNow, Offset.Zero, size.width, size.height); drawRect(Color.Black.copy(alpha = .12f)) }
+        Box(Modifier.fillMaxSize().then(ups).then(hold)) {
+            val behind by animateFloatAsState(if (desk.folder != null || desk.over) 1f else 0f, tween(if (calm) 0 else 240), label = "folder")
+            Box(Modifier.fillMaxSize().graphicsLayer { val s = 1f - .05f * behind; scaleX = s; scaleY = s; alpha = 1f - behind; val l = lift.value; if (l > 0f) { alpha *= (1f - l * 2.5f).coerceIn(0f, 1f); when (skin) { Skin.NOTHING -> translationY = -(l * 6).roundToInt() * 7.dp.toPx(); Skin.ORIGINAL -> { translationY = -size.height * .10f * l; rotationX = 12f * l; cameraDistance = 14f; scaleX *= 1f - .05f * l; scaleY *= 1f - .05f * l }; else -> translationY = -size.height * .16f * l } } }) {
                 QuietWhile { pager.isScrollInProgress }
-                HorizontalPager(pager, Modifier.fillMaxSize().pointerInput(Unit) { var way = 0f; detectVerticalDragGestures(onDragStart = { /* From the lower edge the swipe belongs to Home and the recent apps */ way = if (it.y > size.height - 60.dp.toPx()) -9999f else 0f }) { e, dy -> way += dy; if (way > 70.dp.toPx() && !desk.edit) { way = -9999f; e.consume(); if (oneNow || deskNow) { EdgeRule.at = .5f; tools.alerts() } else tools.search() } else if (deskNow && way < -60.dp.toPx() && way > -9000f && !desk.edit) { way = -9999f; e.consume(); desk.start = true } else if (oneNow && way < -60.dp.toPx() && way > -9000f && !desk.edit) { way = -9999f; e.consume(); desk.drawer = true } } }, beyondViewportPageCount = 1, userScrollEnabled = desk.held == null, key = { it }) { page ->
+                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, userScrollEnabled = desk.held == null, key = { it }) { page ->
                     if (page >= pages.size) Library(apps, facts, kind, kit.tint, foot, top, phone, ink, desk.edit) { t.open(it) }
                     else if (page == 0) { if (oneWide) Column(Modifier.fillMaxSize().padding(start = sideL, end = sideR, top = top + 20.dp, bottom = foot)) {
                             // As on a tablet of that kind: weather and calendar, a line to search with, then the apps
@@ -226,7 +246,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
                     val time = rememberTime(); if (LocalTop.current > 0.dp) Spacer(Modifier.width(1.dp)) else StatusMarks(String.format("%02d:%02d", time.hour, time.minute), ink, Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = tr("Control Center"), onClick = t.controls).padding(horizontal = 10.dp, vertical = 9.dp))
                     AnimatedVisibility(desk.edit, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { if (pages.size > 1) GlassChip(say("All pages", "Semua halaman"), icon = "layers") { desk.over = true }; GlassChip(say("Done", "Siap"), icon = "check") { desk.edit = false } } } }
                 // ---- Pages and search, then the dock ----
-                Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (bar9) 0.dp else if (phone) 12.dp else 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+                Column(Modifier.align(Alignment.BottomCenter).graphicsLayer { val b = library(); translationY = 190.dp.toPx() * b }.padding(bottom = if (bar9) 0.dp else if (phone) 12.dp else 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                     if (tall9 || bar9) Row(Modifier.height(12.dp).semantics(mergeDescendants = true) { contentDescription = say("Page ", "Halaman ") + "${pager.currentPage + 1} / ${pages.size}" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { repeat(pages.size) { i -> Box(Modifier.size(if (pager.currentPage == i) 8.dp else 7.dp).clip(CircleShape).background(if (dot && pager.currentPage == i) Color(0xFFD81921) else ink.copy(alpha = if (pager.currentPage == i) 1f else .45f))) } }
                     else Row(Modifier.height(34.dp).crystal(17.dp).clickable(onClickLabel = tr("Search apps"), onClick = t.search).padding(horizontal = 14.dp).semantics(mergeDescendants = true) { contentDescription = tr("Search apps") }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LineIcon("search", ink, 15.dp)
                         repeat(pages.size + 1) { i -> val on = pager.currentPage == i; if (i == pages.size) Box(Modifier.size(9.dp)) { Column(verticalArrangement = Arrangement.spacedBy(1.5.dp)) { repeat(2) { Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) { repeat(2) { Box(Modifier.size(3.7.dp).clip(RoundedCornerShape(1.2.dp)).background(ink.copy(alpha = if (on) 1f else .42f))) } } } } } else Box(Modifier.size(7.dp).clip(CircleShape).background(ink.copy(alpha = if (on) 1f else .42f))) } }
@@ -238,7 +258,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
             AnimatedVisibility(desk.start && bar9, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = dockIcon + 30.dp, top = 12.dp), enter = fadeIn(tween(140)) + androidx.compose.animation.slideInVertically(spring(.88f, 420f)) { it / 6 }, exit = fadeOut(tween(120)) + androidx.compose.animation.slideOutVertically(tween(150)) { it / 8 }) { t.desk?.let { d -> StartMenu(apps, dock.mapNotNull(by::get), t.recent.mapNotNull(by::get), kind, ink, d, t.deeds, { a -> desk.start = false; t.open(a) }, t.settings, { desk.start = false }, Modifier.heightIn(max = 620.dp)) } }
             AnimatedVisibility(desk.over, enter = fadeIn(tween(180)) + scaleIn(spring(.86f, 340f), .9f), exit = fadeOut(tween(140)) + scaleOut(tween(150), .94f)) { BackHandler { desk.over = false }
                 PagesOverview(pages.map { p -> p.map { s -> @Composable { z: Dp -> Face(s.id, z, s) } } }, pager.currentPage, ink, { i -> desk.over = false; scope.launch { pager.scrollToPage(i) } }, { a, b -> val list = pages.toMutableList().apply { val x = this[a]; this[a] = this[b]; this[b] = x }.flatten().iterator(); val seen = spots.map { it.id }.toSet(); t.save(nowNow.copy(spots = nowNow.spots.map { if (it.id in seen) list.next().let { n -> nowNow.spots.first { o -> o.id == n.id } } else it })) }) { desk.over = false } }
-            AnimatedVisibility(desk.drawer && tall9 && !bar9, enter = fadeIn(tween(180)) + androidx.compose.animation.slideInVertically(spring(.9f, 340f)) { it / 5 }, exit = fadeOut(tween(150)) + androidx.compose.animation.slideOutVertically(tween(200)) { it / 6 }) {
+            if (seen && tall9 && !bar9) Box(Modifier.fillMaxSize().rises(skin) { lift.value }) {
                 OneDrawer(apps, kit.tint, phone, ink, { a -> (if (a.pkg in now.off) listOf(Deed(say("Put on Home", "Letak di Home"), "plus") { t.save(nowNow.before(a.pkg, null)) }) else emptyList()) + t.deeds(a) }, { a -> t.open(a) }) { desk.drawer = false } }
             // ---- An open folder ----
             val lastFolder = remember { mutableStateOf<String?>(null) }; if (desk.folder != null) SideEffect { lastFolder.value = desk.folder }
@@ -257,16 +277,16 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
 }
 
 @Composable
-private fun BigClock(ink: Color, shade: Shadow?, phone: Boolean, press: () -> Unit) { val n = rememberTime(); val place = if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH
+private fun BigClock(ink: Color, shade: Shadow?, phone: Boolean, press: () -> Unit) { val kit = LocalKit.current; val n = rememberTime(); val place = if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClickLabel = tr("Notifications"), onClick = press).padding(vertical = 2.dp), horizontalAlignment = if (phone) Alignment.CenterHorizontally else Alignment.Start) {
-        Text(String.format("%02d:%02d", n.hour, n.minute), color = ink, fontSize = if (phone) 84.sp else 100.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-3).sp, lineHeight = if (phone) 88.sp else 104.sp, maxLines = 1, softWrap = false, style = TextStyle(shadow = shade))
+        Text(String.format("%02d:%02d", n.hour, n.minute), color = ink, fontSize = (if (phone) 84 else 100).times(kit.clockSize / 100f).sp, fontFamily = rememberFont("Inter", kit.weight(CinematicThemeEngine.now)), letterSpacing = (-3).sp, lineHeight = (if (phone) 88 else 104).times(kit.clockSize / 100f).sp, maxLines = 1, softWrap = false, style = TextStyle(shadow = shade))
         Text(n.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", place)), color = ink, fontSize = if (phone) 17.sp else 20.sp, fontWeight = FontWeight.Medium, style = TextStyle(shadow = shade)) } }
 
 /** Nothing OS: the time in dots, the date below it behind a red point. It is as high as the other clock. */
 @Composable
-private fun DotClock(ink: Color, phone: Boolean, press: () -> Unit) { val n = rememberTime(); val place = if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH; @Composable fun fix(v: Float) = with(LocalDensity.current) { v.dp.toSp() }
+private fun DotClock(ink: Color, phone: Boolean, press: () -> Unit) { val kit = LocalKit.current; val n = rememberTime(); val place = if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH; @Composable fun fix(v: Float) = with(LocalDensity.current) { v.dp.toSp() }
     Box(Modifier.fillMaxWidth().height(if (phone) 126.dp else 144.dp).clip(RoundedCornerShape(24.dp)).clickable(onClickLabel = tr("Notifications"), onClick = press)) {
-        Text(String.format("%02d:%02d", n.hour, n.minute), Modifier.align(if (phone) Alignment.TopCenter else Alignment.TopStart).wrapContentHeight(Alignment.CenterVertically, true).height(if (phone) 92.dp else 108.dp), color = ink, fontFamily = CinematicThemeEngine.dots, fontWeight = FontWeight.Black, fontSize = fix(if (phone) 84f else 102f), lineHeight = fix(if (phone) 88f else 104f), maxLines = 1, softWrap = false)
+        Text(String.format("%02d:%02d", n.hour, n.minute), Modifier.align(if (phone) Alignment.TopCenter else Alignment.TopStart).wrapContentHeight(Alignment.CenterVertically, true).height(if (phone) 92.dp else 108.dp), color = ink, fontFamily = rememberFont("Doto", kit.weight(Skin.NOTHING)), fontSize = fix((if (phone) 84f else 102f) * minOf(kit.clockSize, 108) / 100f), lineHeight = fix(if (phone) 88f else 104f), maxLines = 1, softWrap = false)
         Row(Modifier.align(if (phone) Alignment.BottomCenter else Alignment.BottomStart).padding(bottom = 6.dp, start = if (phone) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFD81921))); Text(n.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", place)).uppercase(place), color = ink.copy(alpha = .86f), fontSize = fix(if (phone) 14f else 15.5f), lineHeight = fix(20f), letterSpacing = fix(1f), fontWeight = FontWeight.Medium, maxLines = 1) } } }
 
 /** One widget at a time; a swipe shows the next. */
@@ -345,3 +365,16 @@ private fun HomeSketch(which: Int, ink: Color, m: Modifier) = androidx.compose.f
     if (which == 1) { repeat(4) { y -> repeat(5) { x -> box(.04f + x * .1f, .08f + y * .19f, .058f, .058f * w / h, .62f) } }; box(.7f, .08f, .25f, .2f, .5f); box(.7f, .33f, .25f, .3f, .4f); box(0f, .87f, 1f, .13f, .3f, androidx.compose.ui.geometry.CornerRadius(0f)); repeat(5) { x -> box(.03f + x * .07f, .9f, .045f, .045f * w / h, .8f) } }
     else if (which == 0) { box(.05f, .1f, .24f, .14f, .8f); box(.05f, .3f, .11f, .2f, .4f); box(.18f, .3f, .11f, .2f, .4f); box(.05f, .55f, .24f, .2f, .4f); repeat(3) { y -> repeat(6) { x -> box(.36f + x * .102f, .1f + y * .22f, .062f, .062f * w / h, .62f) } }; box(.27f, .82f, .46f, .13f, .32f, androidx.compose.ui.geometry.CornerRadius(h * .05f)) }
     else { box(.05f, .07f, .4f, .08f, .5f, androidx.compose.ui.geometry.CornerRadius(h * .04f)); box(.3f, .3f, .4f, .34f, .3f); box(.05f, .72f, .22f, .08f, .6f, androidx.compose.ui.geometry.CornerRadius(h * .04f)); box(.05f, .85f, .38f, .09f, .6f, androidx.compose.ui.geometry.CornerRadius(h * .04f)); box(.62f, .85f, .33f, .09f, .6f, androidx.compose.ui.geometry.CornerRadius(h * .04f)) } }
+
+/** How the drawer comes: One UI lets it float up, Nothing OS opens it dot by dot, CinematicOS draws it up behind a line of light. */
+private fun Modifier.rises(skin: Skin, at: () -> Float): Modifier = when (skin) {
+    Skin.NOTHING -> sieved { (at() - .15f) / .82f }
+    Skin.ORIGINAL -> drawWithContent { val l = at(); if (l > .995f) drawContent() else { val y = (1f - l) * size.height; clipRect(top = y) { translate(top = y * .06f) { this@drawWithContent.drawContent() } }
+        val glow = 46.dp.toPx(); drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0x66FFB867), Color.Transparent), y - glow, y + glow), Offset(0f, y - glow), androidx.compose.ui.geometry.Size(size.width, glow * 2)); drawRect(Color(0xFFFFE3B8), Offset(0f, y - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx())) } }
+    else -> graphicsLayer { val l = at(); alpha = ((l - .3f) * 1.8f).coerceIn(0f, 1f); translationY = size.height * .30f * (1f - l) } }
+/** Only what lies in the dots of a sieve is seen; at 1 they have grown together. */
+fun Modifier.sieved(at: () -> Float): Modifier = graphicsLayer { compositingStrategy = if (at() < .98f) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }.drawWithContent { drawContent(); val l = at().coerceIn(0f, 1f); if (l < .98f) drawRect(DotSieve.of((l * 14).roundToInt(), 22.dp.toPx().roundToInt()), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn) }
+/** A tile with one dot, for each step of its size. */
+private object DotSieve { private val kept = HashMap<Pair<Int, Int>, androidx.compose.ui.graphics.Brush>()
+    fun of(step: Int, side: Int) = kept.getOrPut(step to side) { val b = android.graphics.Bitmap.createBitmap(side.coerceAtLeast(2), side.coerceAtLeast(2), android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.drawCircle(side / 2f, side / 2f, side * .74f * step / 14f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = -1 })
+        androidx.compose.ui.graphics.ShaderBrush(androidx.compose.ui.graphics.ImageShader(b.asImageBitmap(), androidx.compose.ui.graphics.TileMode.Repeated, androidx.compose.ui.graphics.TileMode.Repeated)) } }

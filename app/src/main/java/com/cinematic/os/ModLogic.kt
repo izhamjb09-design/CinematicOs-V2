@@ -120,11 +120,11 @@ data class ModConfig(
     }
 }
 
-enum class LockClock { DIGITAL, STACKED, ANALOG, WORDS, SMALL, GIANT, SPLIT, DUO, FOUR, FLIP, RING, BAR, ARC, DOTS, WEEK, PILL }
+enum class LockClock { DIGITAL, STACKED, ANALOG, WORDS, SMALL, GIANT, SPLIT, DUO, FOUR, FLIP, RING, BAR, ARC, DOTS, WEEK, PILL, TALL }
 /** What the digits are made of. */
 enum class LockInk { SOLID, GLASS, BLEND, LINE }
 enum class LockBack { ROOM, NIGHT, MIST, THEME, OWN }
-enum class LockPart { WEATHER, BATTERY, MUSIC, BLUETOOTH, CLIMATE }
+enum class LockPart { WEATHER, BATTERY, MUSIC, BLUETOOTH, CLIMATE, DAY, ALARM }
 enum class LockCut { TORCH, CAMERA, MUSIC, CLIMATE, NONE }
 
 /** How the lock screen looks; this part is what a saved theme keeps. */
@@ -139,17 +139,28 @@ data class LockLook(val clock: LockClock = LockClock.DIGITAL, val font: String =
     }
 }
 data class LockConfig(val on: Boolean = false, val look: LockLook = LockLook(), val moves: Boolean = true, /** 0 none, 1 whole, 2 without the words */ val notes: Int = 1,
-    val parts: Set<LockPart> = setOf(LockPart.WEATHER, LockPart.BATTERY, LockPart.MUSIC, LockPart.CLIMATE), val left: LockCut = LockCut.TORCH, val right: LockCut = LockCut.CAMERA, val picture: String = "", val saved: List<LockLook> = emptyList(), /** 0 as the launcher, else 1 + [GlassKind] */ val glass: Int = 0) {
-    fun encode() = listOf(join("themed" to 1, "on" to on, "moves" to moves, "notes" to notes, "parts" to parts.sorted().joinToString(",").ifEmpty { "-" }, "left" to left, "right" to right, "glass" to glass), look.encode(), picture).plus(saved.map { it.encode() }).joinToString("\n")
+    val parts: Set<LockPart> = setOf(LockPart.WEATHER, LockPart.BATTERY, LockPart.MUSIC, LockPart.CLIMATE), val left: LockCut = LockCut.TORCH, val right: LockCut = LockCut.CAMERA, val picture: String = "", val saved: List<LockLook> = emptyList(), /** 0 as the launcher, else 1 + [GlassKind] */ val glass: Int = 0,
+    /** A reader under the glass of a phone: -1 as Android says, 0 none, 1 there; and how high it lies, in percent of the screen. */ val finger: Int = -1, val fingerAt: Int = 19,
+    /** The Live Island while a face is looked for: 0 never, 1 when Android says that the device knows faces, 2 always. */ val face: Int = 1) {
+    fun encode() = listOf(join("themed" to 1, "on" to on, "moves" to moves, "notes" to notes, "parts" to parts.sorted().joinToString(",").ifEmpty { "-" }, "left" to left, "right" to right, "glass" to glass, "finger" to finger, "at" to fingerAt, "face" to face), look.encode(), picture).plus(saved.map { it.encode() }).joinToString("\n")
     companion object {
         fun decode(text: String): LockConfig {
             if (text.isEmpty()) return LockConfig()
             val rows = text.split("\n"); val v = fields(rows[0]); val d = LockConfig()
             return LockConfig(v.on("on", d.on), LockLook.decode(rows.getOrElse(1) { "" }).let { if (v["themed"] == null && it.paper == "room") it.copy(back = LockBack.THEME, wall = "") else it }, v.on("moves", d.moves), v.num("notes", d.notes, 0..2), v["parts"]?.split(",")?.mapNotNull { n -> LockPart.entries.find { it.name == n } }?.toSet() ?: d.parts,
-                v.one("left", d.left), v.one("right", d.right), rows.getOrElse(2) { "" }, rows.drop(3).filter { it.isNotEmpty() }.take(12).map { LockLook.decode(it) }, v.num("glass", 0, 0..3))
+                v.one("left", d.left), v.one("right", d.right), rows.getOrElse(2) { "" }, rows.drop(3).filter { it.isNotEmpty() }.take(12).map { LockLook.decode(it) }, v.num("glass", 0, 0..3), v.num("finger", -1, -1..1), v.num("at", 19, 8..38), v.num("face", 1, 0..2))
         }
     }
 }
+/** How the lock screen of an identity begins. What belongs to the device and not to the looks is taken over from [old]. */
+fun lockOf(skin: Skin, old: LockConfig): LockConfig = when (skin) {
+    Skin.IOS -> LockConfig(look = LockLook(LockClock.TALL, "Oswald", 300, made = LockInk.GLASS), parts = setOf(LockPart.BATTERY, LockPart.ALARM, LockPart.MUSIC))
+    Skin.ONEUI -> LockConfig(look = LockLook(LockClock.STACKED, "Montserrat", 600, accent = -1), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.DAY, LockPart.ALARM, LockPart.MUSIC))
+    Skin.NOTHING -> LockConfig(look = LockLook(LockClock.DIGITAL, "Playfair Display", 600, accent = -1), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.CLIMATE, LockPart.MUSIC))
+    else -> LockConfig(look = LockLook(accent = 0), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.DAY, LockPart.CLIMATE, LockPart.MUSIC))
+}.device(old)
+/** The same looks on the device of [o]. */
+fun LockConfig.device(o: LockConfig) = copy(on = o.on, notes = o.notes, picture = picture.ifEmpty { o.picture }, saved = o.saved, finger = o.finger, fingerAt = o.fingerAt, face = o.face)
 class LockTheme(private val en: String, private val ms: String, val look: LockLook) { val name get() = say(en, ms) }
 private fun look(clock: LockClock, font: String, weight: Int, size: Int, ink: Long, accent: Long, place: Int, wall: String, made: LockInk = LockInk.SOLID, drop: Int = 0) = LockLook(clock, font, weight, size, ink.toInt(), accent.toInt(), place, LockBack.ROOM, wall, made, drop)
 val LOCK_THEMES = listOf(LockTheme("Theme colours", "Warna tema", LockLook()), LockTheme("Bedroom", "Bilik", LockLook(back = LockBack.ROOM)), LockTheme("Snow peak", "Puncak salji", look(LockClock.GIANT, "Inter", 700, 100, 0xFFFFFFFF, 0, 1, "peak", drop = 96)), LockTheme("Planet", "Planet", look(LockClock.DIGITAL, "Inter", 500, 150, 0xFFFFFFFF, 0xFFFFB38A, 1, "planet", LockInk.GLASS, 150)),

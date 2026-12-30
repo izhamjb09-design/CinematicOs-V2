@@ -124,6 +124,12 @@ class LauncherViewModel(app: Application, private val kept: SavedStateHandle) : 
     fun setPlayer(pkg: String) = edit { it[PLAYER] = pkg }
     fun setCity(city: String) = edit { it[WX_CITY] = city }
     fun setTouch(value: String) = edit { it[TOUCH] = value }
+    /** Puts on what was laid out for [skin]; see [Wardrobe]. */
+    fun dress(skin: Skin) = edit { p -> val was = p[DRESSED]; if (was == skin.id) return@edit; val now = LockConfig.decode(p[LOCK].orEmpty())
+        if (was == null) { if (skin != Skin.ORIGINAL) p[LOCK] = lockOf(skin, now.copy(saved = if (now.look == LockLook()) now.saved else (now.saved + now.look).takeLast(12))).encode() }
+        else { val keys = listOf(NORMAL, WORKS, WIDGETS, LOCK); val (kept, on) = Wardrobe.change(p[DRESSES].orEmpty(), was, skin.id, keys.associate { it.name to p[it].orEmpty() }); p[DRESSES] = kept; on.forEach { (k, v) -> p[androidx.datastore.preferences.core.stringPreferencesKey(k)] = v }
+            p[LOCK] = (on[LOCK.name]?.let { LockConfig.decode(it).device(now) } ?: lockOf(skin, now)).encode() }
+        p[DRESSED] = skin.id }
     fun update(key: Preferences.Key<String>, change: (String) -> String) = edit { it[key] = change(it[key].orEmpty()) }
     fun setVideo(pkg: String, on: Boolean) = edit {
         it[VIDEO_ADD] = if (on) it[VIDEO_ADD].orEmpty() + pkg else it[VIDEO_ADD].orEmpty() - pkg

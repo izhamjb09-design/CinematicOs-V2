@@ -15,24 +15,32 @@ data class Kit(
     /** Numbers of new messages on icons; icons of the dock grow under a sliding finger; all widgets in one place to swipe through. */ val badges: Boolean = true, val grow: Boolean = true, val stack: Boolean = false,
     /** Columns and rows of the grid, 0 as many as fit. */ val cols: Int = 0, val rows: Int = 0,
     /** Waves in the wallpaper in percent, -1 as the identity has it. */ val ripple: Int = -1,
-    /** Widgets of the Normal Home; null until they are changed here. */ val widgets: String? = null
+    /** Widgets of the Normal Home; null until they are changed here. */ val widgets: String? = null,
+    /** Signs of the bar at the top: thickness 1 to 5, size in percent, which ones, and the number of the battery: 0 none, 1 as the identity has it, 2 beside. */
+    val signWeight: Int = 3, val signSize: Int = 100, val marks: Int = MARK_SIM or MARK_BLUE, val percent: Int = 1,
+    /** Thickness of the clock, -1 as the identity has it, and its size in percent. */ val clockWeight: Int = -1, val clockSize: Int = 100
 ) {
+    fun has(mark: Int) = marks and mark != 0
+    fun weight(skin: Skin) = if (clockWeight > 0) clockWeight else when (skin) { Skin.ORIGINAL -> 300; Skin.NOTHING -> 900; else -> 600 }
     fun with(pkg: String, value: String?) = copy(own = if (value == null) own - pkg else own + (pkg to value))
-    fun encode(): String = listOf("p" to pack, "t" to tint, "f" to form, "s" to size, "g" to gap, "n" to bit(names), "w" to word, "c" to bit(clock), "ds" to dockSize, "dg" to dockGap, "dr" to dockRound, "db" to dockBody, "dl" to bit(dockBlur), "di" to side, "dm" to most, "b" to bit(badges), "gr" to bit(grow), "sk" to bit(stack), "gc" to cols, "rw" to rows, "rp" to ripple,
+    fun encode(): String = listOf("p" to pack, "t" to tint, "f" to form, "s" to size, "g" to gap, "n" to bit(names), "w" to word, "c" to bit(clock), "ds" to dockSize, "dg" to dockGap, "dr" to dockRound, "db" to dockBody, "dl" to bit(dockBlur), "di" to side, "dm" to most, "b" to bit(badges), "gr" to bit(grow), "sk" to bit(stack), "gc" to cols, "rw" to rows, "rp" to ripple, "sw" to signWeight, "ss" to signSize, "sm" to marks, "sp" to percent, "cw" to clockWeight, "cs" to clockSize,
         "o" to own.entries.joinToString("|") { hold(it.key) + ">" + hold(it.value) }).let { l -> if (widgets == null) l else l + ("wd" to widgets) }.joinToString("\t") { (k, v) -> k + "=" + if (k == "o") v.toString() else hold(v.toString()) }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
         internal fun hold(t: String) = buildString { t.forEach { c -> if (c in "%\t\n|>=") append('%').append(c.code.toString(16).padStart(2, '0')) else append(c) } }
         internal fun free(t: String) = Regex("%([0-9a-f]{2})").replace(t) { it.groupValues[1].toInt(16).toChar().toString() }
         /** How an identity begins. */
-        fun first(skin: Skin) = if (skin == Skin.ONEUI) Kit(most = 12) else Kit()
+        fun first(skin: Skin) = when (skin) { Skin.ONEUI -> Kit(most = 12, marks = MARK_SIM or MARK_BLUE or MARK_MUTE); Skin.NOTHING -> Kit(marks = MARK_SIM or MARK_BLUE or MARK_SPEED); Skin.IOS -> Kit(marks = MARK_SIM); else -> Kit() }
         fun decode(text: String, skin: Skin): Kit { val d = first(skin); val v = text.split("\t").mapNotNull { p -> p.indexOf('=').takeIf { it > 0 }?.let { p.substring(0, it) to p.substring(it + 1) } }.toMap()
             fun num(k: String, other: Int, r: IntRange) = v[k]?.toIntOrNull()?.coerceIn(r) ?: other
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
             return Kit(v["p"]?.let(::free)?.ifEmpty { null } ?: d.pack, num("t", d.tint, 0..5), num("f", d.form, -1..3), num("s", d.size, 70..130), num("g", d.gap, 60..160), on("n", d.names), num("w", d.word, 80..130), on("c", d.clock), num("ds", d.dockSize, 70..120), num("dg", d.dockGap, 50..180), num("dr", d.dockRound, -1..100), num("db", d.dockBody, -1..100), on("dl", d.dockBlur), num("di", d.side, 0..2), num("dm", d.most, 4..DOCK_MOST),
-                v["o"].orEmpty().split("|").mapNotNull { e -> val p = e.split(">"); if (p.size == 2) free(p[0]) to free(p[1]) else null }.toMap(), on("b", d.badges), on("gr", d.grow), on("sk", d.stack), num("gc", d.cols, 0..12), num("rw", d.rows, 0..8), num("rp", d.ripple, -1..150), v["wd"]?.let(::free)) }
+                v["o"].orEmpty().split("|").mapNotNull { e -> val p = e.split(">"); if (p.size == 2) free(p[0]) to free(p[1]) else null }.toMap(), on("b", d.badges), on("gr", d.grow), on("sk", d.stack), num("gc", d.cols, 0..12), num("rw", d.rows, 0..8), num("rp", d.ripple, -1..150), v["wd"]?.let(::free), num("sw", d.signWeight, 1..5), num("ss", d.signSize, 80..140), num("sm", d.marks, 0..15), num("sp", d.percent, 0..2), num("cw", d.clockWeight, -1..900), num("cs", d.clockSize, 70..120)) }
     }
 }
+const val MARK_SIM = 1; const val MARK_BLUE = 2; const val MARK_SPEED = 4; const val MARK_MUTE = 8
+/** A speed on two lines, as "3.53" above "KB/s". */
+fun speedText(perSecond: Long): String { val k = perSecond / 1024f; val (v, u) = if (k < 1000f) k to "KB/s" else k / 1024f to "MB/s"; return String.format(java.util.Locale.ENGLISH, if (v < 10f) "%.2f" else if (v < 100f) "%.1f" else "%.0f", v) + "\n" + u }
 const val THEME_PACK = "theme"
 const val OWN_ICONS = "own"
 
@@ -55,3 +63,14 @@ private val SIGN_WORDS: List<Pair<String, List<String>>> = listOf("settings" to 
 
 /** The grid as the person wants it, as far as icons of [icon] dp still find room. */
 fun Kit.grid(natural: Fit, w: Float, h: Float, icon: Float): Fit = Fit(if (cols == 0) natural.cols else cols.coerceIn(1, maxOf(1, (w / (icon + 8f)).toInt())), if (rows == 0) natural.rows else rows.coerceIn(1, maxOf(1, (h / (icon + if (names) 28f else 10f)).toInt())))
+
+/**
+ * What is laid out for one identity: the places of apps, folders and dock, the widgets, the workspaces and the lock screen. When another identity is put on, everything is
+ * laid by under the name of the old one and what the new one had comes back. The first time it begins with the same apps in the same places.
+ */
+object Wardrobe {
+    fun read(text: String): Map<String, String> = text.split("\n").mapNotNull { l -> l.indexOf(' ').takeIf { it > 0 }?.let { l.substring(0, it) to Kit.free(l.substring(it + 1)) } }.toMap()
+    fun write(m: Map<String, String>) = m.entries.joinToString("\n") { it.key + " " + Kit.hold(it.value) }
+    /** [now]: name and text of each thing that is on. Returns what is kept and what is on afterwards; a missing name was never laid out for [to]. */
+    fun change(kept: String, was: String, to: String, now: Map<String, String>): Pair<String, Map<String, String>> { val all = read(kept) + now.map { (k, v) -> "$was.$k" to v }; return write(all) to now.keys.mapNotNull { k -> all["$to.$k"]?.let { k to it } }.toMap() }
+}

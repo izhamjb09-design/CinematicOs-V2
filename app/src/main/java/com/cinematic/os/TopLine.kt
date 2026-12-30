@@ -58,7 +58,7 @@ fun Modifier.underTop(): Modifier { val bar = LocalTop.current; if (bar == 0.dp)
 
 /** Whether Bluetooth is on. Android tells every change. */
 @Composable
-private fun rememberBlue(): Boolean { val c = LocalContext.current; fun ask() = runCatching { c.getSystemService(BluetoothManager::class.java).adapter?.isEnabled == true }.getOrDefault(false)
+internal fun rememberBlue(): Boolean { val c = LocalContext.current; fun ask() = runCatching { c.getSystemService(BluetoothManager::class.java).adapter?.isEnabled == true }.getOrDefault(false)
     var on by remember { mutableStateOf(ask()) }
     DisposableEffect(Unit) { val r = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { on = ask() } }
         val ok = runCatching { c.registerReceiver(r, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)) }.isSuccess; onDispose { if (ok) runCatching { c.unregisterReceiver(r) } } }
@@ -71,7 +71,7 @@ private fun NoteSign(n: StatusBarNotification, ink: Color, size: Dp) { val c = L
     val s = sign; if (s != null) Image(s, null, Modifier.size(size), colorFilter = ColorFilter.tint(ink)) else Spacer(Modifier.size(size)) }
 
 @Composable
-fun TopLine(plan: TopPlan, ink: Color, alerts: () -> Unit, controls: () -> Unit, modifier: Modifier = Modifier) { val c = LocalContext.current; val sys = LocalSys.current; val k = plan.scale; val time = rememberTime(); val s = CinematicPerformanceEngine.signs; val left by rememberUpdatedState(alerts); val right by rememberUpdatedState(controls); val level by rememberUpdatedState(sys.edge)
+fun TopLine(plan: TopPlan, ink: Color, alerts: () -> Unit, controls: () -> Unit, modifier: Modifier = Modifier) { val c = LocalContext.current; val sys = LocalSys.current; val k = plan.scale; val time = rememberTime(); val left by rememberUpdatedState(alerts); val right by rememberUpdatedState(controls); val level by rememberUpdatedState(sys.edge)
     // One sign for each app, the newest first. What runs all the time and what is muted stays out, as in the panel
     val all = MediaListener.active.filter { n -> n.packageName !in sys.muted && n.packageName != c.packageName && n.key !in Cleared.keys && n.notification.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_FOREGROUND_SERVICE) == 0 }.sortedByDescending { it.postTime }.distinctBy { it.packageName }
     val most = plan.signs(44f, if (plan.scale > 1.1f) 8 else 5); val show = if (all.size > most) all.take((most - 1).coerceAtLeast(0)) else all
@@ -84,5 +84,5 @@ fun TopLine(plan: TopPlan, ink: Color, alerts: () -> Unit, controls: () -> Unit,
             show.forEach { key(it.key) { NoteSign(it, ink, (15 * k).dp) } }
             if (all.size > show.size) Box(Modifier.size((4 * k).dp).clip(CircleShape).background(ink.copy(alpha = .8f))) }
         Row(Modifier.fillMaxHeight().clickable(remember { MutableInteractionSource() }, null, onClickLabel = quick) { right() }.semantics(mergeDescendants = true) { contentDescription = quick }, Arrangement.spacedBy((7 * k).dp), Alignment.CenterVertically) {
-            if (rememberBlue()) LineIcon("bluetooth", ink, (15 * k).dp); WifiMark(rememberWifi(), ink); if (s.battery in 0..100) BatteryPill(s.battery, s.charging, ink) }
+            Signs(ink, (16.5f * k).dp, blue = rememberBlue()) }
     } }
