@@ -41,7 +41,9 @@ object Entries {
     val pages = listOf("android.settings.WIFI_SETTINGS" to "Wi-Fi", "android.settings.BLUETOOTH_SETTINGS" to "Bluetooth", "android.settings.DISPLAY_SETTINGS" to "display", "android.settings.SOUND_SETTINGS" to "sound", "android.intent.action.POWER_USAGE_SUMMARY" to "battery", "android.settings.INTERNAL_STORAGE_SETTINGS" to "storage")
     fun pageName(a: String) = when (pages.find { it.first == a }?.second) { "display" -> say("Display", "Paparan"); "sound" -> say("Sound", "Bunyi"); "battery" -> say("Battery", "Bateri"); "storage" -> say("Storage", "Storan"); null -> a; else -> pages.first { it.first == a }.second }
     /** As an app, so that the page, the dock, folders, search and the drawer need no rule of their own for it. A pair whose app is gone is left out. */
-    fun asApp(e: Entry, by: Map<String, App>): App? { val one = by[e.a]; val two = by[e.b]; if (e.kind == EntryKind.PAIR && (one == null || two == null)) return null
+    /** The sign each own entry wears, so that it is drawn like the rest of the theme. */
+    val signs = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun asApp(e: Entry, by: Map<String, App>): App? { if (e.kind == EntryKind.PAIR) signs.remove(e.key) else signs[e.key] = if (e.kind == EntryKind.LINK) "globe" else "settings"; val one = by[e.a]; val two = by[e.b]; if (e.kind == EntryKind.PAIR && (one == null || two == null)) return null
         val b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val (hi, lo) = when (e.kind) { EntryKind.PAIR -> 0xFFE9ECF3.toInt() to 0xFFCDD3E0.toInt(); EntryKind.LINK -> 0xFF5E7DFF.toInt() to 0xFF3453E6.toInt(); else -> 0xFF8A93A3.toInt() to 0xFF59616F.toInt() }
         p.shader = android.graphics.LinearGradient(0f, 0f, 0f, 192f, hi, lo, android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 192f, 192f, p); p.shader = null

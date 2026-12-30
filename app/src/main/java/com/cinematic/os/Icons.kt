@@ -75,7 +75,7 @@ class Dress(val picture: ImageBitmap? = null, val sign: String? = null)
 private val PLAIN = Dress()
 @Composable
 fun rememberDress(app: App, /** Without the signs of the collection */ only: Boolean = false): Dress { val kit = LocalKit.current; val c = LocalContext.current; val own = kit.own[app.pkg]
-    val sign = when { own?.startsWith("sign:") == true -> own.drop(5); own != null || only || kit.pack != THEME_PACK -> null; else -> remember(app.real) { signOf(app.real) } }
+    val sign = when { own?.startsWith("sign:") == true -> own.drop(5); own != null || only || kit.pack != THEME_PACK -> null; else -> remember(app.real, app.pkg) { Entries.signs[app.pkg] ?: signOf(app.real) } }
     if (sign != null && sign in SIGNS) return remember(sign) { Dress(sign = sign) }
     if (own == OWN_ICONS || own == null && kit.pack == OWN_ICONS && !only) return remember(app.icon) { Dress(app.icon) }
     val key = when { own != null -> own; kit.pack == THEME_PACK || kit.pack == OWN_ICONS -> null; else -> "for:" + kit.pack + ":" + app.pkg } ?: return PLAIN
