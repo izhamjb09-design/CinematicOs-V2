@@ -445,6 +445,24 @@ look; A=$(pos Contacts); B=$(pos Clock); film fd 16; drag $A $B 1.2; sleep 1; sh
 up2(){ adb shell wm size $2; adb shell wm density $3; sleep 8; adb shell input keyevent HOME; sleep 5; W=${2%x*}; H=${2#*x}; shot $1_1 0; for k in 2 3 4; do adb shell input swipe $((W*8/10)) $((H*6/10)) $((W/10)) $((H*6/10)) 180; sleep 2; shot $1_$k 0; done; adb shell input keyevent HOME; sleep 2; look; xy=$(pos Folder); [ -n "$xy" ] && adb shell input tap $xy; sleep 2; shot $1_f 0; adb shell input keyevent BACK; sleep 1; }
 up2 tab 800x1280 160; up2 tel 1080x2340 420; up2 kecil 720x1560 320
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v210 ]; then
+seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3
+theme(){ press Tetapan 0 3; seek4 "Tema OS" 200; press "$1" 0 6; adb shell input keyevent HOME; sleep 4; }
+adb shell cmd notification post -t "Aiman" satu "Jadi tak" >/dev/null; adb shell cmd notification post -t "Mesyuarat" dua "2 petang" >/dev/null
+press Tetapan 0 3; seek4 "Home Normal atau Cinematic|Skrin Utama" 200; press "Home Normal" 0 6; adb shell input keyevent HOME; sleep 4; alive normal; shot o_home 0
+for z in "One UI 8:one" "Nothing OS:not" "iOS 27:ios" "CinematicOS Original:ori"; do n=${z%%:*}; k=${z##*:}; theme "$n"; shot ${k}_home 0; alive $k
+adb shell input swipe 1100 5 1100 300 300; sleep 3; shot ${k}_quick 0; [ $k = one ] && { press "Semua kelantangan" 0 2; shot one_vol 0; adb shell input keyevent BACK; sleep 1; }; adb shell input keyevent BACK; sleep 2; adb shell input swipe 100 5 100 300 300; sleep 3; shot ${k}_note 0; adb shell input keyevent BACK; sleep 2
+if [ $k = one ] || [ $k = not ]; then press "Semua app" 0 3; shot ${k}_laci 0; adb shell input keyevent HOME; sleep 2; fi
+press Calendar 0 4; adb shell input keyevent HOME; sleep 4
+adb shell input motionevent DOWN 640 795; for y in 740 680 620 560; do adb shell input motionevent MOVE 640 $y; done; sleep 1; adb shell input motionevent UP 640 560; sleep 3; shot ${k}_recent 0; adb shell input keyevent HOME; sleep 2; done
+theme "Nothing OS"; press Tetapan 0 3; seek4 "Studio Ikon" 200; shot ikon 1; adb shell input swipe 900 650 900 200 400; adb shell input swipe 900 650 900 200 400; shot ikon2 1; look; xy=$(pos "Netflix"); [ -n "$xy" ] && adb shell input tap $xy; sleep 3; shot ikon3 0; press "game" 0 3; shot ikon4 0; press Dok 0 2; seek4 "Dok" 200; press "Kiri" 0 2; shot dok 0; adb shell input keyevent HOME; sleep 3; shot not_left 0
+theme "One UI 8"; shot one_after 0; press Tetapan 0 3; seek4 "Kertas dinding dan gaya" 200; shot kertas 1; theme "Nothing OS"; shot not_again 0
+for q in 1 2 3; do for n in "One UI 8" "iOS 27" "Nothing OS" "CinematicOS Original"; do press Tetapan 0 2; seek4 "Tema OS" 200; press "$n" 0 2; done; done; alive switching; adb shell dumpsys meminfo $P | grep -m1 TOTAL | sed 's/^/LQ note /'
+theme "One UI 8"; press Tetapan 0 3; seek4 "Tema OS" 200; seek4 "Cerah atau gelap" 900; press "Cerah" 0 4; adb shell input keyevent HOME; sleep 4; shot one_light 0
+adb shell wm size 1080x2340; adb shell wm density 440; sleep 12; adb shell input keyevent HOME; sleep 6; shot tel_one 0; adb shell input swipe 980 5 980 900 300; sleep 3; shot tel_quick 0; adb shell input keyevent BACK; sleep 2; adb shell wm size 1280x800; adb shell wm density 160; sleep 10; adb shell input keyevent HOME; sleep 4; theme "Nothing OS"; adb shell wm size 1080x2340; adb shell wm density 440; sleep 12; adb shell input keyevent HOME; sleep 6; shot tel_not 0; alive end
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v9y ]; then
 seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
 alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
