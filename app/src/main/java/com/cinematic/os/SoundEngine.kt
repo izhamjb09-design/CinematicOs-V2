@@ -61,11 +61,13 @@ object SoundEngine {
     private fun sound(id: Int, loud: Float) { val p = pool ?: return; if (stream != 0) p.stop(stream); stream = p.play(id, loud, loud, 1, 0, 1f); if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "${ids.entries.find { it.value == id }?.key} stream=$stream loud=%.3f after=${SystemClock.uptimeMillis() - asked}ms".format(loud)) }
     /** For tests only: what was sounded, when the tag is switched on over adb. */
     private const val TAG = "CinematicSound"; private var asked = 0L
+    /** While a sound is tried, the press on its name stays silent. */
+    private var tried = -1000L
 
     private var soft: Runnable? = null
     /** Sounds at once, or not at all: when it is switched off, the tablet is silent, or it belongs to an action that already sounds. */
     fun play(fx: Fx) { if (!config.on || pool == null || Opening.act != Act.NONE && fx != Fx.THEME) return
-        val now = SystemClock.uptimeMillis(); asked = now; ask(now); if (quiet) return; val loud = config.loud(fx, music); if (loud <= 0f) return
+        val now = SystemClock.uptimeMillis(); if (now - tried < 400) return; asked = now; ask(now); if (quiet) return; val loud = config.loud(fx, music); if (loud <= 0f) return
         soft?.let { main.removeCallbacks(it); soft = null }
         // A plain touch waits a frame or two: when it opens something, only that is heard
         if (fx.weight == 0) { val r = Runnable { soft = null; fire(fx, loud) }; soft = r; main.postDelayed(r, 24) } else fire(fx, loud) }
@@ -79,7 +81,7 @@ object SoundEngine {
     /** Why nothing would be heard now, or null. */
     fun silent(): Boolean { quietAt = 0L; ask(SystemClock.uptimeMillis()); return quiet || runCatching { audio.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0 }.getOrDefault(false) }
     /** Lets one sound of any set be heard. Only on a press. */
-    fun preview(s: Int, fx: Fx) { val p = pool ?: return; soft?.let(main::removeCallbacks); soft = null; if (silent()) return; wantLoud = tryLoud(); val key = "$s/${fx.file}"; val id = ids[key]; if (id != null && id in ready) sound(id, tryLoud()) else if (id != null && id != 0) wanted = id else { wanting = key; load(p, s, fx) } }
+    fun preview(s: Int, fx: Fx) { val p = pool ?: return; soft?.let(main::removeCallbacks); soft = null; tried = SystemClock.uptimeMillis(); asked = tried; if (silent()) return; wantLoud = tryLoud(); val key = "$s/${fx.file}"; val id = ids[key]; if (id != null && id in ready) sound(id, tryLoud()) else if (id != null && id != 0) wanted = id else { wanting = key; load(p, s, fx) } }
     /** Sounds of other sets that were only tried leave the memory again. */
     fun tidy() { forget { !it.startsWith("$set/") } }
 }
