@@ -76,7 +76,8 @@ fun ChargeRing(part: Int, size: Dp, ink: Color) { val l = Charging.look; val (a,
 
 /** In: ring, sign, number, glow. Out: glow first, then the rest. One of them at a time. */
 private class ChargeStage { val body = Animatable(0f); val sign = Animatable(0f); val number = Animatable(0f); val glow = Animatable(0f); private val soft = CubicBezierEasing(.2f, .8f, .2f, 1f)
-    suspend fun enter(speed: Int, calm: Boolean) = kotlinx.coroutines.coroutineScope { val k = 100f / speed; fun t(ms: Int, wait: Int) = tween<Float>((ms * k).toInt(), (wait * k).toInt(), soft); if (calm) { listOf(sign, number, glow).forEach { it.snapTo(1f) }; body.animateTo(1f, tween(200)) } else { launch { body.animateTo(1f, t(700, 0)) }; launch { sign.animateTo(1f, t(520, 380)) }; launch { number.animateTo(1f, t(560, 560)) }; launch { glow.animateTo(1f, t(900, 760)) } } }
+    suspend fun enter(speed: Int, calm: Boolean) = kotlinx.coroutines.coroutineScope { val k = 100f / speed; fun t(ms: Int, wait: Int): TweenSpec<Float> { return tween((ms * k).toInt(), (wait * k).toInt(), soft) }
+        if (calm) { listOf(sign, number, glow).forEach { it.snapTo(1f) }; body.animateTo(1f, tween(200)) } else { launch { body.animateTo(1f, t(700, 0)) }; launch { sign.animateTo(1f, t(520, 380)) }; launch { number.animateTo(1f, t(560, 560)) }; launch { glow.animateTo(1f, t(900, 760)) } } }
     suspend fun leave(speed: Int, calm: Boolean) = kotlinx.coroutines.coroutineScope { val k = 100f / speed; if (calm) body.animateTo(0f, tween(180)) else { launch { glow.animateTo(0f, tween((280 * k).toInt())) }; body.animateTo(0f, tween((420 * k).toInt(), (100 * k).toInt(), FastOutLinearInEasing)) } }
     suspend fun zero() { body.snapTo(0f); sign.snapTo(0f); number.snapTo(0f); glow.snapTo(0f) } }
 
