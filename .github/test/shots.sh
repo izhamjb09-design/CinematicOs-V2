@@ -531,12 +531,12 @@ word(){ adb shell input text "$(echo "$1" | sed 's/ /%s/g')"; sleep 1; adb shell
 ask9(){ adb shell input keyevent HOME; sleep 2; adb shell input tap ${BX:-640} ${BY:-740}; sleep 2; adb shell input tap 600 750; sleep 2; word "$2"; sleep 2; adb shell input keyevent 111; sleep 1; shot $1 0; }
 pic(){ adb exec-out cat /sdcard/$1.png > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_$2 $(base64 -w0 /tmp/s.jpg)"; }
 adb shell appops set $P GET_USAGE_STATS allow
-T=$(adb shell getevent -pl 2>/dev/null | tr -d '\r' | awk '/add device/{d=$NF} /name:.*multi_touch_1"/{print d; exit}'); echo "LQ note touch $T"
-two(){ adb shell "for a in '3 47 0' '3 57 11' '3 53 13000' '3 54 13000' '3 47 1' '3 57 12' '3 53 19000' '3 54 13000' '1 330 1' '0 0 0'; do sendevent $T \$a; done; sleep 1; for a in '3 47 0' '3 57 4294967295' '3 47 1' '3 57 4294967295' '1 330 0' '0 0 0'; do sendevent $T \$a; done"; sleep 2; }
-enter9; shot y_bilik 0; two; shot y_dua 0; sleep 13; ask9 y_filem "nok tengok filem"; sleep 3; shot y_filem2 0; ask9 y_harian "mod harian"; ask9 y_ajar "ajar lena maksudnya tutup aircond"; sleep 1; ask9 y_lena "lena"
-for r in 1 2; do away; adb shell "input keyevent 187; screencap -p /sdcard/q1.png; screencap -p /sdcard/q2.png; screencap -p /sdcard/q3.png"; sleep 2; shot yrec${r}_akhir 0; for q in 1 2 3; do pic q$q yrec${r}_$q; done; adb shell input keyevent BACK; sleep 2; done
-st "normal_home=on=1" "liquid_glass=${G}cinematic_original"; enter9; home; home; shot y_normal 0; two; shot y_normal2 0; word "bateri berapa"; sleep 1; shot y_normal3 0
-adb shell wm size 1080x2280; adb shell wm density 420; st "normal_home=on=0" "liquid_glass=${G}cinematic_original"; adb shell input swipe 540 1140 540 1140 1500; sleep 4; adb shell input keyevent BACK; home; shot y_tel 0; alive y9
+T=$(adb shell getevent -pl 2>/dev/null | tr -d '\r' | awk '/add device/{d=$NF} /name:.*multi_touch_1"/{print d; exit}'); echo "LQ note touch $T"; adb shell getevent -pl $T | tr -d '\r' | sed 's/^/LQ note /' | head -30
+ev(){ adb shell "for a in $*; do sendevent $T \$(echo \$a | tr _ ' '); done"; }
+one(){ ev 3_47_0 3_57_11 3_53_$1 3_54_$2 3_58_1024 3_48_30 0_0_0; sleep 0.1; ev 3_47_0 3_58_0 3_57_4294967295 0_0_0; sleep 2; }
+two(){ ev 3_47_0 3_57_11 3_53_$1 3_54_$2 3_58_1024 3_48_30 3_47_1 3_57_12 3_53_$3 3_54_$4 3_58_1024 3_48_30 0_0_0; sleep 0.4; echo "LQ note down $(adb shell dumpsys input | grep -iE 'pointerCount|TouchingPointers|touching' | head -4 | tr '\n' ' ' | cut -c1-300)"; sleep 1; ev 3_47_0 3_58_0 3_57_4294967295 3_47_1 3_58_0 3_57_4294967295 0_0_0; sleep 2; }
+enter9; one 16384 30300; shot x_satu 0; home; sleep 1; two 13000 13000 19000 13000; shot x_dua 0; sleep 13; adb shell input tap 1158 35; sleep 3; adb shell input text zane; sleep 2; shot x_cari 0; adb shell input keyevent BACK; adb shell input keyevent BACK
+st "normal_home=on=1" "liquid_glass=${G}cinematic_original"; enter9; home; home; two 13000 25000 19000 25000; shot x_normal 0; adb shell input text "bateri%sberapa"; adb shell input tap 985 750; sleep 2; shot x_normal2 0; alive x
 adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9tetap ]; then
 D=/data/data/$P/files/datastore/settings.preferences_pb
