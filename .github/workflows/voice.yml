@@ -11,6 +11,9 @@ jobs:
           curl -sL $H/api/models/$M | python3 -c "import json,sys; d=json.load(sys.stdin); print('REV',d['sha'],d.get('cardData',{}).get('license'),d.get('gated')); [print('FILE',s['rfilename']) for s in d['siblings']]"
           for m in 160ms 320ms 640ms; do mkdir -p m/$m; for f in $(curl -sL $H/api/models/$M/tree/main/streaming/$m | python3 -c "import json,sys; [print(x['path']) for x in json.load(sys.stdin)]"); do curl -sfL $H/$M/resolve/main/$f -o m/$m/$(basename $f); done; ls -l m/$m; sha256sum m/$m/*; done
           curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar -o a.aar; sha256sum a.aar; unzip -l a.aar
-          curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-id_ID-news_tts-medium.tar.bz2 | tar xj; ls
-          set +e; mkdir -p w; i=0; while read -r l; do i=$((i+1)); n=$(printf %02d $i)_$(echo $l | tr ' ' -); espeak-ng -v ms -s 135 -w w/${n}_ms.wav "$l"; espeak-ng -v en-us -s 135 -w w/${n}_en.wav "$l"; V=vits-piper-id_ID-news_tts-medium; python3 .github/voice/tts.py $V "$l" w/${n}_id.wav; done < .github/voice/say.txt
-          ls -l w | head -60; for m in 320ms 640ms; do echo "MODEL $m"; python3 .github/voice/try.py m/$m w; done
+          set +e; Z=$H/willwade/mms-tts-multilingual-models-onnx/resolve/main/zlm; mkdir -p zlm w; for f in model.onnx tokens.txt; do curl -sfL $Z/$f -o zlm/$f; done; ls -l zlm
+          curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium.tar.bz2 | tar xj; ls -d vits*
+          sudo apt-get install -yq ffmpeg >/dev/null 2>&1; curl -sfL $H/datasets/huseinzol05/malaya-speech-stt-test-set/resolve/main/test.mp3 -o r1.mp3; curl -sfL https://github.com/mesolitica/malaya-speech/raw/master/speech/assembly.mp3 -o r2.mp3; for i in 1 2; do ffmpeg -loglevel error -y -i r$i.mp3 -t 20 -ar 16000 -ac 1 w/00_real$i.wav; done
+          python3 .github/voice/tts.py; ls w | wc -l
+          mkdir -p m/full; for f in encoder decoder joiner; do curl -sfL $H/$M/resolve/main/$f.int8.onnx -o m/full/$f.int8.onnx; done; curl -sfL $H/$M/resolve/main/tokens.txt -o m/full/tokens.txt; sha256sum m/full/*; ls -l m/full
+          for m in 320ms 640ms full; do echo "MODEL $m"; python3 .github/voice/try.py m/$m w; done
