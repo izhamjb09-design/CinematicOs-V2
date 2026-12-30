@@ -215,6 +215,8 @@ class MainActivity : ComponentActivity() {
         CinematicPerformanceEngine.holder("icons") { if (it > 0) vm.trim() }
         lastMode = resources.configuration.uiMode
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The page also uses the strip beside the camera, where the bar with the clock lies
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         // The gesture line lies on the launcher's own picture
         @Suppress("DEPRECATION") run { window.navigationBarColor = android.graphics.Color.TRANSPARENT; window.statusBarColor = android.graphics.Color.TRANSPARENT }
         // The bar at the top is asked for and hidden again when it is pulled; without this the window would paint it black for that moment
@@ -351,7 +353,7 @@ class MainActivity : ComponentActivity() {
         val apps by vm.apps.collectAsState()
         val prefs by vm.prefs.collectAsState()
         // The Normal Home belongs to the iOS theme. It is the page the Home key leads to; the Cinematic Home then opens from its dock
-        val normal = prefs.normal.on && LocalLook.current.skin == Skin.IOS; val root = if (normal) "Normal" else "Home"
+        val normal = prefs.normal.on && LocalLook.current.skin in NORMAL_SKINS; val root = if (normal) "Normal" else "Home"
         remember(normal) { if (normal) vm.tab.value = "Normal" else if (vm.tab.value == "Normal") vm.tab.value = "Home"; 0 }
         var tab by vm.tab
         SideEffect { Opening.plain(this, normal) }
@@ -486,6 +488,9 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize().hearsTouch().nestedScroll(MotionEngine).holdUp(!switcher) { switcher = true }.watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
 
+        // One bar at the top on phones and on the Normal Home. The Cinematic Home of a tablet keeps its own signs
+        val plan = rememberTop(); val barred = !studio && (onNormal || resources.configuration.smallestScreenWidthDp < 600); val floats = look.skin == Skin.ONEUI
+        CompositionLocalProvider(LocalTop provides if (barred) plan.high.dp else 0.dp) {
         Wallpaper(prefs.wall)
         // The theme shade sits under the live layers so they stay visible
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
@@ -530,9 +535,9 @@ class MainActivity : ComponentActivity() {
         // The blurred wallpaper for all glass on this page. Films, songs and the Kids page change behind it, so there the glass is only thinner
         val paperNow = when (tab) { "Home" -> (if (isRoom(look.home)) look.bed else look.home).takeIf { mods.room }; "Apps", "Gaming", "Normal" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
         val soft = if (look.classic || paperNow == null) null else if (isRoom(paperNow)) roomSoft(paperNow) else rememberSoft(paperNow, dim); SideEffect { softNow.value = soft }
-        CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - sheet.open }.standsBack(!calm).windowInsetsPadding(WindowInsets.displayCutout)) {
+        CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open }.standsBack(!calm).underTop()) {
             if (tab == "Normal") NormalHome(prefs.normal, shown, facts, widgets, prefs.city, widget, vm.homes.intValue, { vm.homeFrom }, saveWidgets, { widget = it }, { a -> groupOf(a.category, prefs.isGame(a), prefs.isVideo(a), a.real in music) },
-                NormalTools({ n -> vm.update(NORMAL) { n.encode() } }, ::open, { tab = "Home" }, { openSettings("main") }, { picker = "search" }, { openControls() }, { openAlerts() }, { a -> deeds(a, prefs) }, { gallery = "all" }), Modifier.weight(1f))
+                NormalTools({ n -> vm.update(NORMAL) { n.encode() } }, ::open, { tab = "Home" }, { openSettings("main") }, { picker = "search" }, { openControls() }, { openAlerts() }, { a -> deeds(a, prefs) }, { gallery = "all" }, prefs.recent), Modifier.weight(1f))
             else Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
             TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)
@@ -693,7 +698,7 @@ class MainActivity : ComponentActivity() {
         }
         AnimatedVisibility(switcher, enter = fadeIn(tween(200)), exit = fadeOut(tween(170))) {
             BackHandler { switcher = false }
-            PanelTheme { RecentApps(shown, prefs.recent, vp.num("tasks.depth", 50), softNow.value, { switcher = false; open(it) }) { switcher = false } }
+            PanelTheme { RecentApps(shown, prefs.recent, vp.num("tasks.depth", 50), softNow.value, prefs.normal.dock.filter { !it.startsWith("@") }.ifEmpty { prefs.pinned.toList() }, { switcher = false; open(it) }) { switcher = false } }
         }
         AnimatedVisibility(center, enter = windowEnter(vp, perf.level == AnimLevel.LOW), exit = windowExit(vp, perf.level == AnimLevel.LOW)) {
             PanelTheme { VisualCenter(vp, prefs.wall, prefs.city, { value -> vm.update(VP) { value } }, vm::setCity,
@@ -796,10 +801,12 @@ class MainActivity : ComponentActivity() {
             detectVerticalDragGestures(onDragStart = { pull = 0f; pullX = it.x },
                 onDragEnd = { if (menu.isEmpty()) when (EdgeRule.side(edgeLevel, pullX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> swiped(true); Side.RIGHT -> swiped(false); null -> {} } }) { _, dy -> pull += dy }
         })
-        if (sheet.side != null) CompositionLocalProvider(LocalSharp provides sharp) { PanelTheme { if (sheet.side == Side.RIGHT) ControlCenter(sheet, soft, cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true }, { openAlerts() }, { connect = true }, { timerOpen = true }) { sheet.shut() }
+        if (barred && !switcher && gallery.isEmpty() && !SongNow.full && !connect && !system && !center && widget < 0 && Opening.act == Act.NONE) TopLine(plan, MaterialTheme.colorScheme.onBackground, { if (menu.isEmpty()) openAlerts() }, { if (menu.isEmpty()) openControls() }, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open })
+        if (sheet.side != null) CompositionLocalProvider(LocalSharp provides sharp) { PanelTheme { if (sheet.side == Side.RIGHT) ControlCenter(sheet, soft, cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true }, { openAlerts() }, { connect = true }, { timerOpen = true }, { picker = "search" }) { sheet.shut() }
             else NotificationShade(sheet, soft, cc, screen, { c -> vm.update(SYS) { c.encode() } }, ::openSettings) { sheet.shut() } } }
         if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Stopwatch(true) } } } }
         Screensaver(if (SongNow.full && SongNow.playing) 0 else prefs.saverMin, prefs.saverStyle, prefs.chargeClock == 1, prefs.wall, { lastTouch }) { lastTouch = System.currentTimeMillis() }
+        }
         }
         }
         } }

@@ -96,6 +96,7 @@ private fun DrawScope.behind(g: Glass, at: Offset, zoom: Float) {
 /** Clear glass: the blurred launcher behind it, bent at the rim, with a light edge. */
 @Composable
 fun Modifier.glassPane(radius: Dp): Modifier {
+    if (LocalPanelCards.current) return clip(RoundedCornerShape(radius)).background(Color.White.copy(alpha = .11f))
     if (LocalLook.current.skin.let { it == Skin.ONEUI || it == Skin.NOTHING }) return crystal(radius / Radius.part, Tone.DARK)
     if (LocalSharp.current != null || LocalBehind.current != null) return crystal(radius / Radius.part, Tone.DARK, GlassKind.CLEAR.takeIf { LocalLook.current.kind == GlassKind.CLEAR })
     val g = LocalGlass.current

@@ -95,13 +95,13 @@ fun PanelSheet(sheet: Sheet, layout: CcLayout, screen: ImageBitmap?, soft: Image
     // Android keeps the strip of its hidden navigation bar to itself, so nothing to press may lie there
     val foot = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
     val size = androidx.compose.ui.platform.LocalConfiguration.current; val u = phoneSize().let { k -> panelUnit((size.screenWidthDp / k).dp, (size.screenHeightDp / k).dp) }
-    val perf = LocalPerf.current
+    val perf = LocalPerf.current; val one = LocalLook.current.skin == Skin.ONEUI
     val picture = rememberUpdatedState(screen)
     val place = remember { mutableStateOf<LayoutCoordinates?>(null) }
     val glass = remember(layout.quality, layout.opacity, u, perf.level, perf.glass) { Glass(if (perf.level == AnimLevel.LOW || !perf.glass) GlassQuality.LITE else layout.quality, layout.opacity, picture, place, u) }
     CompositionLocalProvider(LocalGlass provides glass, LocalPanelFoot provides foot, LocalLook provides LocalLook.current.let { l -> remember(l) { l.copy(shadow = 0) } }, LocalBehind provides soft.takeIf { glass.quality != GlassQuality.LITE }) {
         Box(Modifier.fillMaxSize().onGloballyPositioned { glass.root = it }.drawBehind { drawRect(Color.Black.copy(alpha = .24f * sheet.open)) }.clickable(remember { MutableInteractionSource() }, null) { back() }.pullsSheet(sheet)
-            .windowInsetsPadding(WindowInsets.displayCutout).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = maxOf(foot, 12.dp)).graphicsLayer { translationY = (sheet.open - 1f) * 60.dp.toPx() }) { BoxWithConstraints(Modifier.fillMaxSize()) { content(glass) } }
+            .underTop().padding(start = if (one) 8.dp else 16.dp, end = if (one) 8.dp else 16.dp, top = if (LocalTop.current > 0.dp) 4.dp else 16.dp, bottom = maxOf(foot, 12.dp)).graphicsLayer { translationY = (sheet.open - 1f) * 60.dp.toPx() }) { BoxWithConstraints(Modifier.fillMaxSize()) { content(glass) } }
     }
 }
 const val PANEL_PAPER = "mocha"

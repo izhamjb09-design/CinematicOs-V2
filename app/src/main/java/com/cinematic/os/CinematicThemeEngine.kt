@@ -35,7 +35,7 @@ object CinematicThemeEngine {
     var now by mutableStateOf(Skin.ORIGINAL); private set
     private var words: FontFamily? = null; private var heads: FontFamily? = null
     /** Letters are read once for each identity. */
-    fun wear(c: Context, skin: Skin) { if (skin == now && (skin == Skin.ORIGINAL || words != null || skin == Skin.ONEUI)) return
+    fun wear(c: Context, skin: Skin) { EdgeRule.split = if (skin == Skin.ONEUI) .66f else .5f; if (skin == now && (skin == Skin.ORIGINAL || words != null || skin == Skin.ONEUI)) return
         words = if (skin == Skin.IOS || skin == Skin.NOTHING) OwnFonts.of(c, "Inter", 460) else null; heads = when (skin) { Skin.NOTHING -> OwnFonts.of(c, "Doto", 900); Skin.IOS -> OwnFonts.of(c, "Inter", 680); else -> null }; now = skin }
     val plain get() = now == Skin.ORIGINAL
     /** The dotted letters of Nothing OS, for large words and numbers only: small ones would be hard to read. */
@@ -45,41 +45,41 @@ object CinematicThemeEngine {
 
     @Composable
     fun scheme(skin: Skin, bright: Boolean): ColorScheme { val main = accent(skin, bright)
-        val base = if (bright) lightColorScheme(primary = main, background = when (skin) { Skin.ONEUI -> Color(0xFFF2F5FA); Skin.NOTHING -> Color(0xFFF0F0F0); else -> Color(0xFFF2F2F7) }, onBackground = Color(0xFF15181F), onSurface = Color(0xFF15181F))
-            else darkColorScheme(primary = main, background = when (skin) { Skin.ONEUI -> Color(0xFF070C17); Skin.NOTHING -> Color.Black; else -> Color(0xFF0A0C15) })
+        val base = if (bright) lightColorScheme(primary = main, background = when (skin) { Skin.ONEUI -> One.ground(true); Skin.NOTHING -> Color(0xFFF0F0F0); else -> Color(0xFFF2F2F7) }, onBackground = Color(0xFF15181F), onSurface = Color(0xFF15181F))
+            else darkColorScheme(primary = main, background = when (skin) { Skin.ONEUI -> One.ground(false); Skin.NOTHING -> Color.Black; else -> Color(0xFF0A0C15) })
         return base.calm(ground(skin, bright)).copy(onPrimary = Color.White) }
-    fun accent(skin: Skin, bright: Boolean) = when (skin) { Skin.ONEUI -> if (bright) Color(0xFF1C69E8) else Color(0xFF5C9AFF); Skin.NOTHING -> Color(0xFFD81921); else -> if (bright) Color(0xFF007AFF) else Color(0xFF2F93FF) }
-    fun ground(skin: Skin, bright: Boolean) = when (skin) { Skin.ONEUI -> if (bright) Color(0xFFDCE8FC) else Color(0xFF16305F); Skin.NOTHING -> if (bright) Color(0xFFF0F0F0) else Color.Black; else -> if (bright) Color(0xFFE4E7F8) else Color(0xFF232A5C) }
+    fun accent(skin: Skin, bright: Boolean) = when (skin) { Skin.ONEUI -> if (bright) Color(0xFF387AFF) else One.on; Skin.NOTHING -> Color(0xFFD81921); else -> if (bright) Color(0xFF007AFF) else Color(0xFF2F93FF) }
+    fun ground(skin: Skin, bright: Boolean) = when (skin) { Skin.ONEUI -> if (bright) Color(0xFFE9E9EE) else Color(0xFF1E1E22); Skin.NOTHING -> if (bright) Color(0xFFF0F0F0) else Color.Black; else -> if (bright) Color(0xFFE4E7F8) else Color(0xFF232A5C) }
     /** Accent, middle and deep tone for modules and glass. Null leaves them to the colours of the theme. */
     fun tint(light: Boolean): Tint? = if (now != Skin.NOTHING) null else Tint(light, if (light) Color(0xFF111111) else Color.White, if (light) Color(0xFFC9141C) else Color(0xFFFF4A50), Color(0xFFD81921), Color(0xFF9E1218))
 
     // ---- Panels ----
 
     /** Ground of a control that is on, and the mark on it. */
-    val face get() = when (now) { Skin.ONEUI -> Color(0xFF3E7DF6); Skin.NOTHING -> Color(0xFFD81921); else -> Color.White }
+    val face get() = when (now) { Skin.ONEUI -> One.on; Skin.NOTHING -> Color(0xFFD81921); else -> Color.White }
     val faceInk get() = when (now) { Skin.ORIGINAL -> Color(0xFF1D5FC4); Skin.IOS -> Color(0xFF0A6BE0); else -> Color.White }
-    val link get() = when (now) { Skin.NOTHING -> Color(0xFFD81921); Skin.IOS -> Color(0xFF0A84FF); Skin.ONEUI -> Color(0xFF3E7DF6); else -> Color(0xFF2F7BEA) }
+    val link get() = when (now) { Skin.NOTHING -> Color(0xFFD81921); Skin.IOS -> Color(0xFF0A84FF); Skin.ONEUI -> One.on; else -> Color(0xFF2F7BEA) }
     /** Ground of a round control that is on, on dark and on light panes. */
     fun lamp(light: Boolean) = if (now == Skin.IOS && light) Color(0xFF007AFF) else face
     /** Ground of a list or a card that opens over something else, and its chosen line. */
-    fun menu(light: Boolean): Color = when (now) { Skin.ONEUI -> if (light) Color(0xFFF7FAFF) else Color(0xFF1A2742); Skin.NOTHING -> if (light) Color.White else Color(0xFF0B0B0B); Skin.IOS -> if (light) Color(0xF5F6F6FB) else Color(0xF524253A); else -> if (light) Color(0xFCF6F3F1) else Color(0xFB1D2030) }
+    fun menu(light: Boolean): Color = when (now) { Skin.ONEUI -> if (light) Color(0xFFFCFCFE) else Color(0xFF2A2A2E); Skin.NOTHING -> if (light) Color.White else Color(0xFF0B0B0B); Skin.IOS -> if (light) Color(0xF5F6F6FB) else Color(0xF524253A); else -> if (light) Color(0xFCF6F3F1) else Color(0xFB1D2030) }
     fun chosen(ink: Color): Color = if (plain) ink.copy(alpha = .16f) else if (now == Skin.IOS) Color(0xFF0A84FF) else face
     /** What a standing bar is filled with, and the mark that lies on the filling. */
-    val fill get() = if (now == Skin.ONEUI) Color(0xFF6BA2FF) else Color.White.copy(alpha = .95f)
-    val fillInk get() = if (now == Skin.ONEUI) Color(0xFF0E1E3D) else if (now == Skin.NOTHING) Color.Black else Color(0xFF5A606E)
+    val fill get() = if (now == Skin.ONEUI) Color.White else Color.White.copy(alpha = .95f)
+    val fillInk get() = if (now == Skin.ONEUI) Color(0xFF17171A) else if (now == Skin.NOTHING) Color.Black else Color(0xFF5A606E)
     /** The mark of the chosen tab. Null keeps the launcher's own. */
-    val mark get() = when (now) { Skin.ONEUI -> Color(0xFF3E7DF6); Skin.NOTHING -> Color(0xFFD81921); else -> null }
+    val mark get() = when (now) { Skin.ONEUI -> One.on; Skin.NOTHING -> Color(0xFFD81921); else -> null }
     /** Something that is fine or charging. */
-    val good get() = when (now) { Skin.ONEUI -> Color(0xFF4C8DFF); Skin.NOTHING -> Color.White; else -> Color(0xFF34C759) }
+    val good get() = when (now) { Skin.ONEUI -> Color(0xFF1FAE5B); Skin.NOTHING -> Color.White; else -> Color(0xFF34C759) }
     /** The part of a line that has been passed: a song, the volume. */
-    val passed get() = when (now) { Skin.ONEUI -> Color(0xFF6BA2FF); Skin.NOTHING -> Color(0xFFFF3B40); else -> Color.White }
+    val passed get() = when (now) { Skin.ONEUI -> Color.White; Skin.NOTHING -> Color(0xFFFF3B40); else -> Color.White }
     /** Mark on the round Play button. */
     val playInk get() = if (now == Skin.ONEUI || now == Skin.NOTHING) Color.White else Color(0xFF15171C)
     /** Ground of the player and of its control bar. Null keeps the launcher's own glass; iOS has clear glass there. */
-    val stage: Color? get() = when (now) { Skin.ONEUI -> Color(0xDB16233F); Skin.NOTHING -> Color(0xF00B0B0B); else -> null }
+    val stage: Color? get() = when (now) { Skin.ONEUI -> Color(0xDB1C1C20); Skin.NOTHING -> Color(0xF00B0B0B); else -> null }
     val stageLine get() = when (now) { Skin.ONEUI -> Color(0x17FFFFFF); Skin.NOTHING -> Color(0x57FFFFFF); else -> Color(0x57FFFFFF) }
     /** Laid over the moving picture of a song, so that it takes the light of the identity. */
-    fun DrawScope.overSong() { when (now) { Skin.ONEUI -> drawRect(Brush.linearGradient(listOf(Color(0xB3204E9E), Color(0xC20C1C3D), Color(0xB31B4691)))); Skin.NOTHING -> { drawRect(Color(0xB3000000)); val s = 22.dp.toPx(); val all = ArrayList<Offset>(); var y = s / 2; while (y < size.height) { var x = s / 2; while (x < size.width) { all += Offset(x, y); x += s }; y += s }; drawPoints(all, PointMode.Points, Color(0x24FFFFFF), 2.2.dp.toPx(), StrokeCap.Round) }; else -> {} } }
+    fun DrawScope.overSong() { when (now) { Skin.ONEUI -> drawRect(Brush.linearGradient(listOf(Color(0x99000000), Color(0xB3000000), Color(0x99000000)))); Skin.NOTHING -> { drawRect(Color(0xB3000000)); val s = 22.dp.toPx(); val all = ArrayList<Offset>(); var y = s / 2; while (y < size.height) { var x = s / 2; while (x < size.width) { all += Offset(x, y); x += s }; y += s }; drawPoints(all, PointMode.Points, Color(0x24FFFFFF), 2.2.dp.toPx(), StrokeCap.Round) }; else -> {} } }
     val switchOn get() = if (now == Skin.IOS) Color(0xFF34C759) else null
     /** Pictures and icons of other apps lose their colours in Nothing OS. */
     val grey: ColorFilter? get() = if (now == Skin.NOTHING) GREY else null
@@ -113,8 +113,9 @@ object CinematicThemeEngine {
 fun DrawScope.skinPaper(id: String, light: Boolean) { val w = size.width; val h = size.height
     fun spot(c: Color, x: Float, y: Float, r: Float) = drawRect(Brush.radialGradient(listOf(c, Color.Transparent), Offset(w * x, h * y), maxOf(w, h) * r))
     when (id) {
-        "oneui" -> { drawRect(if (light) Color(0xFFE6EEFC) else Color(0xFF0A1836)); spot(if (light) Color(0xFFB4D0FF) else Color(0xFF2E6BDD), .88f, .02f, .62f); spot(if (light) Color(0xFFCFE4FF) else Color(0xFF1C479C), .02f, .98f, .6f); spot(if (light) Color(0xFFF7FAFF) else Color(0xFF17397E), .42f, .38f, .34f)
-            val p = Path().apply { moveTo(-w * .05f, h * .78f); cubicTo(w * .3f, h * .45f, w * .55f, h * 1.02f, w * 1.05f, h * .5f); lineTo(w * 1.05f, h * 1.1f); lineTo(-w * .05f, h * 1.1f); close() }; drawPath(p, Brush.linearGradient(listOf(Color(if (light) 0x66FFFFFF else 0x333F83F5), Color.Transparent), Offset(0f, h * .45f), Offset(w, h))) }
+        "oneui" -> { drawRect(Brush.linearGradient(if (light) listOf(Color(0xFFCFE0FB), Color(0xFFAFCBFA), Color(0xFFD5DDF6)) else listOf(Color(0xFF365FA8), Color(0xFF2347A6), Color(0xFF162C78)), Offset.Zero, Offset(w, h)))
+            spot(if (light) Color(0xFFFBF1CF) else Color(0xFFB5A67C), .8f, .04f, .46f); spot(if (light) Color(0xFF9CBDFB) else Color(0xFF1740B8), .12f, 1f, .6f)
+            val r = maxOf(w, h) * .4f; val m = Offset(w * .78f, h * .34f + r); drawCircle(Brush.linearGradient(listOf(Color(if (light) 0x8CFFFFFF else 0x3DFFFFFF), Color.Transparent), Offset(m.x - r, m.y - r), Offset(m.x + r * .5f, m.y + r * .6f)), r, m) }
         "dots" -> { drawRect(if (light) Color(0xFFF0F0F0) else Color.Black); val s = 22.dp.toPx(); val r = 1.1.dp.toPx(); val c = if (light) Color(0x24000000) else Color(0x24FFFFFF); val all = ArrayList<Offset>(); var y = s / 2; while (y < h) { var x = s / 2; while (x < w) { all += Offset(x, y); x += s }; y += s }; drawPoints(all, PointMode.Points, c, r * 2, StrokeCap.Round); drawCircle(Color(0xFFD81921), r * 2.6f, Offset((w * .93f / s).toInt() * s + s / 2, (h * .1f / s).toInt() * s + s / 2)) }
         else -> { drawRect(if (light) Color(0xFFE8EBFA) else Color(0xFF10132E)); spot(if (light) Color(0xFFBFD0FF) else Color(0xFF3D63E8), .12f, .1f, .55f); spot(if (light) Color(0xFFE3C6FA) else Color(0xFF8A4FD8), .92f, .3f, .5f); spot(if (light) Color(0xFFC9ECFA) else Color(0xFF1C8FB8), .5f, 1.05f, .5f); spot(if (light) Color(0xFFFBD9EC) else Color(0xFFB0529C), .98f, .98f, .34f)
             // Folds with a bright edge: clear glass shows itself by what it bends

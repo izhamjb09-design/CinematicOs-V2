@@ -368,7 +368,7 @@ val PLAYER_STYLES get() = listOf(say("Ruler", "Pembaris"), say("Capsule", "Kapsu
 /** Height of each on a wide screen, so the cover above it can be as large as possible. */
 internal val PLAYER_HEIGHT = listOf(144, 94, 144, 144, 178, 140, 148, 148, 118)
 private val PAPER get() = Brush.verticalGradient(when (CinematicThemeEngine.now) { Skin.ORIGINAL -> listOf(Color(0xFFE9DFC9), Color(0xFFCDBF9F)); Skin.ONEUI -> listOf(Color(0xFFDDE8FC), Color(0xFFB5CBF2)); Skin.NOTHING -> listOf(Color(0xFFF0F0F0), Color(0xFFD2D2D2)); Skin.IOS -> listOf(Color(0xCCF3F4FA), Color(0xB3D6D9E8)) })
-private val COCOA get() = when (CinematicThemeEngine.now) { Skin.ORIGINAL -> Color(0xFF2A241A); Skin.ONEUI -> Color(0xFF13213F); Skin.NOTHING -> Color(0xFF111111); Skin.IOS -> Color(0xFF1C1E2A) }
+private val COCOA get() = when (CinematicThemeEngine.now) { Skin.ORIGINAL -> Color(0xFF2A241A); Skin.ONEUI -> Color(0xFF17171A); Skin.NOTHING -> Color(0xFF111111); Skin.IOS -> Color(0xFF1C1E2A) }
 private val CREAM get() = if (CinematicThemeEngine.plain) Color(0xFFF3EAD6) else Color.White
 /** The warm parts of the cassette. */
 private val WARM get() = if (CinematicThemeEngine.plain) Color(0xFFE8662C) else CinematicThemeEngine.link

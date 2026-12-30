@@ -53,9 +53,9 @@ fun TopBar(tabs: List<String>, tab: String, select: (String) -> Unit, search: ()
         detectVerticalDragGestures(onDragStart = { pull = 0f; startX = it.x }, onDragEnd = { when (EdgeRule.side(level, startX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> notifications(); Side.RIGHT -> controls(); null -> {} } }) { _, dy -> pull += dy }
     }.padding(top = 12.dp, bottom = if (slim) 8.dp else 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            if (!slim) TabStrip(tabs, tab, select) else Row { StatusText(controls) }
+            if (!slim) TabStrip(tabs, tab, select) else if (LocalTop.current == 0.dp) Row { StatusText(controls) }
         }
-        if (!slim)
+        if (!slim && LocalTop.current == 0.dp)
         StatusText(controls)
         val names = mapOf("search" to tr("Search apps"), "settings" to tr("Settings"), "bell" to tr("Notifications"), "sliders" to tr("Control Center"))
         // Only when chosen in the settings: the other way in, for tablets that keep the swipe to themselves

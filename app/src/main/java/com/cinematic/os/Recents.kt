@@ -25,6 +25,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -117,7 +118,7 @@ private fun DrawScope.puff(p: Puff) { for (g in p.grains) { val t = ((p.k.value 
     drawCircle(lerp(p.color, Color.White, .35f).copy(alpha = (1f - t) * .8f), (1.2f + 3.2f * g[3] * (1f - t * .6f)).dp.toPx(), Offset(size.width / 2 + p.x + p.w * (g[0] * (.9f + .35f * out)) + g[2] * p.w * .12f * out, size.height / 2 + p.y + p.h * g[1] * .8f - p.h * .55f * out * g[3])) } }
 
 @Composable
-fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.compose.ui.graphics.ImageBitmap?, open: (App) -> Unit, close: () -> Unit) {
+fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.compose.ui.graphics.ImageBitmap?, dock: List<String>, open: (App) -> Unit, close: () -> Unit) {
     val c = LocalContext.current; val scope = rememberCoroutineScope(); val perf = LocalPerf.current; val calm = perf.level == AnimLevel.LOW || perf.reducedMotion
     var turn by remember { mutableIntStateOf(0) }; var allowed by remember { mutableStateOf(hasUsageAccess(c)) }
     WhileVisible(Unit) { allowed = hasUsageAccess(c); turn++ }
@@ -127,13 +128,13 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
     val ground = MaterialTheme.colorScheme.background; val ink = MaterialTheme.colorScheme.onBackground; val song = rememberNowPlaying(); val notes = MediaListener.active
     val density = LocalDensity.current.density; val quiet = remember { MutableInteractionSource() }
     BoxWithConstraints(Modifier.fillMaxSize().drawBehind { if (soft != null) { screenPicture(soft, Offset.Zero, size.width, size.height); drawRect(ground.copy(alpha = .42f)) } else drawRect(ground.copy(alpha = .88f)) }.clickable(quiet, null, onClick = close)) {
-        val wide = maxWidth > maxHeight; val ratio = maxWidth / maxHeight
-        val high = if (wide) minOf(maxHeight * .6f, maxWidth * .58f / ratio) else minOf(maxHeight * .58f, maxWidth * .74f / ratio); val broad = high * ratio
+        val wide = maxWidth > maxHeight; val ratio = maxWidth / maxHeight; val one = CinematicThemeEngine.now == Skin.ONEUI
+        val high = if (wide && one) minOf(maxHeight * .5f, maxWidth * .5f / ratio) else if (wide) minOf(maxHeight * .6f, maxWidth * .58f / ratio) else minOf(maxHeight * .58f, maxWidth * .74f / ratio); val broad = high * ratio
         val px = with(LocalDensity.current) { broad.toPx() }; val tall = with(LocalDensity.current) { high.toPx() }
         val pos = remember { Animatable(0f) }; val come = remember { Animatable(if (calm) 1f else 0f) }; val n = list?.size ?: 0
         LaunchedEffect(list != null) { if (list != null) come.animateTo(1f, spring(.84f, 260f)) }
         LaunchedEffect(n) { if (n > 0 && pos.targetValue > n - 1) pos.animateTo(n - 1f, spring(.9f, 260f)) }
-        val step = px * .62f; val puffs = remember { mutableStateListOf<Puff>() }; var clearing by remember { mutableStateOf(false) }
+        val step = px * if (one) 1.02f else .62f; val puffs = remember { mutableStateListOf<Puff>() }; var clearing by remember { mutableStateOf(false) }
         val many by rememberUpdatedState(n); val from = remember { floatArrayOf(0f) }
         // Carried out at once, so that no step of the finger can come after its end
         val pull = rememberDraggableState { dx -> scope.launch(start = CoroutineStart.UNDISPATCHED) { val end = (many - 1).coerceAtLeast(0); val out = pos.value < 0f || pos.value > end; pos.snapTo((pos.value + dx / step * if (out) .35f else 1f).coerceIn(-.4f, end + .4f)) } }
@@ -152,6 +153,7 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
                     { (1f - abs(place.value - pos.value) * 1.7f).coerceIn(0f, 1f) },
                     Modifier.zIndex(-i.toFloat()).graphicsLayer {
                         val d = place.value - pos.value; val k = come.value; val shrink = .075f * depth / 50f
+                        if (one) { val o = out.value; translationX = px * 1.02f * d; translationY = lift.value - tall * (if (wide) .13f else .06f) + (1f - k) * tall * .1f - o * tall * .34f; rotationX = o * 26f; cameraDistance = 16f * density; val s = (1f - .12f * abs(d).coerceAtMost(1f)) * (1.1f - .1f * k) * (1f - .3f * o); scaleX = s; scaleY = s; alpha = k.coerceIn(0f, 1f) * (1f + lift.value / tall * .35f).coerceIn(0f, 1f) * (1f - o); return@graphicsLayer }
                         translationX = px * (.13f + if (d >= 0f) -.66f * (1f - exp(-.72f * d)) * k else -d * 1.06f); val o = out.value; translationY = lift.value + (1f - k) * tall * .10f - o * tall * .34f; rotationX = o * 26f; cameraDistance = 16f * density
                         val s = (if (d >= 0f) 1f - shrink * d.coerceAtMost(4f) else 1f) * (1.14f - .14f * k) * (1f - .3f * o); scaleX = s; scaleY = s
                         alpha = (if (d > 3f) (4f - d).coerceIn(0f, 1f) else 1f) * k.coerceIn(0f, 1f) * (1f + lift.value / tall * .35f).coerceIn(0f, 1f) * (1f - o)
@@ -160,8 +162,9 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
             Canvas(Modifier.fillMaxSize().zIndex(2f)) { puffs.forEach { puff(it) } }
             if (list != null && n == 0) Text(say("No recent apps", "Tiada app terkini"), color = ink.copy(alpha = .8f), fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp), Arrangement.spacedBy(12.dp)) {
-            if (n > 0) GlassChip(say("Clear the list", "Kosongkan senarai"), icon = "close") { list?.let { l -> if (!clearing) { clearing = true; SoundEngine.play(Fx.DISMISS); scope.launch { delay(if (calm) 160 else 900); Recents.sweep(c, l.map { it.pkg }); clearing = false; close() } } } }
+        val favourites = if (one) dock.mapNotNull(byKey::get).take(if (wide) 7 else 4) else emptyList(); if (favourites.isNotEmpty() && maxHeight > 420.dp) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp).clip(RoundedCornerShape(34.dp)).background(ink.copy(alpha = .14f)).padding(12.dp), Arrangement.spacedBy(14.dp)) { favourites.forEach { a -> Box(Modifier.clip(RoundedCornerShape(21.dp)).clickable { open(a) }.semantics { contentDescription = a.name }) { NormalIcon(a, 56.dp, 0) } } }
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = if (favourites.isNotEmpty() && maxHeight > 420.dp) 126.dp else 30.dp), Arrangement.spacedBy(12.dp)) {
+            if (n > 0) GlassChip(if (one) say("Close all", "Tutup semua") else say("Clear the list", "Kosongkan senarai"), icon = if (one) null else "close") { list?.let { l -> if (!clearing) { clearing = true; SoundEngine.play(Fx.DISMISS); scope.launch { delay(if (calm) 160 else 900); Recents.sweep(c, l.map { it.pkg }); clearing = false; close() } } } }
             if (!allowed) GlassChip(say("Also show apps opened elsewhere", "Tunjuk juga app dari tempat lain"), icon = "open") { runCatching { c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } }
         }
     }
@@ -180,7 +183,8 @@ private fun RecentCard(app: App, r: Recent, w: Dp, h: Dp, song: NowPlaying?, not
         if (skin == Skin.NOTHING) (if (light) Color.White to Color(0xFFE9E9E9) else Color(0xFF1B1B1B) to Color(0xFF0C0C0C)) else lerp(base, Color.White, .10f) to lerp(base, Color.Black, .46f) }
     val when_ = if (r.last > 0) say("Used ", "Digunakan ") + ago(r.last) else say("Opened from CinematicOS", "Dibuka dari CinematicOS"); val remove = say("Take off the list", "Buang dari senarai")
     Column(modifier.width(w).semantics(true) { contentDescription = "${app.name}. $when_"; customActions = listOf(CustomAccessibilityAction(remove) { sweep(); true }) }, Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.padding(start = 10.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { AppIcon(app, null, 34.dp)
+        if (skin == Skin.ONEUI) Row(Modifier.align(Alignment.CenterHorizontally).clip(CircleShape).background(ink.copy(alpha = .15f)).padding(start = 6.dp, end = 16.dp, top = 5.dp, bottom = 5.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { NormalIcon(app, 32.dp, 0); Text(app.name, Modifier.widthIn(max = 200.dp), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        else Row(Modifier.padding(start = 10.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { AppIcon(app, null, 34.dp)
             Text(app.name, Modifier.graphicsLayer { alpha = near() }, color = ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Box(Modifier.size(w, h).softShadow(70, radius).clip(shape).background(Brush.verticalGradient(listOf(top, low))).border(1.dp, on.copy(alpha = .16f), shape).clickable(onClick = open), Alignment.Center) {
             val cover = song?.picture

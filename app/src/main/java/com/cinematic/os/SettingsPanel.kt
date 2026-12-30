@@ -150,6 +150,7 @@ fun PanelChoice(title: String, names: List<String>, chosen: Int, pick: (Int) -> 
     val plain = LocalPlainRows.current
     val ink = MaterialTheme.colorScheme.onBackground
     // Three and more choices stand in one pill, so that a page stays easy to take in
+    if (names.size > 2 && plain && LocalLook.current.skin == Skin.ONEUI) return OneChoice(title, names, chosen, pick)
     if (names.size > 2) { Row(Modifier.fillMaxWidth().rowLine().padding(horizontal = if (plain) 0.dp else 14.dp, vertical = 9.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = if (plain) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium); PillChoice(title, names, chosen, pick) }; return }
     // On or off is a switch; two other choices share one pill
     val yes = setOf("On", "Hidup", "Yes", "Ya"); val no = setOf("Off", "Mati", "Tutup", "No", "Tidak")

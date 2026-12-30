@@ -38,7 +38,7 @@ fun GlassLook.toned(shade: Shade): GlassLook = if (skin == Skin.ORIGINAL) copy(s
 /** Ground, card and lines of a skin as RGB, for dark and light. Null keeps the glass of the launcher. */
 fun skinPane(skin: Skin, light: Boolean): Pane? { fun c(rgb: Int, o: Float) = ((o * 255).toInt() shl 24) or rgb
     return when (skin) {
-        Skin.ONEUI -> if (light) Pane(c(0xFFFFFF, .88f), c(0xF7FAFF, .84f), c(0xF1F6FF, .88f), true, .3f, 0f) else Pane(c(0x25324F, .80f), c(0x1C2640, .84f), c(0x172037, .88f), true, .09f, 0f)
+        Skin.ONEUI -> if (light) Pane(c(0xFFFFFF, .88f), c(0xFCFCFE, .86f), c(0xF8F8FB, .88f), true, .2f, 0f) else Pane(c(0x2B2B30, .74f), c(0x242428, .76f), c(0x202024, .78f), true, .05f, 0f)
         Skin.NOTHING -> if (light) Pane(c(0xFFFFFF, .97f), c(0xFFFFFF, .97f), c(0xFFFFFF, .97f), false, .3f, 0f, 0x000000) else Pane(c(0x0E0E0E, .95f), c(0x0E0E0E, .95f), c(0x0E0E0E, .95f), false, .42f, 0f)
         // Clear glass: a little shade under white words, and what lies behind stays sharp
         Skin.IOS -> if (light) Pane(c(0xFFFFFF, .70f), c(0xFFFFFF, .56f), c(0xFFFFFF, .66f), false, .8f, .9f) else Pane(c(0x1A1720, .20f), c(0x16141C, .10f), c(0x16141C, .20f), false, .46f, .88f)

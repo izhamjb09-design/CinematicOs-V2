@@ -223,7 +223,7 @@ private fun captureLauncher(activity: ComponentActivity) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, close: () -> Unit) {
+fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, search: () -> Unit, close: () -> Unit) { val skinNow = LocalLook.current.skin
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
     val activity = context as ComponentActivity
@@ -452,7 +452,11 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
                     val s = plan.seats.getValue("k-$id").large; val end = layout.move(id, target, spare)
                     saving.launch { animate(Offset.VectorConverter, moved, Offset(s.x, s.y) - grab, animationSpec = moves.quick()) { v, _ -> moved = v }; save(end); held = null; moved = Offset.Zero }
                 }
-                if (wide < .99f) CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(LocalDensity.current.density * fit, LocalDensity.current.fontScale)) {
+                if (skinNow == Skin.ONEUI) { if (wide < .99f) { val w = minOf(440.dp, far)
+                    fun autoLight() { if (!Settings.System.canWrite(context)) { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_MANAGE_WRITE_SETTINGS, true) } else runCatching { Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, if (autoLight) 0 else 1) }; tick++ }
+                    OneQuick(ctl, Modifier.width(w).heightIn(max = room).graphicsLayer { alpha = 1 - wide }, layout, QuickDeeds(::tool, ::press, ::long, minis::mark, { page = "net" }, { minis.open = "bluetooth" }, ::light, ::autoLight, ::loud, { page = "volume" }, ::chooseOutput, { act("cast") }, { close(); hub() }, { openPanel("main") }, { close(); search() }, save) { tick++ }, edit, { edit = it }, remember(tick) { battery(context) }, (wifi == true) to onOff(wifi), (bluetooth == true) to onOff(bluetooth), bright, autoLight, volume) {
+                        if (player != null || said != null) Box(Modifier.fillMaxWidth().height(152.dp)) { SongTile(ctl, Modifier, { Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = .14f)), Alignment.Center) { if (art != null) Image(remember(art) { art.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else GlassIcon("music", 24.dp) } }, song, artist, if (length > 0) position / length.toFloat() else 0f, { page = "media" }) { keys(25.dp) } } } } }
+                else if (wide < .99f) CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(LocalDensity.current.density * fit, LocalDensity.current.fontScale)) {
                     val part = LocalDensity.current.density
                     SheetParts(ctl, plan, places, held?.let { "k-$it" }, Modifier.graphicsLayer { alpha = 1 - wide; scaleX = 1 - wide * .05f; scaleY = scaleX }.pullsSheet(ctl)) {
                         Row(Modifier.layoutId("head").padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

@@ -72,3 +72,8 @@ fun <T> paged(list: List<T>, first: Int, more: Int): List<List<T>> = if (list.si
 /** Where a finger at ([x], [y]) inside a grid points: the place in reading order, and whether it lies on the middle of an icon. */
 fun aim(x: Float, y: Float, cw: Float, ch: Float, f: Fit, icon: Float): Pair<Int, Boolean> { val c = (x / cw).toInt().coerceIn(0, f.cols - 1); val r = (y / ch).toInt().coerceIn(0, f.rows - 1)
     val dx = x - (c + .5f) * cw; val dy = y - (r * ch + icon / 2 + 6f); return r * f.cols + c to (kotlin.math.abs(dx) < icon * .36f && kotlin.math.abs(dy) < icon * .42f) }
+
+/** The first letters of a sorted list with the place each begins at. Digits and signs share one. */
+fun drawerLetters(names: List<String>): List<Pair<Char, Int>> { val out = ArrayList<Pair<Char, Int>>(); names.forEachIndexed { i, n -> val c = n.trim().firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() } ?: '#'; if (out.none { it.first == c }) out += c to i }; return out }
+/** The identities that have a Normal Home of their own. */
+val NORMAL_SKINS = setOf(Skin.IOS, Skin.ONEUI)

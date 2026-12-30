@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
  */
 
 /** What the Normal Home may ask of the launcher. */
-class NormalTools(val save: (NormalConfig) -> Unit, val open: (App) -> Unit, val cinema: () -> Unit, val settings: () -> Unit, val search: () -> Unit, val controls: () -> Unit, val alerts: () -> Unit, val deeds: (App) -> List<Deed>, val gallery: () -> Unit)
+class NormalTools(val save: (NormalConfig) -> Unit, val open: (App) -> Unit, val cinema: () -> Unit, val settings: () -> Unit, val search: () -> Unit, val controls: () -> Unit, val alerts: () -> Unit, val deeds: (App) -> List<Deed>, val gallery: () -> Unit, val recent: List<String> = emptyList())
 
 /** The first dock: the apps Android itself names for browsing, pictures, music and the camera, as far as they are there. */
 fun firstDock(c: Context, apps: List<App>): List<String> { val pm = c.packageManager; val have = apps.map { it.pkg }.toSet()
@@ -94,32 +94,34 @@ private class Desk {
     var join by mutableStateOf<String?>(null)
     var folder by mutableStateOf<String?>(null)
     var menu by mutableStateOf<String?>(null)
+    /** The app drawer of One UI. */
+    var drawer by mutableStateOf(false)
     val hits = HashMap<String, Rect>(); val grids = HashMap<Int, GridAt>(); var dock = Rect.Zero; var sheet = Rect.Zero
 }
 
 @Composable
 fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: List<HomeWidget>, city: String, chosen: Int, homes: Int, stay: () -> Boolean, saveWidgets: (List<HomeWidget>) -> Unit, choose: (Int) -> Unit, kind: (App) -> String, t: NormalTools, modifier: Modifier = Modifier) {
-    val c = LocalContext.current; val view = LocalView.current; val scope = rememberCoroutineScope(); val desk = remember { Desk() }; val by = remember(apps) { apps.associateBy { it.pkg } }
+    val c = LocalContext.current; val view = LocalView.current; val scope = rememberCoroutineScope(); val desk = remember { Desk() }; val one = CinematicThemeEngine.now == Skin.ONEUI; val oneNow by rememberUpdatedState(one); val by = remember(apps) { apps.associateBy { it.pkg } }
     fun known(id: String) = id == TO_CINEMA || id == TO_SETTINGS || id in by
     val base = remember(cfg, apps) { (if (cfg.made || apps.isEmpty()) cfg else cfg.copy(dock = firstDock(c, apps), made = true)).settled(apps.map { it.pkg }) }
     LaunchedEffect(cfg.made, apps.isEmpty()) { if (!cfg.made && apps.isNotEmpty()) t.save(base) }
     val now = desk.trial ?: base; val nowNow by rememberUpdatedState(now); val tools by rememberUpdatedState(t)
     val spots = remember(now, by) { now.spots.mapNotNull { s -> if (s.folder) s.copy(apps = s.apps.filter(by::containsKey)).takeIf { it.apps.isNotEmpty() } else s.takeIf { known(it.id) } } }
     val dock = now.dock.filter(::known); val calm = LocalMoves.current.let { it.still || !it.travels }
-    LaunchedEffect(homes) { if (homes > 0) { desk.edit = false; desk.folder = null; desk.menu = null } }
+    LaunchedEffect(homes) { if (homes > 0) { desk.edit = false; desk.folder = null; desk.menu = null; desk.drawer = false } }
     BackHandler(desk.edit) { desk.edit = false }
-    SoundOn(desk.folder != null, Fx.FOLDER_OPEN, Fx.FOLDER_CLOSE)
+    SoundOn(desk.folder != null, Fx.FOLDER_OPEN, Fx.FOLDER_CLOSE); SoundOn(desk.drawer, Fx.DRAWER_OPEN, Fx.DRAWER_CLOSE)
     val ink = MaterialTheme.colorScheme.onBackground; val shade = if (ink.luminance() > .5f) Shadow(Color(0x73000000), Offset(0f, 2f), 6f) else null
     WeatherUpdates(city)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight; val phone = minOf(maxWidth, maxHeight) < 560.dp; val icon = (if (phone) 62.dp else 74.dp) * (cfg.size / 100f); val side = if (phone) 12.dp else 34.dp
-        val dockIcon = (if (phone) 60.dp else 70.dp) * (cfg.dockSize / 100f); val foot = dockIcon + (if (phone) 26.dp else 30.dp) + 62.dp; val top = 58.dp
+        val dockIcon = (if (phone) 60.dp else 70.dp) * (cfg.dockSize / 100f); val foot = dockIcon + (if (phone) 26.dp else 30.dp) + if (one) 46.dp else 62.dp; val top = if (LocalTop.current > 0.dp) 12.dp else 58.dp
         val panel = cfg.clock || widgets.isNotEmpty(); val panelWide = if (wide && panel) minOf(372.dp, maxWidth * .36f) else 0.dp; val gapWide = if (panelWide > 0.dp) 34.dp else 0.dp
         // Upright the widgets lie above the icons and take at most half of the page
         val gridAll = maxHeight - top - foot; var panelHigh by remember { mutableStateOf(0.dp) }; // Only whole rows of widgets are in sight; the others come by scrolling there
-        val clockHigh = if (cfg.clock) (if (phone) 142.dp else 160.dp) else 0.dp; val aboveMost = clockHigh + 180.dp * ((gridAll * .6f - clockHigh + 12.dp) / 180.dp).toInt().coerceAtLeast(if (widgets.isEmpty()) 0 else 1) - 6.dp; val above = if (!wide && panel) minOf(panelHigh + 14.dp, aboveMost) else 0.dp
+        val clockHigh = if (cfg.clock) (if (one) (if (phone) 122.dp else 144.dp) else if (phone) 142.dp else 160.dp) else 0.dp; val aboveMost = clockHigh + 180.dp * ((gridAll * .6f - clockHigh + 12.dp) / 180.dp).toInt().coerceAtLeast(if (widgets.isEmpty()) 0 else 1) - 6.dp; val above = if (!wide && panel) minOf(panelHigh + 14.dp, aboveMost) else 0.dp
         val firstFit = fit((maxWidth - side * 2 - panelWide - gapWide).value, (gridAll - above).value, icon.value, cfg.names); val moreFit = fit((maxWidth - side * 2).value, gridAll.value, icon.value, cfg.names)
-        val pages = paged(spots, firstFit.count, moreFit.count); val pager = rememberPagerState { pages.size + 1 }; val pagesNow by rememberUpdatedState(pages.size); val wideNow by rememberUpdatedState(with(LocalDensity.current) { maxWidth.toPx() }); val edge = with(LocalDensity.current) { 34.dp.toPx() }
+        val pages = paged(spots, firstFit.count, moreFit.count); val pager = rememberPagerState { pages.size + if (oneNow) 0 else 1 }; val pagesNow by rememberUpdatedState(pages.size); val wideNow by rememberUpdatedState(with(LocalDensity.current) { maxWidth.toPx() }); val edge = with(LocalDensity.current) { 34.dp.toPx() }
         val seat = pager.settledPage; val before = remember { intArrayOf(seat) }; LaunchedEffect(seat) { if (before[0] != seat) { SoundEngine.play(if (seat >= pagesNow) Fx.DRAWER_OPEN else if (before[0] >= pagesNow) Fx.DRAWER_CLOSE else Fx.PAGE); before[0] = seat } }
         LaunchedEffect(homes) { if (homes > 0 && !stay()) { if (calm) pager.scrollToPage(0) else pager.animateScrollToPage(0) } }
         val angle = if (desk.edit && !calm) rememberInfiniteTransition(label = "edit").animateFloat(-1f, 1f, infiniteRepeatable(tween(150, easing = LinearEasing), RepeatMode.Reverse), label = "edit") else null
@@ -139,8 +141,8 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
                         if (fits && middle) { aim = "j${there!!.id}"; wait = 330; act = { desk.join = there.id } }
                         else if (there?.id != id) { aim = "g$i"; wait = 230; act = { val from = list.indexOfFirst { it.id == id }; val next = if (from in 0 until i) list.getOrNull(i + 1) else there; desk.trial = trial.before(id, next?.id) } } } }
                 if (aim != spot) { spot = aim; since = t0; if (desk.join != null && aim != "j${desk.join}") desk.join = null } else if (aim.isNotEmpty() && since > 0 && t0 - since > wait) { since = 0L; act?.invoke(); if (aim[0] != 'j') spot = "" } } }
-        fun hit(p: Offset): String? { val f = desk.folder; val list = if (f != null) nowNow.spots.find { it.id == f }?.apps.orEmpty() else nowNow.dock + pages.getOrNull(pager.currentPage).orEmpty().map { it.id }; return list.firstOrNull { desk.hits[it]?.contains(p) == true } }
-        val hitNow by rememberUpdatedState(::hit); val homeNow by rememberUpdatedState { p: Offset -> desk.folder == null && pager.currentPage < pagesNow && chosen < 0 && !desk.dock.contains(p) && desk.grids[pager.currentPage]?.box?.contains(p) == true }
+        fun hit(p: Offset): String? { if (desk.drawer) return null; val f = desk.folder; val list = if (f != null) nowNow.spots.find { it.id == f }?.apps.orEmpty() else nowNow.dock + pages.getOrNull(pager.currentPage).orEmpty().map { it.id }; return list.firstOrNull { desk.hits[it]?.contains(p) == true } }
+        val hitNow by rememberUpdatedState(::hit); val homeNow by rememberUpdatedState { p: Offset -> desk.folder == null && !desk.drawer && pager.currentPage < pagesNow && chosen < 0 && !desk.dock.contains(p) && desk.grids[pager.currentPage]?.box?.contains(p) == true }
         val hold = Modifier.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(false, PointerEventPass.Initial); if (d.position.y < 40.dp.toPx() || d.position.y > size.height - 14.dp.toPx()) return@awaitEachGesture
             val id = hitNow(d.position); if (id == null && !homeNow(d.position)) return@awaitEachGesture
             val moved = withTimeoutOrNull(if (desk.edit && id != null) 170L else 420L) { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val p = e.changes.firstOrNull { it.id == d.id } ?: return@withTimeoutOrNull true; if (!p.pressed || e.changes.size > 1 || (p.position - d.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true }; true }
@@ -169,15 +171,15 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
             val cw = constraints.maxWidth / f.cols; val ch = constraints.maxHeight / f.rows
             list.forEachIndexed { i, s -> key(s.id) { val goal = IntOffset(i % f.cols * cw, i / f.cols * ch); val at by animateIntOffsetAsState(goal, if (calm || !desk.edit) snap() else spring(.84f, 380f), label = "place")
                 Box(Modifier.offset { at }.size(with(LocalDensity.current) { cw.toDp() }, with(LocalDensity.current) { ch.toDp() }).padding(top = 6.dp), Alignment.TopCenter) { Piece(s.id, icon, cfg.names, i, s) } } } }
-        @Composable fun Front(m: Modifier) = Column(m, Arrangement.spacedBy(16.dp)) { if (cfg.clock) BigClock(ink, shade, phone, t.alerts)
+        @Composable fun Front(m: Modifier) = Column(m, Arrangement.spacedBy(16.dp)) { if (cfg.clock) { if (one) OneClock(t.alerts, phone) else BigClock(ink, shade, phone, t.alerts) }
             if (widgets.isNotEmpty()) WidgetGrid(widgets) { widgets.forEachIndexed { i, w -> key(i, w.type) { Box { WidgetView(w, city, i == chosen, { n -> saveWidgets(widgets.toMutableList().also { it[i] = n }) }, { choose(i) }, if (chosen >= 0 || desk.edit) ({ choose(i) }) else null) } } } }
             if (desk.edit) GlassChip(say("Add widget", "Tambah widget"), icon = "plus") { t.gallery() } }
 
         Box(Modifier.fillMaxSize().then(hold)) {
-            val behind by animateFloatAsState(if (desk.folder != null) 1f else 0f, tween(if (calm) 0 else 240), label = "folder")
+            val behind by animateFloatAsState(if (desk.folder != null || desk.drawer) 1f else 0f, tween(if (calm) 0 else 240), label = "folder")
             Box(Modifier.fillMaxSize().graphicsLayer { val s = 1f - .05f * behind; scaleX = s; scaleY = s; alpha = 1f - behind }) {
                 QuietWhile { pager.isScrollInProgress }
-                HorizontalPager(pager, Modifier.fillMaxSize().pointerInput(Unit) { var way = 0f; detectVerticalDragGestures(onDragStart = { way = 0f }) { e, dy -> way += dy; if (way > 70.dp.toPx() && !desk.edit) { way = -9999f; e.consume(); tools.search() } } }, beyondViewportPageCount = 1, userScrollEnabled = desk.held == null, key = { it }) { page ->
+                HorizontalPager(pager, Modifier.fillMaxSize().pointerInput(Unit) { var way = 0f; detectVerticalDragGestures(onDragStart = { way = 0f }) { e, dy -> way += dy; if (way > 70.dp.toPx() && !desk.edit) { way = -9999f; e.consume(); if (oneNow) { EdgeRule.at = .5f; tools.alerts() } else tools.search() } else if (oneNow && way < -60.dp.toPx() && way > -9000f && !desk.edit) { way = -9999f; e.consume(); desk.drawer = true } } }, beyondViewportPageCount = 1, userScrollEnabled = desk.held == null, key = { it }) { page ->
                     if (page >= pages.size) Library(apps, facts, kind, cfg, foot, top, phone, ink, desk.edit) { t.open(it) }
                     else if (page == 0) { if (wide) Row(Modifier.fillMaxSize().padding(start = side, end = side, top = top, bottom = foot)) { if (panelWide > 0.dp) { Front(Modifier.width(panelWide).fillMaxHeight().verticalScroll(rememberScrollState(), flingBehavior = rememberGlide())); Spacer(Modifier.width(gapWide)) }; Grid(0, pages[0], 0, firstFit, Modifier.weight(1f).fillMaxHeight()) }
                         else Column(Modifier.fillMaxSize().padding(start = side, end = side, top = top, bottom = foot)) { if (panel) { val d = LocalDensity.current; Box(Modifier.fillMaxWidth().heightIn(max = aboveMost).verticalScroll(rememberScrollState(), flingBehavior = rememberGlide())) { Front(Modifier.fillMaxWidth().padding(horizontal = 8.dp).onGloballyPositioned { val h = with(d) { it.size.height.toDp() }; if (h != panelHigh) panelHigh = h }) }; Spacer(Modifier.height(14.dp)) }; Grid(0, pages[0], 0, firstFit, Modifier.fillMaxWidth().weight(1f)) } }
@@ -185,18 +187,25 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
                 }
                 // ---- The line at the top ----
                 Row(Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 28.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    val time = rememberTime(); StatusMarks(String.format("%02d:%02d", time.hour, time.minute), ink, Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = tr("Control Center"), onClick = t.controls).padding(horizontal = 10.dp, vertical = 9.dp))
+                    val time = rememberTime(); if (LocalTop.current > 0.dp) Spacer(Modifier.width(1.dp)) else StatusMarks(String.format("%02d:%02d", time.hour, time.minute), ink, Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = tr("Control Center"), onClick = t.controls).padding(horizontal = 10.dp, vertical = 9.dp))
                     AnimatedVisibility(desk.edit, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) { GlassChip(say("Done", "Siap"), icon = "check") { desk.edit = false } } }
                 // ---- Pages and search, then the dock ----
                 Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (phone) 12.dp else 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-                    Row(Modifier.height(34.dp).crystal(17.dp).clickable(onClickLabel = tr("Search apps"), onClick = t.search).padding(horizontal = 14.dp).semantics(mergeDescendants = true) { contentDescription = tr("Search apps") }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LineIcon("search", ink, 15.dp)
+                    if (one) Row(Modifier.height(12.dp).semantics(mergeDescendants = true) { contentDescription = say("Page ", "Halaman ") + "${pager.currentPage + 1} / ${pages.size}" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { repeat(pages.size) { i -> Box(Modifier.size(if (pager.currentPage == i) 8.dp else 7.dp).clip(CircleShape).background(ink.copy(alpha = if (pager.currentPage == i) 1f else .45f))) } }
+                    else Row(Modifier.height(34.dp).crystal(17.dp).clickable(onClickLabel = tr("Search apps"), onClick = t.search).padding(horizontal = 14.dp).semantics(mergeDescendants = true) { contentDescription = tr("Search apps") }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { LineIcon("search", ink, 15.dp)
                         repeat(pages.size + 1) { i -> val on = pager.currentPage == i; if (i == pages.size) Box(Modifier.size(9.dp)) { Column(verticalArrangement = Arrangement.spacedBy(1.5.dp)) { repeat(2) { Row(horizontalArrangement = Arrangement.spacedBy(1.5.dp)) { repeat(2) { Box(Modifier.size(3.7.dp).clip(RoundedCornerShape(1.2.dp)).background(ink.copy(alpha = if (on) 1f else .42f))) } } } } } else Box(Modifier.size(7.dp).clip(CircleShape).background(ink.copy(alpha = if (on) 1f else .42f))) } }
-                    Row(Modifier.crystal(dockIcon * .5f).onGloballyPositioned { desk.dock = it.boundsInRoot() }.padding(horizontal = if (phone) 13.dp else 15.dp, vertical = if (phone) 12.dp else 14.dp).heightIn(min = dockIcon).widthIn(min = dockIcon), Arrangement.spacedBy(if (phone) 13.dp else 17.dp)) {
+                    Row((if (one && phone) Modifier else if (one) Modifier.clip(RoundedCornerShape(dockIcon * .56f)).background(if (ink.luminance() > .5f) Color(0x38FFFFFF) else Color(0x73FFFFFF)) else Modifier.crystal(dockIcon * .5f)).onGloballyPositioned { desk.dock = it.boundsInRoot() }.padding(horizontal = if (phone) 13.dp else 15.dp, vertical = if (phone) 12.dp else 14.dp).heightIn(min = dockIcon).widthIn(min = dockIcon), Arrangement.spacedBy(if (phone) 13.dp else 17.dp)) {
                         // On a narrow phone only as many as fit are shown; the others keep their place
-                        val fits = ((this@BoxWithConstraints.maxWidth - 40.dp) / (dockIcon + if (phone) 13.dp else 17.dp)).toInt().coerceAtLeast(3); val show = if (dock.size <= fits) dock else dock.filter { !it.startsWith("@") }.take((fits - dock.count { it.startsWith("@") }).coerceAtLeast(0)) + dock.filter { it.startsWith("@") }
-                        show.forEachIndexed { i, id -> key(id) { Piece(id, dockIcon, false, i) } } }
+                        val fits = (((this@BoxWithConstraints.maxWidth - 40.dp) / (dockIcon + if (phone) 13.dp else 17.dp)).toInt() - if (one) 1 else 0).coerceAtLeast(3); val show = if (dock.size <= fits) dock else dock.filter { !it.startsWith("@") }.take((fits - dock.count { it.startsWith("@") }).coerceAtLeast(0)) + dock.filter { it.startsWith("@") }
+                        show.forEachIndexed { i, id -> key(id) { Piece(id, dockIcon, false, i) } }
+                        // One UI: the way to all apps, and on a wide screen the apps used last
+                        if (one) { Box(Modifier.size(dockIcon).clip(RoundedCornerShape(dockIcon * .37f)).background(ink.copy(alpha = .16f)).clickable { desk.drawer = true }.semantics { contentDescription = say("All apps", "Semua app") }, Alignment.Center) { LineIcon("apps", ink, dockIcon * .42f) }
+                            val room = ((this@BoxWithConstraints.maxWidth - 60.dp) / (dockIcon + 17.dp)).toInt() - show.size - 1; val last = if (phone || !wide || desk.edit) emptyList() else t.recent.filter { it in by && it !in dock }.take(minOf(3, room))
+                            if (last.isNotEmpty()) { Box(Modifier.align(Alignment.CenterVertically).size(1.5.dp, dockIcon * .55f).background(ink.copy(alpha = .3f))); last.forEach { p -> key("last$p") { val a = by.getValue(p); Box(Modifier.size(dockIcon).clip(RoundedCornerShape(dockIcon * .37f)).clickable { t.open(a) }.semantics { contentDescription = a.name + say(", used recently", ", baru digunakan") }) { NormalIcon(a, dockIcon, cfg.style) } } } } } }
                 }
             }
+            AnimatedVisibility(desk.drawer && one, enter = fadeIn(tween(180)) + androidx.compose.animation.slideInVertically(spring(.9f, 340f)) { it / 5 }, exit = fadeOut(tween(150)) + androidx.compose.animation.slideOutVertically(tween(200)) { it / 6 }) {
+                OneDrawer(apps, cfg.style, phone, ink, { a -> (if (a.pkg in now.off) listOf(Deed(say("Put on Home", "Letak di Home"), "plus") { t.save(nowNow.before(a.pkg, null)) }) else emptyList()) + t.deeds(a) }, { a -> t.open(a) }) { desk.drawer = false } }
             // ---- An open folder ----
             val lastFolder = remember { mutableStateOf<String?>(null) }; if (desk.folder != null) SideEffect { lastFolder.value = desk.folder }
             AnimatedVisibility(desk.folder != null, enter = fadeIn(tween(200)) + scaleIn(spring(.82f, 330f), .72f), exit = fadeOut(tween(160)) + scaleOut(tween(180), .8f)) { val f = now.spots.find { it.id == (desk.folder ?: lastFolder.value) }; LaunchedEffect(f == null) { if (f == null) desk.folder = null }
@@ -257,10 +266,10 @@ fun HelloLayer(on: Boolean) { LaunchedEffect(Unit) { if (on && !Hello.said) Hell
 
 @Composable
 fun NormalPage(h: SetHost) { val n = h.prefs.normal; val l = LocalLook.current; val t = tintOf(Tone.FOLLOW)
-    SetGroup(say("Which Home", "Pilihan Home"), SetKind.OWN, say("Normal comes with the iOS 27 theme and starts at once, without a film. Cinematic is the Home you know; nothing in it changes.", "Normal datang dengan tema iOS 27 dan terus masuk tanpa pembukaan. Cinematic ialah Home yang awak kenal; tiada apa di dalamnya berubah.")) {
-        val on = n.on && l.skin == Skin.IOS
+    SetGroup(say("Which Home", "Pilihan Home"), SetKind.OWN, say("Normal comes with the iOS 27 and One UI 8 themes and starts at once, without a film. Cinematic is the Home you know; nothing in it changes.", "Normal datang dengan tema iOS 27 dan One UI 8, dan terus masuk tanpa pembukaan. Cinematic ialah Home yang awak kenal; tiada apa di dalamnya berubah.")) {
+        val on = n.on && l.skin in NORMAL_SKINS
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(14.dp)) { listOf(true, false).forEach { normal -> val here = on == normal
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(t.ink.copy(alpha = if (here) .16f else .07f)).then(if (here) Modifier.borderOf(t.accent) else Modifier).clickable { h.normal(n.copy(on = normal)); if (normal && l.skin != Skin.IOS) h.glass(l.copy(skin = Skin.IOS)) }.padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { HomeSketch(normal, t.ink, Modifier.fillMaxWidth().aspectRatio(1.7f)); Say(if (normal) "Home Normal" else "Home Cinematic", 16, t.ink, weight = FontWeight.SemiBold); Say(if (normal) say("Icons, dock, widgets", "Ikon, dok, widget") else say("Tabs, aircond, films", "Tab, aircond, filem"), 13, t.ink.copy(alpha = .7f)) } } } }
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(t.ink.copy(alpha = if (here) .16f else .07f)).then(if (here) Modifier.borderOf(t.accent) else Modifier).clickable { h.normal(n.copy(on = normal)); if (normal && l.skin !in NORMAL_SKINS) h.glass(l.copy(skin = Skin.IOS)) }.padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { HomeSketch(normal, t.ink, Modifier.fillMaxWidth().aspectRatio(1.7f)); Say(if (normal) "Home Normal" else "Home Cinematic", 16, t.ink, weight = FontWeight.SemiBold); Say(if (normal) say("Icons, dock, widgets", "Ikon, dok, widget") else say("Tabs, aircond, films", "Tab, aircond, filem"), 13, t.ink.copy(alpha = .7f)) } } } }
     SetGroup(say("Icons", "Ikon"), SetKind.OWN) { val ex = h.apps.take(6); Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.SpaceEvenly) { ex.forEach { NormalIcon(it, 54.dp, n.style) } }
         PanelChoice(say("Style", "Gaya"), listOf(say("Classic", "Klasik"), say("Light", "Cerah"), say("Dark", "Gelap"), say("Tinted", "Berwarna"), say("Glass", "Kaca"), say("Grey", "Kelabu")), n.style) { h.normal(n.copy(style = it)) }
         SetSlider(say("Size", "Saiz"), n.size, 80..120) { h.normal(n.copy(size = it)) }; PanelSwitch(say("Names below the icons", "Nama di bawah ikon"), "", n.names) { h.normal(n.copy(names = it)) } }

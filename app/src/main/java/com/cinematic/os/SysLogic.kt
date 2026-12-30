@@ -59,6 +59,10 @@ enum class Side { LEFT, RIGHT }
 
 /** One rule for every place that watches the top edge, so they never disagree. All lengths in dp. */
 object EdgeRule {
+    /** From here on, as a part of the width, a swipe belongs to the right panel. One UI keeps the right third for its Quick Panel. */
+    var split = .5f
+    /** Where the last swipe began, as a part of the width: a floating panel opens there. */
+    var at = 0f
     /** Height of the strip in which a swipe has to begin. */
     fun band(level: Int) = when (level) { 0 -> 0f; 1 -> 24f; 3 -> 52f; else -> 40f }
     /** How far down the finger has to go. */
@@ -72,7 +76,7 @@ object EdgeRule {
     fun side(level: Int, startX: Float, startY: Float, dx: Float, dy: Float, width: Float, fingers: Int = 1, far: Float = reach(level)): Side? = when {
         level == 0 || fingers != 1 || width <= 0f -> null
         startY > band(level) || dy < far || dy < abs(dx) * steep(level) -> null
-        startX < width / 2 -> Side.LEFT
+        startX < width * split -> Side.LEFT.also { at = startX / width }
         else -> Side.RIGHT
     }
 }

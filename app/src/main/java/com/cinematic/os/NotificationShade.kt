@@ -80,18 +80,19 @@ fun NotificationShade(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, screen: 
     var past by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf<StatusBarNotification?>(null) }
     fun back() { if (reading != null) reading = null else if (past) past = false else close() }
-    BackHandler(ctl.goal > 0) { back() }
+    BackHandler(ctl.goal > 0) { back() }; val one = LocalLook.current.skin == Skin.ONEUI
     PanelSheet(ctl, layout, screen, soft, { back() }) { glass ->
         val u = glass.unit; val room = maxHeight; val far = maxWidth
         val scroll = androidx.compose.ui.platform.LocalDensity.current.density.let { d -> remember(d) { SheetScroll(ctl, d) } }
         val quiet = remember { MutableInteractionSource() }
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Column(Modifier.layout { m, c -> val q = ctl.grown; val w = (404.dp + (minOf(640.dp, far) - 404.dp) * q).coerceAtMost(far).roundToPx(); val h = (room * (.66f + .34f * q)).roundToPx(); val b = m.measure(c.copy(minWidth = w, maxWidth = w, minHeight = 0, maxHeight = h)); layout(b.width, b.height) { b.place(0, 0) } }
+        CompositionLocalProvider(LocalContentColor provides Color.White, LocalPanelCards provides one) {
+            Column(if (one) { val w = minOf(440.dp, far); val spot = remember { val a = EdgeRule.at / EdgeRule.split; if (a < .34f) 0f else if (a < .78f) .5f else .86f }; Modifier.padding(start = (far - w) * spot).width(w).heightIn(max = room).graphicsLayer { alpha = (ctl.open * 2.4f).coerceAtMost(1f); val z = .9f + .1f * ctl.open.coerceAtMost(1f); scaleX = z; scaleY = z; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f) }.onePanel().clickable(quiet, null) {}.pullsSheet(ctl).nestedScroll(scroll).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp) } else Modifier.layout { m, c -> val q = ctl.grown; val w = (404.dp + (minOf(640.dp, far) - 404.dp) * q).coerceAtMost(far).roundToPx(); val h = (room * (.66f + .34f * q)).roundToPx(); val b = m.measure(c.copy(minWidth = w, maxWidth = w, minHeight = 0, maxHeight = h)); layout(b.width, b.height) { b.place(0, 0) } }
                 .graphicsLayer { alpha = (ctl.open * 3f).coerceAtMost(1f) }.clickable(quiet, null) {}.pullsSheet(ctl).nestedScroll(scroll), Arrangement.spacedBy(12.dp)) {
                 val connected = MediaListener.service != null; val time = rememberTime()
                 Row(Modifier.falls(ctl, 0).fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { SheetText("%02d:%02d".format(time.hour, time.minute), 60f, weight = FontWeight.Light); SheetText(time.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH)), 16f, color = SHEET_SOFT) }
-                    WhenGrown(ctl) {
+                    Column(Modifier.weight(1f)) { SheetText("%02d:%02d".format(time.hour, time.minute), if (one) 36f else 60f, weight = FontWeight.Light); SheetText(time.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", if (malay) java.util.Locale("ms", "MY") else java.util.Locale.ENGLISH)), 16f, color = SHEET_SOFT) }
+                    if (one) { SheetRound("restore", say("History", "Sejarah"), past) { past = !past }; SheetRound("settings", say("Notification settings", "Tetapan notifikasi")) { settings("alerts") } }
+                    else WhenGrown(ctl) {
                         val clear = @Composable { if (!past && connected && MediaListener.active.any { it.isClearable && it.packageName !in sys.muted && it.key !in Cleared.keys }) SheetPill(tr("Clear all")) { Cleared.clear(MediaListener.active.filter { it.isClearable && it.packageName !in sys.muted }.map { it.key }) } }
                         val rounds = @Composable { SheetRound("restore", say("History", "Sejarah"), past) { past = !past }; SheetRound("settings", say("Notification settings", "Tetapan notifikasi")) { settings("alerts") } }
                         // On a phone held upright the clock needs the room
@@ -104,7 +105,8 @@ fun NotificationShade(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, screen: 
                     Text(say("Allow notification access for Cinematic OS so they can be shown here. They stay on this tablet.", "Benarkan akses notifikasi untuk Cinematic OS supaya ia boleh dipaparkan di sini. Ia kekal dalam tablet ini."), color = SOFT)
                     SheetPill(tr("Allow access")) { go(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 } else ShadeList(ctl, sys, past, save, { reading = it }, settings, close)
-                SheetGrip(ctl, Modifier.height(26.dp))
+                if (one) { if (!past && connected && MediaListener.active.any { it.isClearable && it.packageName !in sys.muted && it.key !in Cleared.keys }) Row(Modifier.fillMaxWidth(), Arrangement.Center) { SheetPill(say("Clear", "Kosongkan")) { Cleared.clear(MediaListener.active.filter { it.isClearable && it.packageName !in sys.muted }.map { it.key }) } } }
+                else SheetGrip(ctl, Modifier.height(26.dp))
             }
             ReadWhole(reading, { reading = null }) { n -> reading = null; if (openNotification(context, n)) close() }
         }

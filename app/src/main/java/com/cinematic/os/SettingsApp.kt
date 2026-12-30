@@ -151,9 +151,11 @@ fun SetSlider(title: String, value: Int, range: IntRange, unit: String = "%", sa
 @Composable
 fun PlainSlider(title: String, shown: String, value: Float, range: ClosedFloatingPointRange<Float>, enabled: Boolean, done: () -> Unit, change: (Float) -> Unit) = Column(Modifier.fillMaxWidth().rowLine().padding(top = 12.dp, bottom = 6.dp)) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(title, style = MaterialTheme.typography.bodyLarge); Text(shown, color = MaterialTheme.colorScheme.onBackground.copy(alpha = .7f), style = MaterialTheme.typography.bodyMedium) }
+    val one = LocalLook.current.skin == Skin.ONEUI; val touch = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = .16f))
     Slider(value, change, Modifier.fillMaxWidth().semantics { contentDescription = title }, enabled, onValueChangeFinished = { done(); SoundEngine.play(Fx.SLIDE) }, colors = colors, valueRange = range,
-        track = { SliderDefaults.Track(it, Modifier.height(8.dp), colors = colors, enabled = enabled) })
+        thumb = { if (one) Box(Modifier.size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) else SliderDefaults.Thumb(touch, colors = colors, enabled = enabled) }, interactionSource = touch,
+        track = { if (one) SliderDefaults.Track(it, Modifier.height(5.dp), colors = colors, enabled = enabled, drawStopIndicator = null, thumbTrackGapSize = 0.dp) else SliderDefaults.Track(it, Modifier.height(8.dp), colors = colors, enabled = enabled) })
 }
 /** Opens a page of Android itself. The slanted arrow says that it leaves the launcher. */
 @Composable
@@ -171,7 +173,7 @@ fun SettingsApp(page: String, first: String?, go: (String) -> Unit, close: () ->
     var query by rememberSaveable { mutableStateOf("") }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(remember { MutableInteractionSource() }, null) {}) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, LocalPlainRows provides true) {
-        WallPage(LocalLook.current.wall) { BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).imePadding()) {
+        WallPage(LocalLook.current.wall) { BoxWithConstraints(Modifier.fillMaxSize().underTop().imePadding()) {
             val two = maxWidth >= 720.dp
             val barWidth = if (maxWidth > 1000.dp) 372.dp else 300.dp
             // On a wide screen the first category is open from the start

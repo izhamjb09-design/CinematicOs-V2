@@ -93,7 +93,7 @@ fun OwnWidget(w: HomeWidget, given: Own, city: String, selected: Boolean, change
     val overPicture = o.fill == Fill.PICTURE || o.design == "photo" || o.design == "cover"
     val ink = Color(o.ink).orElse(if (t.light && !overPicture) Color(0xFF171B26) else Color.White)
     val accent = Color(o.accent).orElse(t.accent)
-    val back = Color(o.back).orElse(when (skin) { Skin.ONEUI -> if (t.light) Color(0xFFFDFEFF) else Color(0xFF1C2742); Skin.NOTHING -> if (t.light) Color.White else Color(0xFF0E0E0E); Skin.IOS -> if (t.light) Color(0xFFF3F5FF) else Color(0xFF343C66); else -> if (t.light) Color(0xFFF6F1EA) else Color(0xFF2C2A35) })
+    val back = Color(o.back).orElse(when (skin) { Skin.ONEUI -> if (t.light) Color(0xFFFDFDFF) else Color(0xFF232326); Skin.NOTHING -> if (t.light) Color.White else Color(0xFF0E0E0E); Skin.IOS -> if (t.light) Color(0xFFF3F5FF) else Color(0xFF343C66); else -> if (t.light) Color(0xFFF6F1EA) else Color(0xFF2C2A35) })
     val a = o.clear / 100f; val shape = RoundedCornerShape(o.corner.dp)
     val clear = o.fill == Fill.GLASS && !LocalLook.current.classic && LocalLook.current.kind == GlassKind.CLEAR
     val face = Modifier.drawBehind { when (o.fill) {
