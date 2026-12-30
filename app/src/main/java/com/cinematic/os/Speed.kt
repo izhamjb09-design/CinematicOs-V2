@@ -29,4 +29,4 @@ fun android.view.View.speedRecomposer(owner: androidx.lifecycle.LifecycleOwner):
 /** One of the painted wallpapers behind Home instead of the bedroom. It darkens towards the lower part of the page as the bedroom does. */
 @Composable
 fun HomePaper(id: String) { val ground = MaterialTheme.colorScheme.background
-    Box(Modifier.fillMaxSize()) { PaperPicture(id, Modifier.drift(alive())); androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(ground.copy(alpha = Room.part(density) * .8f)); drawRect(Brush.verticalGradient(0f to ground.copy(alpha = .6f), .26f to Color.Transparent)) } } }
+    Box(Modifier.fillMaxSize()) { PaperPicture(id, Modifier.drift(alive(), glass = true)); androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(ground.copy(alpha = Room.part(density) * .8f)); drawRect(Brush.verticalGradient(0f to ground.copy(alpha = .6f), .26f to Color.Transparent)) } } }

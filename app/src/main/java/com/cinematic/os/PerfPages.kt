@@ -133,7 +133,7 @@ fun PerfHome(h: SetHost) {
         SetValue(say("Asked for · measured", "Diminta · diukur"), wishText(E.wish) + " · " + if (hz == null) "…" else hzText(hz))
         if (E.scrolls > 0) SetValue(say("Last scroll", "Skrol terakhir"), E.missing.let { if (it == 0) say("no frame missing", "tiada bingkai tertinggal") else say("$it% of its frames missing", "$it% bingkai tertinggal") })
     }
-    SetGroup(say("Quick controls", "Kawalan pantas"), SetKind.OWN, say("The same in all four themes. Fast scrolling leaves out fine glass edges and soft shadows; they are back when it slows down.", "Sama dalam keempat-empat tema. Skrol laju meninggalkan tepi kaca halus dan bayang lembut; semuanya kembali bila perlahan.")) {
+    SetGroup(say("Quick controls", "Kawalan pantas"), SetKind.OWN, say("The same in all four themes. When the tablet does not keep up, scrolling leaves out fine glass edges and soft shadows for a while.", "Sama dalam keempat-empat tema. Bila tablet tak sempat, tepi kaca halus dan bayang lembut ditinggalkan seketika semasa skrol.")) {
         Smooth(h); BlurQuality(h)
         PanelChoice(say("Refresh rate", "Kadar segar semula"), HZ.map(::rateName), HZ.indexOf(c.hz)) { h.perf(c.copy(hz = HZ[it])) }
         PanelRow(say("Battery saver", "Penjimat bateri"), say("Starts at ${c.low}%", "Bermula pada ${c.low}%")) { h.go("perfbat") }

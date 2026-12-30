@@ -164,9 +164,20 @@ fun DrawScope.plainPaper(id: String, t: Tint) = when (id) {
 fun alive(): Boolean = LocalLook.current.live > 0 && !LocalLook.current.classic && LocalPerf.current.moving && !still
 /** Goes softly there and back between 0 and 1. */
 fun wave(v: Float) = .5f - .5f * cos(v * 2 * PI.toFloat())
-/** A slow drift, done by moving the finished picture only. */
+/**
+ * Where the drifting wallpaper of the page in front stands now, so that the bent edge of the glass shows the very place behind it. It goes in steps of about a pixel:
+ * the panes are drawn again about once a second for it, not with every picture.
+ */
+object Drift { private val pages = mutableStateListOf<State<Float>>()
+    private val step by derivedStateOf { pages.lastOrNull()?.let { kotlin.math.round(it.value * 64f) / 64f } }
+    val more get() = step?.let { .03f + .05f * it } ?: 0f; val dx get() = step?.let { -.02f * it } ?: 0f; val dy get() = step?.let { .012f * it } ?: 0f
+    fun add(s: State<Float>) { pages += s }
+    fun drop(s: State<Float>) { pages -= s } }
+/** A slow drift, done by moving the finished picture only. [glass]: panes stand in front of this picture. */
 @Composable
-fun Modifier.drift(on: Boolean, millis: Int = 92_000): Modifier { val loop = rememberSlowLoop(millis, on); return graphicsLayer { val k = loop?.value?.let(::wave) ?: 0f; val more = Tilt.room - 1f; scaleX = 1.03f + more + .05f * k; scaleY = scaleX; translationX = size.width * (Tilt.dx - .02f * k); translationY = size.height * (Tilt.dy + .012f * k) } }
+fun Modifier.drift(on: Boolean, millis: Int = 92_000, glass: Boolean = false): Modifier { val loop = rememberSlowLoop(millis, on); val stand = remember(loop) { derivedStateOf { loop?.value?.let(::wave) ?: 0f } }
+    if (glass) DisposableEffect(stand) { Drift.add(stand); onDispose { Drift.drop(stand) } }
+    return graphicsLayer { val k = stand.value; val more = Tilt.room - 1f; scaleX = 1.03f + more + .05f * k; scaleY = scaleX; translationX = size.width * (Tilt.dx - .02f * k); translationY = size.height * (Tilt.dy + .012f * k) } }
 
 private fun veil(light: Boolean) = if (light) Color(0x70FFFFFF) else Color(0x3D05071A)
 /** A page on the wallpaper: the picture, a veil that keeps words readable, slow light, and the blurred copy for all glass on it. */
@@ -175,7 +186,7 @@ fun WallPage(id: String, modifier: Modifier = Modifier, /** Dark also under the 
     if (LocalLook.current.classic) { Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { CompositionLocalProvider(LocalBehind provides null) { content() } }; return }
     val light = !night && MaterialTheme.colorScheme.background.luminance() > .5f; val v = if (night) Color(0x1F15121A) else if (id in DRAWN) Color.Transparent else veil(light); val go = alive() && !night; val lively = LocalLook.current.live == 2
     Box(modifier.fillMaxSize().clipToSize().background(if (night) Color(0xFF564F4B) else MaterialTheme.colorScheme.background)) {
-        val part = LocalLook.current.through / 100f; Box(Modifier.fillMaxSize().drift(go, if (lively) 46_000 else 92_000)) { PaperPicture(id); if (Ripples.waves.isNotEmpty()) RippleLayer(rememberSharp(id), light) }; if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
+        val part = LocalLook.current.through / 100f; Box(Modifier.fillMaxSize().drift(go, if (lively) 46_000 else 92_000, true)) { PaperPicture(id); if (Ripples.waves.isNotEmpty()) RippleLayer(rememberSharp(id), light) }; if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
         val sharp = if (LocalLook.current.kind == GlassKind.CLEAR) rememberSharp(id) else null
         CompositionLocalProvider(LocalAir provides false, LocalBehind provides rememberSoft(id, v), LocalSharp provides remember(sharp) { sharp?.let { Behind(it, false) } }) { SheenClock(); content() }
     }

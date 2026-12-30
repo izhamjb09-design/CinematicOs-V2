@@ -65,7 +65,7 @@ private fun ring(size: Size, radius: Float, width: Float) = Path().apply { fillT
  */
 private const val DEEP = 9
 private fun DrawScope.melt(b: Behind, mesh: Melt, where: Offset, w: Float, h: Float, most: Float) {
-    val p = b.picture; val s = maxOf(w / p.width, h / p.height) * Tilt.room; var x = (w - p.width * s) / 2 + w * Tilt.dx; var y = (h - p.height * s) / 2 + h * Tilt.dy; var sx = s; var sy = s; var part = 1f
+    val p = b.picture; val s = maxOf(w / p.width, h / p.height) * (Tilt.room + Drift.more); var x = (w - p.width * s) / 2 + w * (Tilt.dx + Drift.dx); var y = (h - p.height * s) / 2 + h * (Tilt.dy + Drift.dy); var sx = s; var sy = s; var part = 1f
     if (b.home) { val at = Room.place(p.width, p.height, w, h); x = at[0]; y = at[1] - Room.scroll().coerceAtMost(h * 3) * .3f; sx = at[2] / p.width; sy = at[3] / p.height; part = 1f - Room.part(density) }
     part *= most; if (part <= .02f) return; val maxX = p.width - 1f; val maxY = p.height - 1f
     for (i in 0 until mesh.from.size / 2) { mesh.seen[i * 2] = ((mesh.from[i * 2] + where.x - x) / sx).coerceIn(0f, maxX); mesh.seen[i * 2 + 1] = ((mesh.from[i * 2 + 1] + where.y - y) / sy).coerceIn(0f, maxY) }
@@ -84,9 +84,9 @@ private class Melt(size: Size, radius: Float, width: Float) {
         for (k in 0 until DEEP) for (i in 0..n) { order[k * strip + i * 2] = (k * n + i % n).toShort(); order[k * strip + i * 2 + 1] = ((k + 1) * n + i % n).toShort() } }
 }
 /** Draws the bent edge. [where] is the pane's place on the screen of [w] by [h]. */
-private fun DrawScope.bend(b: Behind, rings: List<Pair<Path, Float>>, where: Offset, w: Float, h: Float) {
-    val p = b.picture; val s = maxOf(w / p.width, h / p.height) * Tilt.room; var x: Float; var y: Float; var iw = p.width * s; var ih = p.height * s; var part = 1f
-    if (b.home) { val at = Room.place(p.width, p.height, w, h); x = at[0]; y = at[1] - Room.scroll().coerceAtMost(h * 3) * .3f; iw = at[2]; ih = at[3]; part = 1f - Room.part(density) * .5f } else { x = (w - iw) / 2 + w * Tilt.dx; y = (h - ih) / 2 + h * Tilt.dy }
+private fun DrawScope.bend(b: Behind, rings: List<Pair<Path, Float>>, where: Offset, w: Float, h: Float, fine: Float) {
+    val p = b.picture; val s = maxOf(w / p.width, h / p.height) * (Tilt.room + Drift.more); var x: Float; var y: Float; var iw = p.width * s; var ih = p.height * s; var part = fine
+    if (b.home) { val at = Room.place(p.width, p.height, w, h); x = at[0]; y = at[1] - Room.scroll().coerceAtMost(h * 3) * .3f; iw = at[2]; ih = at[3]; part = fine * (1f - Room.part(density) * .5f) } else { x = (w - iw) / 2 + w * (Tilt.dx + Drift.dx); y = (h - ih) / 2 + h * (Tilt.dy + Drift.dy) }
     val cx = size.width / 2; val cy = size.height / 2; x = cx + (x - where.x - cx) * BEND; y = cy + (y - where.y - cy) * BEND
     rings.forEach { (path, a) -> clipPath(path) { drawImage(p, dstOffset = IntOffset(x.toInt(), y.toInt()), dstSize = IntSize((iw * BEND).toInt() + 1, (ih * BEND).toInt() + 1), alpha = a * part, filterQuality = FilterQuality.Low) } }
 }
@@ -98,9 +98,9 @@ fun Modifier.lensOn(b: Behind, radius: Dp, width: Dp = 14.dp): Modifier = compos
     // Dark words stand on light glass, so the wall shows only faintly in its edge there
     val most = if (MaterialTheme.colorScheme.background.luminance() > .5f) .22f else 1f; var where by remember { mutableStateOf(Offset.Unspecified) }; val screen = LocalView.current.rootView
     onGloballyPositioned { where = it.positionInRoot() }.drawWithCache {
-        if (CinematicThemeEngine.now == Skin.IOS) { val r = minOf(radius.toPx(), size.minDimension / 2); val net = Melt(size, r, minOf(width.toPx() * 1.7f, r, size.minDimension * .46f).coerceAtLeast(1f)); return@drawWithCache onDrawBehind { if (!MotionEngine.lean && where != Offset.Unspecified) melt(b, net, where, screen.width.toFloat(), screen.height.toFloat(), most) } }
+        if (CinematicThemeEngine.now == Skin.IOS) { val r = minOf(radius.toPx(), size.minDimension / 2); val net = Melt(size, r, minOf(width.toPx() * 1.7f, r, size.minDimension * .46f).coerceAtLeast(1f)); return@drawWithCache onDrawBehind { if (MotionEngine.fine > 0f && where != Offset.Unspecified) melt(b, net, where, screen.width.toFloat(), screen.height.toFloat(), most * MotionEngine.fine) } }
         val e = minOf(width.toPx(), size.minDimension * .3f); val r = minOf(radius.toPx(), size.minDimension / 2); val rings = List(3) { ring(size, r, e * RINGS[it * 2]) to RINGS[it * 2 + 1] }
-        onDrawBehind { if (!MotionEngine.lean && where != Offset.Unspecified) bend(b, rings, where, screen.width.toFloat(), screen.height.toFloat()) }
+        onDrawBehind { if (MotionEngine.fine > 0f && where != Offset.Unspecified) bend(b, rings, where, screen.width.toFloat(), screen.height.toFloat(), MotionEngine.fine) }
     }
 }
 /** The light on clear glass: a fine line all around, bright at the top left and at the bottom right. */

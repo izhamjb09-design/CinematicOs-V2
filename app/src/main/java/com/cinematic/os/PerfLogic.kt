@@ -134,8 +134,8 @@ class ScrollPace {
     /** Whether it is fast now. It becomes fast and slow at different speeds, so it does not switch to and fro. */
     fun add(dp: Float, now: Long): Boolean { val dt = (now - last).coerceIn(4, 100); last = now; speed += (dp * 1000f / dt - speed) * .3f; fast = if (fast) speed > LEAN_OFF else speed > LEAN_ON; return fast }
 }
-/** Whether the finer glass waits: never at full quality, always while a page moves in the light one or when the tablet does not keep up. */
-fun leanWhile(p: PerfState, fast: Boolean, moving: Boolean, strained: Boolean) = moving && when (p.glassy) { 2 -> false; 0 -> true; else -> fast || strained }
+/** Whether the finer glass waits: never at full quality, always while a page moves in the light one, otherwise only when the tablet does not keep up. A quick swipe alone is no reason: edges that are gone and come back late look like a delay. */
+fun leanWhile(p: PerfState, fast: Boolean, moving: Boolean, strained: Boolean) = moving && when (p.glassy) { 2 -> false; 0 -> true; else -> strained }
 
 /** Counts the pictures of one scroll. */
 class FrameWatch {

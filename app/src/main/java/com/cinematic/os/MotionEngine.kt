@@ -25,6 +25,8 @@ object MotionEngine : NestedScrollConnection {
     var live by mutableStateOf(false); private set
     /** It scrolls so fast that nobody sees the finer glass: bent edges and soft shadows wait until it is slower. */
     var lean by mutableStateOf(false); private set
+    /** How much of the bent edge is drawn, 0 to 1. It goes and comes over some pictures, never at once. */
+    var fine by mutableFloatStateOf(1f); private set
     private val pace = ScrollPace(); private val watch = FrameWatch()
     private var density = 1f; private var last = 0L; private var running = false
     fun fit(d: Float) { density = d }
@@ -32,9 +34,11 @@ object MotionEngine : NestedScrollConnection {
     private fun moved(px: Float) { val now = SystemClock.uptimeMillis(); val e = CinematicPerformanceEngine; last = now; if (!live) { live = true; pace.begin(now); watch.begin() }
         val next = leanWhile(e.state, pace.add(px / density, now), true, e.strained); if (next != lean) lean = next
         if (!running) { running = true; Choreographer.getInstance().postFrameCallback(beat) } }
+    private fun soften(): Boolean { val to = if (lean) 0f else 1f; if (fine != to) fine = if (abs(fine - to) < .13f) to else fine + (if (to > fine) .12f else -.12f); return fine != to }
     /** Runs only from the first to the last movement: notices the end, and counts pictures that came late. */
-    private val beat = object : Choreographer.FrameCallback { override fun doFrame(t: Long) { watch.frame(t)
-        if (SystemClock.uptimeMillis() - last > 110) { running = false; live = false; lean = false; CinematicPerformanceEngine.scrolled(watch.end()) } else Choreographer.getInstance().postFrameCallback(this) } }
+    private val beat = object : Choreographer.FrameCallback { override fun doFrame(t: Long) { if (live) watch.frame(t); val going = soften()
+        if (live && SystemClock.uptimeMillis() - last > 110) { live = false; lean = false; CinematicPerformanceEngine.scrolled(watch.end()); Choreographer.getInstance().postFrameCallback(this) }
+        else if (!live && !going) running = false else Choreographer.getInstance().postFrameCallback(this) } }
 }
 
 /** How a list runs on after the finger lets go. */
