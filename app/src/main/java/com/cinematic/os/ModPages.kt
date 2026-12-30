@@ -32,9 +32,14 @@ fun ClimatePage(home: () -> Unit) { ClimateTiles(home)
 }
 @Composable
 fun IslandPage(m: ModConfig, save: (ModConfig) -> Unit) {
-    SetGroup("Live Island", SetKind.OWN, say("It lives inside CinematicOS and shows only what goes on now. Press it to open it, press beside it to close it, swipe it up to put it away.", "Ia hidup di dalam CinematicOS dan hanya papar apa yang sedang berlaku. Tekan untuk buka, tekan di luar untuk tutup, leret ke atas untuk sorok.")) {
+    SetGroup("Live Island", SetKind.OWN, say("It shows only what goes on now. Press it to open it, press beside it to close it, swipe it up to put it away.", "Ia hanya papar apa yang sedang berlaku. Tekan untuk buka, tekan di luar untuk tutup, leret ke atas untuk sorok.")) {
         PanelSwitch(say("Show the Live Island", "Papar Live Island"), "", m.isle) { save(m.copy(isle = it)) }
         if (m.isle) Many(say("Shows by itself for", "Keluar sendiri untuk"), listOf(Isle.MUSIC to say("Music", "Muzik"), Isle.TIMER to say("Timer and stopwatch", "Pemasa dan jam randik"), Isle.BLUETOOTH to "Bluetooth", Isle.NOTES to say("Notifications", "Notifikasi"), Isle.DOWNLOADS to say("Downloads", "Muat turun"), Isle.CLIMATE to "Aircond", Isle.CHARGE to say("Charging", "Mengecas")), m.isles) { v -> save(m.copy(isles = if (v in m.isles) m.isles - v else m.isles + v)) }
+    }
+    if (m.isle) SetGroup(say("Over other apps", "Atas app lain"), SetKind.OWN) { val may = EdgeGuard.enabled(LocalContext.current)
+        PanelSwitch(say("Show over all other apps", "Papar atas semua app lain"), if (may) say("Only the island itself takes touches", "Hanya island itu yang terima sentuhan") else say("Needs CinematicOS in Accessibility", "Perlukan CinematicOS dalam Kebolehcapaian"), m.far) { save(m.copy(far = it)) }
+        if (m.far) PanelSwitch(say("Also over films and games", "Atas filem dan game juga"), say("Messages, timer, charger and the like. Music and the lasting charger sign stay away there", "Mesej, pemasa, pengecas dan lain-lain. Muzik dan tanda mengecas yang kekal tidak keluar di situ"), m.full) { save(m.copy(full = it)) }
+        PanelSwitch(say("Stay while charging", "Kekal semasa mengecas"), say("Off shows the charger for some seconds only", "Mati: pengecas keluar beberapa saat sahaja"), m.stay) { save(m.copy(stay = it)) }
     }
     if (m.isle) SetGroup(say("Place and look", "Tempat dan rupa"), SetKind.OWN) {
         PanelChoice(say("Side", "Sisi"), listOf(say("Left", "Kiri"), say("Centre", "Tengah"), say("Right", "Kanan")), m.side) { save(m.copy(side = it)) }

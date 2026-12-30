@@ -48,7 +48,7 @@ private class Live(val kind: Isle, val id: String, val since: Long)
 object IslePlace { var now by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
 
 @Composable
-fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean) {
+fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean, /** Set when it stands in a small window over other apps. */ far: FarIsle? = null) {
     if (!cfg.isle) return
     val c = LocalContext.current; val scope = rememberCoroutineScope()
     val gone = remember { mutableStateListOf<String>() }; var big by remember { mutableStateOf(false) }; var swap by remember { mutableIntStateOf(0) }; var held by remember { mutableStateOf<Isle?>(null) }
@@ -85,16 +85,20 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean) {
         if (load != null) put(Isle.DOWNLOADS, "d${load.key}", 2)
         if (song != null && song.playing) put(Isle.MUSIC, "m", 1)
         else if (song != null && big) put(Isle.MUSIC, "m", 1)
+        // After its first seconds the charger waits behind everything else
+        if (plug == 0L && cfg.stay && power.charging && power.battery in 0..100) put(Isle.CHARGE, "q", 0)
     }
-    if (hidden || list.isEmpty()) { if (big) SideEffect { big = false }; return }
+    LaunchedEffect(power.charging) { if (!power.charging) gone.remove("q") }
+    val none = hidden || list.isEmpty(); if (far != null) { SideEffect { far.show(!none); if (far.left) { far.left = false; big = false } } }
+    if (none) { if (big) SideEffect { big = false }; return }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { IslePlace.now = null } }
     val at = (if (big) list.find { it.kind == held } else null) ?: list.getOrElse(swap) { list[0] }; val next = list.firstOrNull { it !== at }
-    if (big) { androidx.activity.compose.BackHandler { big = false }; Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { big = false }) }
+    if (big && far == null) { androidx.activity.compose.BackHandler { big = false }; Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { big = false }) }
     LaunchedEffect(big, at.id, song?.playing) { if (big && cfg.closes > 0) { delay(cfg.closes * 1000L); big = false } }
     val t = tintOf(if (cfg.look == 0) Tone.DARK else cfg.island); val ink = if (cfg.look == 1) t.ink else Color.White; val accent = if (cfg.look == 1) t.accent else tintOf(Tone.DARK).accent
     val face = when (cfg.look) { 1 -> if (t.light) Brush.linearGradient(listOf(Color(if (big) 0xF0FFFFFF else 0xB3FFFFFF), Color(if (big) 0xE6F3EDE5 else 0x8CF3EDE5))) else Brush.linearGradient(listOf(Color(if (big) 0xE06D6A7A else 0x806D6A7A), Color(if (big) 0xE82A2833 else 0x8C1E1C26))); 2 -> Brush.linearGradient(listOf(lerp(t.deep, Color(0xFF05070D), .35f), lerp(t.deep, Color(0xFF05070D), .7f))); else -> SolidColor(Color(0xF5050609)) }
-    val below = LocalTop.current > 0.dp && onPhone(); BoxWithConstraints(Modifier.fillMaxSize().then(if (below) Modifier.underTop() else Modifier.windowInsetsPadding(WindowInsets.displayCutout))) {
-        val wide = maxWidth > maxHeight
+    val below = LocalTop.current > 0.dp && onPhone(); BoxWithConstraints(if (far != null) Modifier else Modifier.fillMaxSize().then(if (below) Modifier.underTop() else Modifier.windowInsetsPadding(WindowInsets.displayCutout))) {
+        val wide = far != null || maxWidth > maxHeight
         // Between the tabs and the clock on a wide screen, below the tabs on an upright one, and between clock and search on a phone, where the tabs lie below
         val slim = !wide && !bar && maxWidth < 600.dp
         val place = when (cfg.side) { 0 -> Alignment.TopStart; 2 -> Alignment.TopEnd; else -> Alignment.TopCenter }
@@ -102,10 +106,10 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean) {
         fun away() { val was = at; gone += was.id; big = false; swap = 0; val m = when (was.kind) { Isle.MUSIC -> say("Hidden. The music keeps playing", "Disorok. Lagu terus dimainkan"); Isle.TIMER -> say("Hidden. The timer keeps running", "Disorok. Pemasa terus berjalan"); else -> "" }; if (m.isNotEmpty()) Toast.makeText(c, m, Toast.LENGTH_SHORT).show(); if (was.kind == Isle.NOTES && sent != null) last = maxOf(last, sent.postTime) }
         // The music may come back once it was stopped
         LaunchedEffect(song?.playing) { if (song?.playing != true) gone.remove("m") }
-        Row(Modifier.align(place).padding(top = (cfg.top + if (wide && !bar || slim && !big) 0 else if (slim) 116 else 62).dp).padding(horizontal = 20.dp).padding(start = if (slim && !big) (if (below) 0.dp else 162.dp) else if (wide && cfg.side == 0) 500.dp else 0.dp, end = if (slim && !big) 114.dp else if (wide && cfg.side == 2) 270.dp else 0.dp).graphicsLayer { val s = cfg.size / 100f; scaleX = s; scaleY = s; transformOrigin = TransformOrigin(cfg.side / 2f, 0f) }.onGloballyPositioned { val r = it.boundsInWindow(); if (r != IslePlace.now) IslePlace.now = r }, Arrangement.spacedBy(8.dp)) {
+        Row((if (far != null) Modifier.padding(FAR_ROOM) else Modifier.align(place).padding(top = (cfg.top + if (wide && !bar || slim && !big) 0 else if (slim) 116 else 62).dp).padding(horizontal = 20.dp).padding(start = if (slim && !big) (if (below) 0.dp else 162.dp) else if (wide && cfg.side == 0) 500.dp else 0.dp, end = if (slim && !big) 114.dp else if (wide && cfg.side == 2) 270.dp else 0.dp).graphicsLayer { val s = cfg.size / 100f; scaleX = s; scaleY = s; transformOrigin = TransformOrigin(cfg.side / 2f, 0f) }.onGloballyPositioned { val r = it.boundsInWindow(); if (r != IslePlace.now) IslePlace.now = r }), Arrangement.spacedBy(8.dp)) {
             Box(Modifier.graphicsLayer { translationX = drag.value.x; translationY = drag.value.y; alpha = (1f - drag.value.getDistance() / 500f).coerceIn(.2f, 1f) }.then(if (cfg.look == 1) Modifier.softShadow(40, if (big) 36.dp else 30.dp) else Modifier.shadow(12.dp, RoundedCornerShape(if (big) 36.dp else 30.dp))).clip(RoundedCornerShape(if (big) 36.dp else 30.dp)).then(if (cfg.look == 1 && !big) Modifier.lens(30.dp, 9.dp) else Modifier).background(face).then(if (cfg.look == 1) Modifier.drawWithContent { drawContent(); clearRim((if (big) 36 else 30).dp.toPx(), t.light) } else Modifier).border(1.dp, ink.copy(alpha = .16f), RoundedCornerShape(if (big) 36.dp else 30.dp))
                 .pointerInput(at.id) { detectDragGestures(onDragEnd = { val o = drag.value; if (o.y < -9.dp.toPx() || kotlin.math.abs(o.x) > 80.dp.toPx()) away() else scope.launch { drag.animateTo(Offset.Zero, spring()) } }, onDragCancel = { scope.launch { drag.snapTo(Offset.Zero) } }) { p, d -> p.consume(); scope.launch { drag.snapTo(Offset(drag.value.x + d.x, (drag.value.y + d.y).coerceAtMost(12.dp.toPx()))) } } }
-                .clickable(remember { MutableInteractionSource() }, null, enabled = !big) { held = at.kind; big = true }.semantics { contentDescription = "Live Island" }.animateContentSize(spring(.8f, 420f))) {
+                .clickable(remember { MutableInteractionSource() }, null, enabled = !big) { held = at.kind; big = true }.semantics { contentDescription = "Live Island" }.then(if (far != null) Modifier else Modifier.animateContentSize(spring(.8f, 420f)))) {
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) { if (big) Whole(at, song, device?.first, sent, load, now, ink, accent, t, hide, ::away) else Short(at, song, device?.first, sent, load, now, ink, accent, hide) }
             }
             if (next != null && !big && !slim) Box(Modifier.size(46.dp).shadow(12.dp, CircleShape).clip(CircleShape).background(face).border(1.dp, ink.copy(alpha = .16f), CircleShape).clickable { swap = list.indexOf(next) }.semantics { contentDescription = "Live Island 2" }, Alignment.Center) { ModIcon(when (next.kind) { Isle.MUSIC -> "music"; Isle.TIMER -> "clock"; Isle.BLUETOOTH -> "bluetooth"; Isle.NOTES -> "bell"; Isle.DOWNLOADS -> "down"; Isle.CLIMATE -> "snow"; Isle.CHARGE -> "battery" }, 22.dp, accent, 2f) }
@@ -130,10 +134,23 @@ private fun Short(at: Live, song: NowPlaying?, device: String?, sent: android.se
         Isle.BLUETOOTH -> { ModIcon("bluetooth", 24.dp, accent, 2f); Say((device ?: "Bluetooth") + say(" connected", " disambung"), 15, ink) }
         Isle.NOTES -> if (sent != null) { val from = remember(sent.key) { senderOf(c, sent) }; if (from.icon != null) androidx.compose.foundation.Image(from.icon, null, Modifier.size(28.dp).clip(RoundedCornerShape(9.dp))) else LineIcon("bell", accent, 24.dp); Say(if (secret(sent, hide)) from.name else listOf(title(sent), words(sent)).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { from.name }, 15, ink) }
         Isle.DOWNLOADS -> if (load != null) { ModIcon("down", 24.dp, accent, 2.1f); Say(title(load).ifEmpty { senderOf(c, load).name }, 15, ink, Modifier.widthIn(max = 180.dp)); Say("${(part(load) * 100).toInt()}%", 14, ink.copy(alpha = .75f)) }
-        Isle.CHARGE -> { LineIcon("battery", Color(0xFF34C759), 24.dp); Say(say("Charging", "Mengecas") + " ${CinematicPerformanceEngine.signs.battery}%", 15, ink) }
+        Isle.CHARGE -> { ChargeRing(CinematicPerformanceEngine.signs.battery, 28.dp, accent, ink); Say("${CinematicPerformanceEngine.signs.battery}%", 16, ink) }
         Isle.CLIMATE -> { val s = Climate.state; ModIcon(modeIcon(s.mode), 25.dp, accent); Say(if (s.on) "${modeName(s.mode)} ${s.degrees}°" else say("Aircond off", "Aircond tutup"), 15, ink) }
     }
 }
+/** The battery as a ring. A soft light runs once along the filled part every few seconds; between two runs nothing is drawn. */
+@Composable
+private fun ChargeRing(part: Int, size: androidx.compose.ui.unit.Dp, color: Color, ink: Color) { val run = remember { Animatable(0f) }; val move = LocalPerf.current.moving && !LocalPerf.current.reducedMotion
+    val full by androidx.compose.animation.core.animateFloatAsState(part.coerceIn(0, 100) / 100f, androidx.compose.animation.core.tween(700), label = "charge")
+    WhileVisible(move) { while (move) { run.snapTo(0f); run.animateTo(1f, androidx.compose.animation.core.tween(1300)); delay(3200) } }
+    Box(Modifier.size(size), Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { val w = this.size.minDimension * .13f; val at = Offset(w / 2, w / 2); val s = androidx.compose.ui.geometry.Size(this.size.width - w, this.size.height - w); val pen = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = StrokeCap.Round)
+            drawArc(ink.copy(alpha = .2f), -90f, 360f, false, at, s, style = pen); drawArc(color, -90f, 360f * full, false, at, s, style = pen)
+            val r = run.value; if (r > 0f && r < 1f) drawArc(Color.White.copy(alpha = .6f * kotlin.math.sin(r * Math.PI.toFloat())), -90f + (360f * full - 22f).coerceAtLeast(0f) * r, minOf(22f, 360f * full), false, at, s, style = pen) }
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize(.46f)) { val x = this.size.width; val y = this.size.height; drawPath(Path().apply { moveTo(x * .60f, 0f); lineTo(x * .14f, y * .57f); lineTo(x * .46f, y * .57f); lineTo(x * .40f, y); lineTo(x * .86f, y * .41f); lineTo(x * .54f, y * .41f); close() }, ink) }
+    } }
+/** Only what Android names; nothing when it does not say. */
+private fun chargeFrom(c: Context) = when (c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)) { android.os.BatteryManager.BATTERY_PLUGGED_AC -> say("Wall charger", "Pengecas dinding"); android.os.BatteryManager.BATTERY_PLUGGED_USB -> "USB"; android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> say("Wireless", "Tanpa wayar"); else -> "" }
 @Composable
 private fun Bars(color: Color, on: Boolean) { val move = on && LocalPerf.current.moving; val k = remember { mutableFloatStateOf(0f) }
     WhileVisible(move) { var last = SystemClock.uptimeMillis(); while (move) { beat(66); val n = SystemClock.uptimeMillis(); k.floatValue += (n - last) / 1000f; last = n } }
@@ -153,7 +170,7 @@ private fun Whole(at: Live, song: NowPlaying?, device: String?, sent: android.se
             if (song.length > 0) { line(p.toFloat() / song.length); Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(clock(p), 13, soft); Say(clock(song.length), 13, soft) } }
             keys { key(say("Previous", "Sebelumnya"), "prev") { song.previous() }; key(if (song.playing) say("Pause", "Jeda") else say("Play", "Main"), if (song.playing) "pause" else "play", true) { song.toggle(context) }; key(say("Next", "Seterusnya"), "next") { song.next() } }
         }
-        Isle.CHARGE -> { val b = CinematicPerformanceEngine.signs.battery; Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(say("Charging", "Mengecas"), 18, ink); Say("$b%", 26, ink, weight = FontWeight.SemiBold) }; line(b / 100f); keys { key(say("Battery", "Bateri"), null, true) { open("battery") } } }
+        Isle.CHARGE -> { val b = CinematicPerformanceEngine.signs.battery; Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { ChargeRing(b, 84.dp, accent, ink); Column { Say("$b%", 34, ink, weight = FontWeight.SemiBold); val from = remember(CinematicPerformanceEngine.signs.charging) { chargeFrom(c) }; if (from.isNotEmpty()) Say(from, 15, soft) } }; keys { key(say("Battery", "Bateri"), null, true) { open("battery") } } }
         Isle.TIMER -> if (ToolClock.timerEnd > 0) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(say("Timer", "Pemasa"), 18, ink); Degreesless(clock(ToolClock.timer(now)), ink) }
             keys { key(say("+1 min", "+1 min")) { ToolClock.timerEnd += 60_000 }; key(say("Pause", "Jeda"), null, true) { ToolClock.run { val n = SystemClock.elapsedRealtime(); timerLeft = timer(n); timerEnd = 0 } }; key(say("Stop", "Henti")) { ToolClock.timerEnd = 0; ToolClock.timerLeft = 300_000 } } }
             else { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(say("Stopwatch", "Jam randik"), 18, ink); Degreesless(clock(ToolClock.stopwatch(now)), ink) }; keys { key(say("Pause", "Jeda"), null, true) { ToolClock.run { stopwatchSaved = stopwatch(SystemClock.elapsedRealtime()); stopwatchStart = 0 } } } }

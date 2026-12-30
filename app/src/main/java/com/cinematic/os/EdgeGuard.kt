@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
  * service place something over its status bar. While the launcher is in front, an invisible strip on the top edge
  * takes swipes before the tablet's own panel does. For the moment the tablet's bar appears, a strip with the launcher's own
  * picture, renewed all the time, lies over it, so that nothing of the bar is seen. For the two seconds in which an app opens it may also show the launcher's own water drop over it, when that is
- * switched on. In other apps the same strip, 14 dp high, opens the launcher's own panels when the person wants that; see [Over]. It is told the name of a screen that opens, and looks only for the tablet's list of recent apps, in whose place the launcher's own comes. It cannot read the screen (canRetrieveWindowContent is false) and it looks at no other app.
+ * switched on. In other apps the same strip, 14 dp high, opens the launcher's own panels when the person wants that; see [Over]. The Live Island may stand there too; see [FarIsle]. It is told the name of a screen that opens, and looks only for the tablet's list of recent apps, in whose place the launcher's own comes. It cannot read the screen (canRetrieveWindowContent is false) and it looks at no other app.
  */
 class EdgeGuard : AccessibilityService() {
     companion object {
@@ -44,6 +44,8 @@ class EdgeGuard : AccessibilityService() {
         /** Whether the strip also stays in other apps, and how sensitive it is there. */
         fun away(on: Boolean, firm: Int) { far = on && firm > 0; if (firm > 0) level = firm; if (swipe == null) service?.rest() }
         private var far = false
+        /** The launcher came to the front or left it. */
+        fun isle() { service?.island() }
         fun cover() { service?.coverBar() }
         val ready get() = service != null
         /** Android's own picture of the whole screen. */
@@ -69,12 +71,16 @@ class EdgeGuard : AccessibilityService() {
     private val windows get() = getSystemService(WindowManager::class.java)
 
     override fun onServiceConnected() { service = this; registerReceiver(dark, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) })
-        if (swipe != null) show() else reads.launch { val s = runCatching { SysConfig.decode(applicationContext.store.data.first()[SYS].orEmpty()) }.getOrNull() ?: return@launch; away(s.away, s.edge) } }
+        if (swipe != null) show() else reads.launch { val s = runCatching { SysConfig.decode(applicationContext.store.data.first()[SYS].orEmpty()) }.getOrNull() ?: return@launch; away(s.away, s.edge) }
+        reads.launch { applicationContext.store.data.collect { p -> val m = ModConfig.decode(p[MODS].orEmpty()); val yes = m.isle && m.far; if (yes != wanted) { wanted = yes; island() } } } }
     private val reads = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
     /** Over the lock of the tablet nothing of the launcher lies at the edge. */
-    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_OFF) { Over.shut(); hide() } else rest() } }
+    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_OFF) { lit = false; Over.shut(); hide(); island() } else { lit = true; rest(); island() } } }
     /** Whether the app in front hides the bars of the tablet. */
     @Suppress("DEPRECATION") private fun bars(v: View) = if (android.os.Build.VERSION.SDK_INT >= 30) v.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.statusBars()) == false else v.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0
+    private var isle: FarIsle? = null; private var wanted = false; private var lit = true
+    /** The island over other apps: only while the person wants it, the screen is on and open, and the launcher is not in front. */
+    private fun island() { val yes = wanted && lit && !Over.home && !shut; if (yes && isle == null) isle = FarIsle(this).takeIf { it.open() } else if (!yes) { isle?.gone(); isle = null } }
     private val shut get() = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
     /** The launcher is not in front: the strip stays for the panels over other apps, or goes. */
     private fun rest() { bare(); if (swipe != null || far && !shut) show() else hide() }
@@ -100,7 +106,7 @@ class EdgeGuard : AccessibilityService() {
         if (home && performGlobalAction(GLOBAL_ACTION_HOME)) handler.postDelayed({ if (Recents.asked > 0) direct() }, 1200) else direct()
     }
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { hide(); runCatching { unregisterReceiver(dark) }; reads.cancel(); service = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { hide(); isle?.gone(); isle = null; runCatching { unregisterReceiver(dark) }; reads.cancel(); service = null; return super.onUnbind(intent) }
 
     private fun add(view: View, height: Int, extra: Int) = runCatching {
         windows.addView(view, WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

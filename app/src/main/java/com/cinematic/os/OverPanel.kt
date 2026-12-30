@@ -48,14 +48,16 @@ object Over {
     const val PAGE = "com.cinematic.os.PAGE"
 
     /** [under]: the app below shows itself without the bars of the tablet. */
-    fun open(c: Context, s: Side, under: Boolean) { side = s; pulled = 0f; ended = false; sheet?.let { it.show(s); return }; front?.gone(); front = OverWindow(c, under).takeIf { it.show() } }
+    fun open(c: Context, s: Side, under: Boolean) { side = s; pulled = 0f; ended = false; sheet?.let { it.show(s); return }; front?.gone(); front = OverWindow(c, under).takeIf { it.show() }; busy = front != null }
     fun pull(dy: Float) { pulled += dy; sheet?.drag(dy) }
     /** The finger left. The swipe was long enough already, so the panel opens unless it was thrown back up. */
     fun let(v: Float) { ended = true; val s = sheet ?: return; if (v < -500f) s.shut() else s.to(1, v.coerceIn(0f, 1600f) / 216f) }
     fun begin(s: Sheet) { sheet = s; if (ended || s.calm) s.show(side) else { s.begin(side); s.drag(pulled) } }
     fun end(s: Sheet) { if (sheet === s) sheet = null }
     /** At once, as when another screen comes to the front or the tablet is locked. */
-    fun shut() { front?.gone(); front = null; sheet = null }
+    fun shut() { front?.gone(); front = null; sheet = null; busy = false }
+    /** A panel is open; the island over other apps makes room for it. */
+    var busy by mutableStateOf(false); private set
 }
 
 /** Opens screens from a place that is none itself. */
@@ -67,7 +69,7 @@ private class OverWindow(service: Context, private val bare: Boolean) : OnBackPr
     private fun leave() = Over.shut()
     /** Goes to a page of the launcher. */
     private fun page(p: String) { Over.want = p; c.startActivity(Intent(c, MainActivity::class.java).setAction(Over.PAGE)); leave() }
-    fun gone() { val v = view ?: return; view = null; runCatching { windows.removeViewImmediate(v) }; life.end(); if (!Over.home) CinematicPerformanceEngine.close() }
+    fun gone() { val v = view ?: return; view = null; runCatching { windows.removeViewImmediate(v) }; life.end(); if (!Over.home && !FarIsle.on) CinematicPerformanceEngine.close() }
     fun show(): Boolean {
         val first = runBlocking { runCatching { c.store.data.first() }.getOrNull() } ?: return false
         malay = first[ENGLISH] ?: 0 == 0; Climate.load(first[AIR].orEmpty()); SoundEngine.use(SoundConfig.decode(first[SOUNDS].orEmpty())); CinematicPerformanceEngine.start(c.applicationContext); CinematicPerformanceEngine.open()
@@ -85,7 +87,7 @@ private class OverWindow(service: Context, private val bare: Boolean) : OnBackPr
             val p by c.store.data.collectAsState(first); val sys = remember(p[SYS]) { SysConfig.decode(p[SYS].orEmpty()) }; val mods = remember(p[MODS]) { ModConfig.decode(p[MODS].orEmpty()) }; val cc = remember(p[CC]) { CcLayout.decode(p[CC].orEmpty()) }
             val look = remember(p[GLASS]) { GlassLook.decode(p[GLASS].orEmpty()).worn() }; val skin = look.skin; remember(skin, sys.radius) { CinematicThemeEngine.wear(c, skin); SoundEngine.wear(skin.ordinal); MediaListener.keepPast = sys.past; Radius.part = sys.radius / 100f * CinematicThemeEngine.round; skin }
             val theme = themes.getOrElse(p[THEME] ?: 0) { themes[0] }; val vp = Vp(p[VP].orEmpty()); val bright = look.light(theme.light, java.time.LocalTime.now().hour, !isSystemInDarkTheme())
-            val colours = if (skin != Skin.ORIGINAL) CinematicThemeEngine.scheme(skin, bright) else adapt(theme.shaded(bright), vp).let { if (look.classic) it.classic(SCHEMES[look.scheme], bright) else it }.let { val own = if (look.accent != 0) Color(look.accent) else if (sys.accent > 0) Color(ACCENTS[sys.accent - 1]) else return@let it; val main = if (bright && own.luminance() > .35f) lerp(own, Color.Black, .45f) else own; it.copy(primary = main, onPrimary = if (main.luminance() > .3f) Color(0xFF0C1018) else Color.White) }
+            val colours = farColours(p, look, sys, bright)
             val perf = rememberPerf(remember(p[PERF]) { PerfConfig.decode(p[PERF].orEmpty()) }, true, !motionAllowed(), true); val sheet = remember { Sheet(scope) }; val d = LocalDensity.current; val moves = remember(sys.motion, perf.level, perf.reducedMotion) { Moves(moving(sys, perf)) }
             SideEffect { sheet.calm = moves.still }
             DisposableEffect(sheet) { sheet.calm = moves.still; Over.begin(sheet); onDispose { Over.end(sheet) } }
@@ -102,3 +104,47 @@ private class OverWindow(service: Context, private val bare: Boolean) : OnBackPr
                         Side.LEFT -> NotificationShade(sheet, soft, cc, null, { save(SYS, it.encode()) }, ::page) { sheet.shut() }
                         null -> {} } } } } } }
 }
+
+/** The colours the launcher itself wears, for its windows over other apps. */
+@Composable
+private fun farColours(p: androidx.datastore.preferences.core.Preferences, look: GlassLook, sys: SysConfig, bright: Boolean): androidx.compose.material3.ColorScheme { val skin = look.skin; val theme = themes.getOrElse(p[THEME] ?: 0) { themes[0] }; val vp = Vp(p[VP].orEmpty())
+    return if (skin != Skin.ORIGINAL) CinematicThemeEngine.scheme(skin, bright) else adapt(theme.shaded(bright), vp).let { if (look.classic) it.classic(SCHEMES[look.scheme], bright) else it }.let { val own = if (look.accent != 0) Color(look.accent) else if (sys.accent > 0) Color(ACCENTS[sys.accent - 1]) else return@let it; val main = if (bright && own.luminance() > .35f) lerp(own, Color.Black, .45f) else own; it.copy(primary = main, onPrimary = if (main.luminance() > .3f) Color(0xFF0C1018) else Color.White) } }
+
+internal val FAR_ROOM = 10.dp
+/**
+ * The Live Island over other apps: a window of [EdgeGuard] no larger than the island itself, so every other place of the screen belongs to the app below. It takes no
+ * keys and no focus. While there is nothing to show it lets all touches through.
+ */
+class FarIsle(private val service: Context) {
+    companion object { var on = false; private set }
+    /** A press landed beside it: the open island closes. */
+    var left by mutableStateOf(false)
+    private val c = FarContext(service); private val life = OverOwner(); private val windows = service.getSystemService(WindowManager::class.java); private var view: View? = null; private var seen = false; private var side = 1
+    private val at = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, QUIET, android.graphics.PixelFormat.TRANSLUCENT)
+    private fun page(p: String) { Over.want = p; c.startActivity(Intent(c, MainActivity::class.java).setAction(Over.PAGE)) }
+    fun show(yes: Boolean) { val v = view ?: return; if (yes == seen) return; seen = yes; at.flags = if (yes) LIVE else QUIET; v.visibility = if (yes) View.VISIBLE else View.INVISIBLE; runCatching { windows.updateViewLayout(v, at) } }
+    private fun place(m: ModConfig) { val g = android.view.Gravity.TOP or when (m.side) { 0 -> android.view.Gravity.LEFT; 2 -> android.view.Gravity.RIGHT; else -> android.view.Gravity.CENTER_HORIZONTAL }; val d = service.resources.displayMetrics.density
+        // At a side it lies below the clock and the signs of the tablet, in the middle beside them
+        val y = ((if (m.side == 1) 0 else 30) * d).toInt(); if (g == at.gravity && y == at.y) return; at.gravity = g; at.y = y; view?.let { runCatching { windows.updateViewLayout(it, at) } } }
+    fun open(): Boolean { val first = runBlocking { runCatching { c.store.data.first() }.getOrNull() } ?: return false
+        malay = first[ENGLISH] ?: 0 == 0; Climate.load(first[AIR].orEmpty()); CinematicPerformanceEngine.start(c.applicationContext); CinematicPerformanceEngine.open()
+        val v = object : android.widget.FrameLayout(c) { override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { if (e.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) { left = true; return false }; return super.dispatchTouchEvent(e) } }
+        v.setViewTreeLifecycleOwner(life); v.setViewTreeSavedStateRegistryOwner(life); v.addView(ComposeView(c).apply { setContent { CompositionLocalProvider(LocalContext provides c) { Body(first) } } }); v.visibility = View.INVISIBLE
+        at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; if (android.os.Build.VERSION.SDK_INT >= 30) at.fitInsetsTypes = 0; place(ModConfig.decode(first[MODS].orEmpty()))
+        view = v; on = true; if (runCatching { windows.addView(v, at) }.isFailure) { view = null; on = false; life.end(); return false }; return true }
+    fun gone() { val v = view ?: return; view = null; on = false; runCatching { windows.removeViewImmediate(v) }; life.end(); if (!Over.home && !Over.busy) CinematicPerformanceEngine.close() }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun Body(first: androidx.datastore.preferences.core.Preferences) { val p by c.store.data.collectAsState(first); val sys = remember(p[SYS]) { SysConfig.decode(p[SYS].orEmpty()) }; val mods = remember(p[MODS]) { ModConfig.decode(p[MODS].orEmpty()) }
+        val look = remember(p[GLASS]) { GlassLook.decode(p[GLASS].orEmpty()).worn() }; val skin = look.skin; remember(skin) { CinematicThemeEngine.wear(c, skin); skin }; val theme = themes.getOrElse(p[THEME] ?: 0) { themes[0] }
+        val bright = look.light(theme.light, java.time.LocalTime.now().hour, !isSystemInDarkTheme()); val colours = farColours(p, look, sys, bright); val d = LocalDensity.current
+        val perf = rememberPerf(remember(p[PERF]) { PerfConfig.decode(p[PERF].orEmpty()) }, true, !motionAllowed(), true); val moves = remember(sys.motion, perf.level, perf.reducedMotion) { Moves(moving(sys, perf)) }
+        SideEffect { place(mods) }
+        // A film or a game fills the screen: what plays there itself is not announced over it
+        val filled = !WindowInsets.areStatusBarsVisible; val shown = if (filled) mods.copy(isles = mods.isles - Isle.MUSIC, stay = false) else mods
+        MaterialTheme(colours, AppShapes, AppType) { CompositionLocalProvider(LocalLook provides look, LocalSys provides sys, LocalMods provides mods, LocalDensity provides Density(d.density * sys.zoom / 100f * phoneSize(), d.fontScale * look.words / 100f), LocalThemeTop provides if (skin != Skin.ORIGINAL) CinematicThemeEngine.ground(skin, bright) else theme.ground(bright),
+            LocalPerf provides perf, LocalMoves provides moves, LocalOpenPanel provides ::page, LocalContentColor provides colours.onBackground) { Box { LiveIsland(if (shown.look == 1) shown.copy(look = 0) else shown, Over.busy || filled && !mods.full, false, this@FarIsle) } } } }
+}
+private const val LIVE = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+private const val QUIET = LIVE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE

@@ -311,8 +311,8 @@ class MainActivity : ComponentActivity() {
     /** The window still holds the picture from before the screen went dark. It stays unseen until the greeting has been drawn in its place. */
     private fun veil(part: Float) { if (window.attributes.alpha != part) window.attributes = window.attributes.apply { alpha = part } }
     private fun unveil(left: Int) { if (left == 0) veil(1f) else window.decorView.postOnAnimation { unveil(left - 1) } }
-    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; Over.home = true; CinematicPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
-    override fun onStop() { Over.home = false; CinematicPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
+    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; Over.home = true; EdgeGuard.isle(); CinematicPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
+    override fun onStop() { Over.home = false; CinematicPerformanceEngine.close(); EdgeGuard.isle(); VirtualAppBridge.covered(this); super.onStop() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
