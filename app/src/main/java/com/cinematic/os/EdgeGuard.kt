@@ -145,7 +145,9 @@ class EdgeGuard : AccessibilityService() {
                     if (!done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount)?.let { done = true; val own = swipe
                         if (own != null) own(it == Side.LEFT) else if (!shut) { over = true; lastY = e.rawY; pace = android.view.VelocityTracker.obtain().also { p -> p.addMovement(e) }; Bars.look(this); Over.open(this, it, if (android.os.Build.VERSION.SDK_INT >= 30) Bars.hidden else bars(v)) } }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (over) { over = false; pace?.computeCurrentVelocity(1000); Over.let((pace?.yVelocity ?: 0f) / density); pace?.recycle(); pace = null; handler.postDelayed(tidy, 120); handler.postDelayed(tidy, 700) }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { // Where the tablet shows its own bar it takes such a swipe away after some millimetres. The finger was already on its way down then, so it counts
+                    if (e.actionMasked == MotionEvent.ACTION_CANCEL && !done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount, 9f)?.let { done = true; val own = swipe; if (own != null) own(it == Side.LEFT) else if (!shut) { over = true; Bars.look(this); Over.open(this, it, Bars.hidden) } }
+                    if (over) { over = false; pace?.computeCurrentVelocity(1000); Over.let((pace?.yVelocity ?: 0f) / density); pace?.recycle(); pace = null; handler.postDelayed(tidy, 120); handler.postDelayed(tidy, 700) } }
             }
             true
         }
