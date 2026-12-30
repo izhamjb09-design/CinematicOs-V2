@@ -496,6 +496,44 @@ adb shell input swipe 1100 4 1100 360 260; sleep 3; look; xy=$(pos "Tetapan|Sett
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell am force-stop $P 2>/dev/null; sleep 1; adb shell settings put secure accessibility_enabled 0; adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 7; adb shell input swipe 1100 4 1100 360 260; sleep 5; who sejuk; shot sejuk 0; adb shell input keyevent BACK; sleep 2
 adb shell input keyevent 26; sleep 3; adb shell input keyevent 26; sleep 3; adb shell input swipe 1100 4 1100 360 260; sleep 2; who kunci; adb shell wm dismiss-keyguard; sleep 3; adb shell input swipe 1100 4 1100 360 260; sleep 3; who buka; alive end
 adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -40 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9cas ]; then
+seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+seek5(){ for z in 1 2 3 4 5 6 7 8 9; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 900 640 900 330 450; sleep 2; done; echo "LQ MISSING $1"; }
+set4(){ adb shell input keyevent HOME; sleep 3; press Tetapan 0 3; seek4 "$1" 200; }
+adb shell input swipe 640 400 640 400 1300; sleep 18; adb shell input keyevent HOME; sleep 3
+adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; adb shell cmd role add-role-holder android.app.role.HOME $P; sleep 5
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 61; adb shell svc power stayon false
+set4 "Tema OS"; press "One UI 8" 0 6; set4 "Home Normal atau Cinematic"; press "Home Normal" 0 4
+set4 "Animasi mengecas"; shot cas_tetapan 0; adb shell input swipe 900 650 900 200 400; shot cas_tetapan2 1; press "Gradien" 0 2; adb shell input keyevent HOME; sleep 3; alive tetapan
+adb shell dumpsys battery set ac 1; sleep 2; shot cas_home 0; press "Live Island" 0 2; shot cas_home2 0; adb shell input tap 640 700; sleep 2
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; shot cas_app 0; adb shell input tap 640 30; sleep 2; shot cas_app2 0; adb shell input tap 900 600; sleep 2; shot cas_app3 0; echo "LQ note $(adb shell dumpsys activity activities | grep -m1 ResumedActivity | cut -c1-110)"; alive app
+adb shell cmd notification post -t "Aiman" lima "Jadi tak malam ni" >/dev/null; sleep 2; shot nota_app 0; sleep 9
+adb shell dumpsys battery unplug; sleep 1; adb shell input keyevent HOME; sleep 2; adb shell input keyevent 26; sleep 5
+adb shell dumpsys battery set ac 1; sleep 4.4; shot cas_padam 0; sleep 1; shot cas_padam2 0; sleep 7; shot cas_padam3 0
+adb shell dumpsys battery unplug; sleep 2; adb shell input keyevent 26; sleep 2; adb shell input keyevent 26; sleep 4; adb shell dumpsys battery set ac 1; sleep 4.8; shot cas_kunci 0; adb shell dumpsys battery unplug; sleep 0.4; shot cas_cabut 0; sleep 2; echo "LQ note overlays $(adb shell dumpsys window windows | grep -c 'ty=ACCESSIBILITY_OVERLAY')"; alive kunci
+adb shell input keyevent 82; adb shell wm dismiss-keyguard; adb shell input swipe 640 600 640 200 200; sleep 3; adb shell input keyevent HOME; sleep 3
+for w in "One UI 8:one" "Nothing OS:not" "iOS 27:ios"; do k=${w##*:}; [ $k = one ] || { set4 "Tema OS"; press "${w%%:*}" 0 6; }; set4 "Warna tema"; shot ${k}_warna 0; look; xy=$(pos "Colour|Warna" 4); press "Warna 5|Colour 5" 0 1; adb shell input tap 760 520; sleep 2; shot ${k}_warna2 0; seek5 "Ikut kulit lagu"; press "Warna sendiri" 0 2; shot ${k}_warna3 0; adb shell input keyevent HOME; sleep 3; shot ${k}_home 0; press Muzik 0 5; shot ${k}_muzik 0; alive $k; done
+adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -40 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9sua ]; then
+seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+seek5(){ for z in 1 2 3 4 5 6 7 8 9; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 900 640 900 330 450; sleep 2; done; echo "LQ MISSING $1"; }
+set4(){ adb shell input keyevent HOME; sleep 3; press Tetapan 0 3; seek4 "$1" 200; }
+adb shell input swipe 640 400 640 400 1300; sleep 18; adb shell input keyevent HOME; sleep 3
+adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; adb shell cmd role add-role-holder android.app.role.HOME $P; sleep 5
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 61; adb shell svc power stayon false
+set4 "Tema OS"; press "iOS 27" 0 6; set4 "Home Normal atau Cinematic"; press "Home Normal" 0 4; adb shell input keyevent HOME; sleep 3; shot asal 0
+set4 "Suasana"; shot sua_page 0; press "Filem" 1 6; adb shell input keyevent HOME; sleep 4; shot sua_filem 0; alive filem
+adb shell input swipe 700 640 700 640 900; sleep 2; shot sua_edit 0; press "Permainan" 0 6; shot sua_game 0; adb shell input keyevent BACK; adb shell input keyevent HOME; sleep 2
+for q in "Belajar:study" "Produktif:work" "Hiburan:fun" "Harian:daily"; do set4 "Suasana"; press "${q%%:*}" 0 6; adb shell input keyevent HOME; sleep 4; shot sua_${q##*:} 0; alive ${q##*:}; done
+set4 "Suasana"; press "Permainan" 0 6; adb shell input keyevent HOME; sleep 3; adb shell input tap 110 160; sleep 2; shot besar1 0; adb shell input keyevent BACK; sleep 2; adb shell input tap 300 160; sleep 2; shot besar2 0; adb shell input keyevent BACK; sleep 2; shot besar0 0; alive besar
+set4 "Kertas dinding"; seek5 "Hangat"; shot dinding 0; press "Pawagam" 0 3; shot dinding2 0; seek5 "Jam di belakang bukit"; shot dinding3 0; adb shell input keyevent HOME; sleep 4; shot jam 0
+set4 "Tema OS"; seek5 "Nothing OS"; sleep 3; shot cuba 0; sleep 20; shot cuba2 0; alive cuba
+set4 "Suasana"; press "Belajar" 0 6; adb shell input keyevent HOME; sleep 3; adb shell input tap 210 420; sleep 2; shot kal 0; adb shell input keyevent BACK; sleep 1
+set4 "Home Normal atau Cinematic"; press Desktop 0 5; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell input keyevent HOME; sleep 3; adb shell input tap 33 768; sleep 3; shot mula 0; adb shell input keyevent BACK; sleep 2; alive desk
+adb shell wm size 1080x2340; adb shell wm density 440; sleep 12; adb shell input keyevent HOME; sleep 5; shot tel 0; alive tel
+adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -40 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v9dua ]; then
 seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
 alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
