@@ -76,8 +76,8 @@ class MainActivity : ComponentActivity() {
         spoken = it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
     }
 
-    private fun report(ok: Boolean, done: String) =
-        Toast.makeText(this, if (ok) done else "That file could not be used", Toast.LENGTH_SHORT).show()
+    private fun report(ok: Boolean, done: String) = SoundEngine.play(if (ok) Fx.SUCCESS else Fx.ERROR).also {
+        Toast.makeText(this, if (ok) done else "That file could not be used", Toast.LENGTH_SHORT).show() }
 
     private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) lifecycleScope.launch { report(runCatching { writeBackup(uri) }.isSuccess, "Settings saved") }
@@ -229,7 +229,7 @@ class MainActivity : ComponentActivity() {
         if (PerfStats.firstFrameMs == null && state == null) window.decorView.post {
             PerfStats.firstFrameMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
         }
-        ClimateLink.start(this); AcClock.start(this); Helpers.start(this); Opening.start(this)
+        SoundEngine.start(this); ClimateLink.start(this); AcClock.start(this); Helpers.start(this); Opening.start(this)
         val open = getSystemService(android.app.KeyguardManager::class.java)
         // Without a PIN the greeting needs no swipe on the tablet's lock first
         val moves = window.attributes.windowAnimations
@@ -240,7 +240,7 @@ class MainActivity : ComponentActivity() {
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener { override fun onPreDraw(): Boolean { val go = vm.prefs.value !== Prefs.FIRST || android.os.SystemClock.uptimeMillis() - made > 1500; if (go) root.viewTreeObserver.removeOnPreDrawListener(this) else root.postInvalidateDelayed(16); return go } })
         setContent(window.decorView.speedRecomposer(this)) {
             val prefs by vm.prefs.collectAsState(); if (prefs === Prefs.FIRST) return@setContent
-            SideEffect { malay = prefs.english == 0 }
+            SideEffect { malay = prefs.english == 0; SoundEngine.use(prefs.sound) }
             // A new theme or wallpaper waits a moment, until a picture of the old one lies on top; that one then opens from the finger
             val want = prefs.glass to prefs.theme; var worn by remember { mutableStateOf<Pair<String, Int>?>(null) }; var spread by remember { mutableStateOf<Spread?>(null) }
             fun looks(p: Pair<String, Int>) = GlassLook.decode(p.first).let { l -> listOf(l.shade, l.wall, l.home, l.kind, l.style, l.scheme, l.skin, l.skins, p.second) }
@@ -253,7 +253,8 @@ class MainActivity : ComponentActivity() {
             // A bedroom that was chosen follows the hour; any other wallpaper stays
             val bedNow by produceState(if (Helpers.now.room) java.time.LocalTime.now().let { roomAt(it.hour * 60 + it.minute) } else "", Helpers.now.room) { while (Helpers.now.room) { val n = java.time.LocalTime.now(); val m = n.hour * 60 + n.minute; value = roomAt(m); delay(roomLeft(m) * 60_000L - n.second * 1000L + 500) }; value = "" }
             val look = remember(dress.first, bedNow) { GlassLook.decode(dress.first).worn().let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it } }
-            val skin = look.skin; remember(skin) { CinematicThemeEngine.wear(this@MainActivity, skin); skin }; remember(skin, sys.radius) { Radius.part = sys.radius / 100f * CinematicThemeEngine.round; skin }
+            val skin = look.skin; remember(skin) { CinematicThemeEngine.wear(this@MainActivity, skin); skin }; LaunchedEffect(skin) { SoundEngine.wear(skin.ordinal) }
+            SoundEach(dress.second to look.skin, Fx.THEME); SoundEach(listOf(look.wall, look.home, prefs.wall), Fx.WALLPAPER); remember(skin, sys.radius) { Radius.part = sys.radius / 100f * CinematicThemeEngine.round; skin }
             val hour by produceState(java.time.LocalTime.now().hour, look.shade) { while (look.shade == Shade.TIME) { value = java.time.LocalTime.now().hour; delay(60_000) } }
             val bright = look.light(theme.light, hour, !androidx.compose.foundation.isSystemInDarkTheme())
             SideEffect { SpeedScale.scaleFactor = 100f / look.speed }
@@ -272,7 +273,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // On a return the app list is only read again when Android reports that an app was added, updated or removed
-    override fun onResume() { super.onResume(); if (goneAt > 0L) Diving.back++; lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); if (goneAt > 0L && leaving) Depth.back++; PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
+    override fun onResume() { super.onResume(); if (goneAt > 0L) Diving.back++; if (leaving && goneAt > 0L) SoundEngine.play(Fx.APP_CLOSE); lastTouch = System.currentTimeMillis(); vm.visible = true; ClimateLink.back(); vm.refreshIfChanged(); if (goneAt > 0L && leaving) Depth.back++; PerfStats.watch(window); KidsSeen.back(this) { vm.visible }
         android.os.SystemClock.uptimeMillis().let { if (elsewhere(it)) backFromApp = it }; goneAt = 0L; leaving = false; guard(); greet(); if (calmed != 0) window.decorView.postDelayed({ if (calmed != 0 && !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) { window.setWindowAnimations(calmed); calmed = 0 } }, 1800) }
     /** The movement of the window as it was before the screen went dark. Until Home is back, its window comes without one. */
     private var calmed = 0
@@ -313,7 +314,7 @@ class MainActivity : ComponentActivity() {
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
-        .onFailure { Toast.makeText(this, "This can't be opened on this device", Toast.LENGTH_SHORT).show() }
+        .onFailure { SoundEngine.play(Fx.ERROR); Toast.makeText(this, "This can't be opened on this device", Toast.LENGTH_SHORT).show() }
 
     private fun removable(pkg: String) = runCatching { packageManager.getApplicationInfo(pkg, 0).flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0 }.getOrDefault(false)
     /** Where the finger went down last, in pixels of the window. */
@@ -328,7 +329,7 @@ class MainActivity : ComponentActivity() {
     }
     private fun go(app: App) {
         val look = GlassLook.decode(vm.prefs.value.glass)
-        if (Diving.now != null) return
+        if (Diving.now != null) return; SoundEngine.play(Fx.APP_OPEN)
         if (!look.open || still || !vm.visible) { launch(app); return }
         val p = vm.prefs.value; val sort = sortOf(app.real, app.name, p.isGame(app), p.isVideo(app)); val w = window.decorView
         Diving.now = Dive(app, if (pressedAt == Offset.Zero) Offset(w.width / 2f, w.height / 2f) else pressedAt, loads(look.load, sort, app.inner.isNotEmpty()), sort, EdgeGuard.ready) { launch(app) }; EdgeGuard.dive()
@@ -341,8 +342,8 @@ class MainActivity : ComponentActivity() {
     private fun pin(app: App) {
         val pinned = vm.prefs.value.pinned
         if (app.pkg !in pinned && pinned.count { p -> vm.apps.value.any { it.pkg == p } } >= DOCK_LIMIT)
-            Toast.makeText(this, say("The dock holds $DOCK_LIMIT apps. Remove one first.", "Dok hanya muat $DOCK_LIMIT aplikasi. Buang satu dahulu."), Toast.LENGTH_SHORT).show()
-        else vm.togglePin(app.pkg)
+            { SoundEngine.play(Fx.ERROR); Toast.makeText(this, say("The dock holds $DOCK_LIMIT apps. Remove one first.", "Dok hanya muat $DOCK_LIMIT aplikasi. Buang satu dahulu."), Toast.LENGTH_SHORT).show() }
+        else { if (app.pkg !in pinned) SoundEngine.play(Fx.PIN); vm.togglePin(app.pkg) }
     }
 
     @Composable
@@ -453,6 +454,9 @@ class MainActivity : ComponentActivity() {
             else if (key !in windows.split(",")) windows = "$windows,$key"
         }
         LaunchedEffect(sys.recents) { Recents.take(this@MainActivity, sys.recents) }
+        SoundOn(controls, Fx.CONTROL_OPEN, Fx.CONTROL_CLOSE); SoundOn(alerts, Fx.NOTES_OPEN, Fx.NOTES_CLOSE); SoundOn(switcher, Fx.RECENT_OPEN, Fx.RECENT_CLOSE); SoundOn(picker == "search", Fx.DRAWER_OPEN, Fx.DRAWER_CLOSE); SoundOn(gallery.isNotEmpty(), Fx.DIALOG_OPEN, Fx.DIALOG_CLOSE)
+        SoundEach(menu, Fx.NAV); SoundEach(tab, Fx.PAGE)
+        val pieces = widgets.size to onNormal; val hadPieces = remember { arrayOf(pieces) }; LaunchedEffect(pieces) { val w = hadPieces[0]; hadPieces[0] = pieces; if (w.second == pieces.second && pieces.first > w.first) SoundEngine.play(Fx.PLACE) }
         val asks = vm.asks.intValue; var answered by remember { mutableIntStateOf(0) }
         LaunchedEffect(asks, Opening.act) { if (Opening.act != Act.NONE) return@LaunchedEffect; val early = android.os.SystemClock.uptimeMillis() - Recents.asked < 6000 && Recents.asked > 0; if (asks == answered && !early) return@LaunchedEffect; answered = asks; Recents.asked = 0L
             studio = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false; if (sheet.side != null) sheet.shut(); switcher = true }
@@ -479,7 +483,7 @@ class MainActivity : ComponentActivity() {
         RestWatcher(perfConfig.auto && perfConfig.idle && Opening.act == Act.NONE) { lastTouch }
         RateKeeper(this@MainActivity); TiltKeeper()
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
-        Box(Modifier.fillMaxSize().nestedScroll(MotionEngine).holdUp(!switcher) { switcher = true }.watchTouches(fx, fxConfig, effects)
+        Box(Modifier.fillMaxSize().hearsTouch().nestedScroll(MotionEngine).holdUp(!switcher) { switcher = true }.watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
 
         Wallpaper(prefs.wall)
@@ -741,6 +745,7 @@ class MainActivity : ComponentActivity() {
                         fun bit(on: Boolean) = if (on) 1 else 0
                         StreamSettings(prefs.stream, StreamKeys({ vm.set(STREAM_ROTATE, bit(it)) }, { vm.set(STREAM_SECONDS, it) }, { vm.set(STREAM_SAVER, bit(it)) }, { vm.set(STREAM_PICTURE, it) }))
                     }
+                    "sounds" -> SoundStudioPage(host)
                     "eq" -> EqualizerPage(eq) { next -> vm.update(EQ) { next.encode() } }
                     "display" -> { GuardHint(true); DisplayPage() }
                     "bt" -> BluetoothPage { leave { connectPage = "BLUETOOTH"; connect = true } }

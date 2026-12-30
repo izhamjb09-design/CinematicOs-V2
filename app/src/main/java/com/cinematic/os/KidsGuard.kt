@@ -73,7 +73,7 @@ fun PinField(value: String, label: String, change: (String) -> Unit) = OutlinedT
 
 /** Asks for the parent's PIN before something children should not do alone. */
 @Composable
-fun PinDialog(title: String, note: String, close: () -> Unit, done: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+fun PinDialog(title: String, note: String, close: () -> Unit, done: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) { WindowSound()
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()

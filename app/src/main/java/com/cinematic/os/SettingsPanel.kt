@@ -142,7 +142,7 @@ fun PanelRow(title: String, note: String = "", icon: String? = null, color: Colo
 }
 
 @Composable
-fun PanelSwitch(title: String, note: String = "", on: Boolean, change: (Boolean) -> Unit) = PanelRow(title, note, end = { SquashSwitch(on) }) { change(!on) }
+fun PanelSwitch(title: String, note: String = "", on: Boolean, change: (Boolean) -> Unit) = PanelRow(title, note, end = { SquashSwitch(on) }) { SoundEngine.play(if (on) Fx.OFF else Fx.ON); change(!on) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

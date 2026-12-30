@@ -92,6 +92,8 @@ val LOCK = stringPreferencesKey("lock_screen")
 /** The Normal Home and the widgets on it. Kept apart from the Cinematic Home. */
 val NORMAL = stringPreferencesKey("normal_home")
 val NORMAL_WIDGETS = stringPreferencesKey("normal_widgets")
+/** Interface sounds. */
+val SOUNDS = stringPreferencesKey("interface_sounds")
 
 private const val ART = 144
 

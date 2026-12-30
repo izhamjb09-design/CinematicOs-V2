@@ -108,6 +108,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
     val dock = now.dock.filter(::known); val calm = LocalMoves.current.let { it.still || !it.travels }
     LaunchedEffect(homes) { if (homes > 0) { desk.edit = false; desk.folder = null; desk.menu = null } }
     BackHandler(desk.edit) { desk.edit = false }
+    SoundOn(desk.folder != null, Fx.FOLDER_OPEN, Fx.FOLDER_CLOSE)
     val ink = MaterialTheme.colorScheme.onBackground; val shade = if (ink.luminance() > .5f) Shadow(Color(0x73000000), Offset(0f, 2f), 6f) else null
     WeatherUpdates(city)
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -119,6 +120,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
         val clockHigh = if (cfg.clock) (if (phone) 142.dp else 160.dp) else 0.dp; val aboveMost = clockHigh + 180.dp * ((gridAll * .6f - clockHigh + 12.dp) / 180.dp).toInt().coerceAtLeast(if (widgets.isEmpty()) 0 else 1) - 6.dp; val above = if (!wide && panel) minOf(panelHigh + 14.dp, aboveMost) else 0.dp
         val firstFit = fit((maxWidth - side * 2 - panelWide - gapWide).value, (gridAll - above).value, icon.value, cfg.names); val moreFit = fit((maxWidth - side * 2).value, gridAll.value, icon.value, cfg.names)
         val pages = paged(spots, firstFit.count, moreFit.count); val pager = rememberPagerState { pages.size + 1 }; val pagesNow by rememberUpdatedState(pages.size); val wideNow by rememberUpdatedState(with(LocalDensity.current) { maxWidth.toPx() }); val edge = with(LocalDensity.current) { 34.dp.toPx() }
+        val seat = pager.settledPage; val before = remember { intArrayOf(seat) }; LaunchedEffect(seat) { if (before[0] != seat) { SoundEngine.play(if (seat >= pagesNow) Fx.DRAWER_OPEN else if (before[0] >= pagesNow) Fx.DRAWER_CLOSE else Fx.PAGE); before[0] = seat } }
         LaunchedEffect(homes) { if (homes > 0 && !stay()) { if (calm) pager.scrollToPage(0) else pager.animateScrollToPage(0) } }
         val angle = if (desk.edit && !calm) rememberInfiniteTransition(label = "edit").animateFloat(-1f, 1f, infiniteRepeatable(tween(150, easing = LinearEasing), RepeatMode.Reverse), label = "edit") else null
 
@@ -144,11 +146,11 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
             val moved = withTimeoutOrNull(if (desk.edit && id != null) 170L else 420L) { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val p = e.changes.firstOrNull { it.id == d.id } ?: return@withTimeoutOrNull true; if (!p.pressed || e.changes.size > 1 || (p.position - d.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true }; true }
             if (moved == true) return@awaitEachGesture
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            if (id == null) desk.edit = true else if (!desk.edit) desk.menu = id else { desk.at = d.position; desk.held = id; desk.trial = nowNow }
+            if (id == null || desk.edit) SoundEngine.play(Fx.SELECT); if (id == null) desk.edit = true else if (!desk.edit) desk.menu = id else { desk.at = d.position; desk.held = id; desk.trial = nowNow }
             // From here on the finger belongs to the desk: neither the page nor the icon below it hears of it
             while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val p = e.changes.firstOrNull { it.id == d.id }; e.changes.forEach { it.consume() }; if (p == null || !p.pressed) break
                 desk.at = p.position; if (id != null && desk.held == null && (p.position - d.position).getDistance() > viewConfiguration.touchSlop * 1.4f) { desk.menu = null; desk.edit = true; desk.held = id; desk.trial = nowNow } }
-            val end = desk.trial; val with = desk.join; if (desk.held != null && end != null) { val f = desk.folder; tools.save(if (with != null && f == null) end.joined(id!!, with, say("Folder", "Folder")) else end) }
+            val end = desk.trial; val with = desk.join; if (desk.held != null && end != null) { val f = desk.folder; SoundEngine.play(if (id in end.dock) Fx.DOCK else Fx.PLACE); tools.save(if (with != null && f == null) end.joined(id!!, with, say("Folder", "Folder")) else end) }
             desk.held = null; desk.join = null; scope.launch { delay(90); if (desk.held == null) desk.trial = null } } }
 
         @Composable fun Face(id: String, size: Dp, spot: HomeSpot? = null) { val app = by[id]; when { spot?.folder == true -> NormalFolder(spot.apps.mapNotNull(by::get), size, cfg.style, desk.join == id); app != null -> NormalIcon(app, size, cfg.style); else -> NormalSign(id, size) } }

@@ -76,7 +76,7 @@ class MoodReceiver : BroadcastReceiver() { override fun onReceive(c: Context, i:
 
 /** Messages that were cleared wait five seconds before Android really removes them. */
 object Cleared { var keys by mutableStateOf<Set<String>>(emptySet()); private set; private var job: Job? = null; private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    fun clear(list: List<String>) { if (!Helpers.now.undo) { list.forEach { MediaListener.service?.cancelNotification(it) }; return }; job?.cancel(); val all = keys + list; keys = all; job = scope.launch { delay(5000); all.forEach { MediaListener.service?.cancelNotification(it) }; delay(400); keys = emptySet() } }
+    fun clear(list: List<String>) { if (list.isNotEmpty()) SoundEngine.play(Fx.DISMISS); if (!Helpers.now.undo) { list.forEach { MediaListener.service?.cancelNotification(it) }; return }; job?.cancel(); val all = keys + list; keys = all; job = scope.launch { delay(5000); all.forEach { MediaListener.service?.cancelNotification(it) }; delay(400); keys = emptySet() } }
     fun undo() { job?.cancel(); keys = emptySet() } }
 @Composable
 fun UndoBar(modifier: Modifier = Modifier) { val n = Cleared.keys.size; if (n == 0) return

@@ -445,6 +445,21 @@ look; A=$(pos Contacts); B=$(pos Clock); film fd 16; drag $A $B 1.2; sleep 1; sh
 up2(){ adb shell wm size $2; adb shell wm density $3; sleep 8; adb shell input keyevent HOME; sleep 5; W=${2%x*}; H=${2#*x}; shot $1_1 0; for k in 2 3 4; do adb shell input swipe $((W*8/10)) $((H*6/10)) $((W/10)) $((H*6/10)) 180; sleep 2; shot $1_$k 0; done; adb shell input keyevent HOME; sleep 2; look; xy=$(pos Folder); [ -n "$xy" ] && adb shell input tap $xy; sleep 2; shot $1_f 0; adb shell input keyevent BACK; sleep 1; }
 up2 tab 800x1280 160; up2 tel 1080x2340 420; up2 kecil 720x1560 320
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9s ]; then
+hear(){ sleep 1; adb logcat -d -s CinematicSound:D | grep "stream=" | sed "s/.*CinematicSound: //" | tr '\n' '|' | sed "s/^/LQ note heard $1: /"; echo; adb logcat -c; }
+seek3(){ for z in 1 2 3 4 5 6 7 8 9 10; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3
+adb shell setprop log.tag.CinematicSound DEBUG; adb shell dumpsys audio | grep -iE "ringer mode|mRingerMode" | head -3 | sed 's/^/LQ note /'; adb logcat -c
+tab Muzik; hear "tab"; tab Utama; hear "tab back"; press Tetapan 0 3; hear "settings"; press "Bunyi & getaran" 0 3; hear "page"; press "Sound Studio" 0 3; hear "studio opened"; shot studio 0; adb shell input swipe 1000 650 1000 250 500; shot studio2 2; adb shell input swipe 1000 650 1000 200 500; adb shell input swipe 1000 650 1000 200 500; shot studio3 2; adb logcat -c
+seek3 "Suis hidup" 1000; hear "preview on"; adb shell input swipe 1000 250 1000 650 300; adb shell input swipe 1000 250 1000 650 300; adb shell input swipe 1000 250 1000 650 300; sleep 2; adb logcat -c; adb shell input swipe 1000 250 1000 650 300; sleep 2; hear "scrolling only"; press "Sentuhan" 0 2; hear "switch"; press "Sentuhan" 0 2; hear "switch back"
+for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done; adb logcat -c
+adb shell input swipe 1000 5 1000 500 400; sleep 2; hear "control center"; adb shell input keyevent BACK; hear "closes"; adb shell input swipe 200 5 200 500 400; sleep 2; hear "notifications"; adb shell input keyevent BACK; hear "closes"
+press Tetapan 0 3; look; T1=$(pos "Bunyi & getaran"); T2=$(pos "Paparan"); adb logcat -c; adb shell "for k in 1 2 3 4 5 6 7 8; do input tap $T1; input tap $T2; done"; hear "16 quick taps"
+for k in "One UI 8" "Nothing OS" "iOS 27"; do press Tetapan 0 3; seek3 "Personalisasi|Tema OS"; look; xy=$(pos "Tema OS"); [ -n "$xy" ] && adb shell input tap $xy; sleep 2; adb logcat -c; press "$k" 0 5; hear "theme $k"; shot "th${k%% *}" 0; for z in 1 2 3; do adb shell input keyevent BACK; sleep 1; done; done
+adb shell input keyevent HOME; sleep 2; tab Aplikasi; adb logcat -c; press Calendar 0 4; hear "app opens"; adb shell input keyevent HOME; sleep 3; hear "back from the app"
+adb shell cmd audio set-ringer-mode SILENT 2>/dev/null || adb shell cmd notification set_dnd priority; adb shell settings put global mode_ringer 0; sleep 2; adb shell dumpsys audio | grep -iE "ringer mode|mRingerMode" | head -2 | sed 's/^/LQ note /'; adb logcat -c; tab Muzik; tab Utama; hear "while silent"
+adb shell dumpsys media.audio_flinger | grep -c "com.cinematic" | sed 's/^/LQ note flinger lines /'; adb shell dumpsys audio | grep -iE "focus" | grep -i cinematic | head -3 | sed 's/^/LQ note focus /'; adb shell dumpsys meminfo $P | grep -m1 TOTAL | sed 's/^/LQ note /'
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v97 ]; then
 film2(){ adb exec-out cat /sdcard/$1.mp4 > /tmp/v.mp4; base64 -w 60000 /tmp/v.mp4 | nl -ba | while read n d; do echo "VID a${API}_$1 $n $d"; done; }
 again(){ adb shell am force-stop $P; adb shell pm clear $P >/dev/null; sleep 2; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 11; }

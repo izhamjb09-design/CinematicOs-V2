@@ -302,7 +302,7 @@ private fun TitleBlock(w: Words, seen: Boolean) {
 }
 
 @Composable
-private fun ContentDetails(t: Content, quality: Int, saved: Boolean, keep: () -> Unit, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+private fun ContentDetails(t: Content, quality: Int, saved: Boolean, keep: () -> Unit, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) { WindowSound()
     val context = LocalContext.current
     KeepFullScreen()
     Surface(Modifier.padding(24.dp).widthIn(max = 860.dp).fillMaxWidth(), shape = RoundedCornerShape(Radius.large), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground) {

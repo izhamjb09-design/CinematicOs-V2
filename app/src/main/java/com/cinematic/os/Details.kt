@@ -114,7 +114,7 @@ fun FactRow(facts: List<String>, onPicture: Boolean = false) {
 }
 
 @Composable
-fun ShowDetails(show: Show, saved: Boolean, app: App?, toggle: () -> Unit, open: (App) -> Unit, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+fun ShowDetails(show: Show, saved: Boolean, app: App?, toggle: () -> Unit, open: (App) -> Unit, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) { WindowSound()
     KeepFullScreen()
     Surface(Modifier.padding(24.dp).widthIn(max = 820.dp).fillMaxWidth(), shape = RoundedCornerShape(Radius.large), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onBackground) {
         Row(Modifier.height(IntrinsicSize.Min).heightIn(min = 340.dp, max = 460.dp)) {

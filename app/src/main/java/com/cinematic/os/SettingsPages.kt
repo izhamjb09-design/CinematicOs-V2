@@ -49,6 +49,7 @@ class SetHost(private val vm: LauncherViewModel, val prefs: Prefs, val cc: CcLay
     fun sys(c: SysConfig) = vm.update(SYS) { c.encode() }
     fun glass(l: GlassLook) = vm.update(GLASS) { l.encode() }
     fun cc(c: CcLayout) = vm.update(CC) { c.encode() }
+    fun sound(c: SoundConfig) = vm.update(SOUNDS) { c.encode() }
     fun normal(c: NormalConfig) = vm.update(NORMAL) { c.encode() }
     fun perf(c: PerfConfig) = vm.update(PERF) { c.encode() }
     fun set(key: Preferences.Key<Int>, value: Int) = vm.set(key, value)
@@ -155,6 +156,7 @@ fun AudioPage(h: SetHost) {
     val t = poll(); var local by remember { mutableIntStateOf(0) }
     val can = Settings.System.canWrite(context)
     SetGroup(say("Volume", "Kelantangan"), SetKind.ANDROID) { SoundPage() }
+    SetGroup(say("Interface sounds", "Bunyi antara muka"), SetKind.OWN) { PanelRow("Sound Studio", if (h.prefs.sound.on) say("Four sound sets, one for each theme", "Empat set bunyi, satu bagi setiap tema") else say("Off", "Mati"), "volume", MaterialTheme.colorScheme.primary) { h.go("sounds") } }
     SetGroup(say("Music", "Muzik"), SetKind.OWN) { PanelRow(say("Player, lyrics and album picture", "Pemain, lirik dan gambar album"), h.apps.find { it.pkg == h.prefs.player }?.name ?: say("Auto: whatever plays", "Auto: apa yang dimainkan")) { h.go("media") } }
     // Android's own chooser; the answer is written with Android's permission
     var type by remember { mutableIntStateOf(RingtoneManager.TYPE_NOTIFICATION) }

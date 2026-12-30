@@ -145,7 +145,7 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
                 suspend fun fade() { if (calm) { out.animateTo(1f, tween(140)); return }
                     if (perf.particles) { val d = place.value - pos.value; val p = Puff(px * (.13f + if (d >= 0f) -.66f * (1f - exp(-.72f * d)) else -d * 1.06f), lift.value - tall * .12f, px * .92f, tall * .92f, Color(app.color)); puffs += p; scope.launch { p.k.animateTo(1f, tween(760, easing = LinearEasing)); puffs -= p } }
                     out.animateTo(1f, tween(340, easing = FastOutSlowInEasing)) }
-                fun sweep() { scope.launch { if (out.value > 0f) return@launch; fade(); Recents.sweep(c, listOf(r.pkg)) } }
+                fun sweep() { scope.launch { if (out.value > 0f) return@launch; SoundEngine.play(Fx.DISMISS); fade(); Recents.sweep(c, listOf(r.pkg)) } }
                 LaunchedEffect(clearing) { if (clearing) { delay((abs(i - pos.value) * 70).toLong().coerceAtMost(420)); fade() } }
                 val up = rememberDraggableState { dy -> scope.launch(start = CoroutineStart.UNDISPATCHED) { lift.snapTo((lift.value + dy * if (lift.value + dy > 0f) .25f else 1f).coerceAtMost(tall * .12f)) } }
                 RecentCard(app, r, broad, high, song?.takeIf { it.app == app.real }, notes.count { it.packageName == app.real && !it.isOngoing },
@@ -161,7 +161,7 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
             if (list != null && n == 0) Text(say("No recent apps", "Tiada app terkini"), color = ink.copy(alpha = .8f), fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp), Arrangement.spacedBy(12.dp)) {
-            if (n > 0) GlassChip(say("Clear the list", "Kosongkan senarai"), icon = "close") { list?.let { l -> if (!clearing) { clearing = true; scope.launch { delay(if (calm) 160 else 900); Recents.sweep(c, l.map { it.pkg }); clearing = false; close() } } } }
+            if (n > 0) GlassChip(say("Clear the list", "Kosongkan senarai"), icon = "close") { list?.let { l -> if (!clearing) { clearing = true; SoundEngine.play(Fx.DISMISS); scope.launch { delay(if (calm) 160 else 900); Recents.sweep(c, l.map { it.pkg }); clearing = false; close() } } } }
             if (!allowed) GlassChip(say("Also show apps opened elsewhere", "Tunjuk juga app dari tempat lain"), icon = "open") { runCatching { c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } }
         }
     }

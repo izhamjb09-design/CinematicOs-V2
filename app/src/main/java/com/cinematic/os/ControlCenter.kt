@@ -140,7 +140,7 @@ private fun GlassSlider(icon: String, name: String, value: Float, upright: Boole
     val moves = LocalMoves.current
     val unit = LocalGlass.current.unit
     val now by rememberUpdatedState(value)
-    val send by rememberUpdatedState(change)
+    val send by rememberUpdatedState { v: Float, done: Boolean -> change(v, done); if (done) SoundEngine.play(Fx.SLIDE) }
     val open by rememberUpdatedState(hold)
     var at by remember { mutableFloatStateOf(0f) }
     var held by remember { mutableStateOf(false) }

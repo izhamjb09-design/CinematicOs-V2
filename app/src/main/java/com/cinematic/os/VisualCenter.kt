@@ -52,7 +52,7 @@ private fun Swatches(selected: Long, pick: (Long) -> Unit) {
 
 @Composable
 private fun Toggle(label: String, value: Boolean, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f)); Switch(value, change) }
+    Row(verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f)); Switch(value, { SoundEngine.play(if (it) Fx.ON else Fx.OFF); change(it) }) }
 }
 
 @Composable
