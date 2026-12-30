@@ -136,6 +136,7 @@ class EdgeGuard : AccessibilityService() {
         var done = false
         var over = false; var lastY = 0f; var pace: android.view.VelocityTracker? = null
         view.setOnTouchListener { v, e ->
+            if (e.actionMasked != MotionEvent.ACTION_MOVE) android.util.Log.i("CinematicOS", "strip ${MotionEvent.actionToString(e.actionMasked)} ${e.rawX.toInt()},${e.rawY.toInt()} high ${v.height}")
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { start = e.rawY; side = e.x; done = false; over = false; coverBar() }
                 MotionEvent.ACTION_MOVE -> {
@@ -144,13 +145,15 @@ class EdgeGuard : AccessibilityService() {
                     if (!done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount)?.let { done = true; val own = swipe
                         if (own != null) own(it == Side.LEFT) else if (!shut) { over = true; lastY = e.rawY; pace = android.view.VelocityTracker.obtain().also { p -> p.addMovement(e) }; Bars.look(this); Over.open(this, it, if (android.os.Build.VERSION.SDK_INT >= 30) Bars.hidden else bars(v)) } }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (over) { over = false; pace?.computeCurrentVelocity(1000); Over.let((pace?.yVelocity ?: 0f) / density); pace?.recycle(); pace = null }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (over) { over = false; pace?.computeCurrentVelocity(1000); Over.let((pace?.yVelocity ?: 0f) / density); pace?.recycle(); pace = null; handler.postDelayed(tidy, 120); handler.postDelayed(tidy, 700) }
             }
             true
         }
         if (add(view, (14 * density).toInt(), 0)) strip = view
     }
 
+    /** The tablet's own shade may have heard of the same swipe. It would lie open below the launcher's panel, so it is closed; nothing happens when it is shut already. */
+    @Suppress("DEPRECATION", "MissingPermission") private val tidy = Runnable { if (android.os.Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) else runCatching { sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)) } }
     private var drop: View? = null
     private var owner: OverOwner? = null
     private val dry = Runnable { dried() }

@@ -509,9 +509,9 @@ over(){ echo "LQ note over $1 $(adb shell dumpsys window windows | grep -E "Wind
 G='frost=1\nskin='; N='on=1'
 adb shell dumpsys battery unplug; adb shell dumpsys battery set level 61
 st "normal_home=on=0" "liquid_glass=${G}cinematic_original"
-adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; for r in 1 2 3; do adb shell input swipe 1100 4 1100 360 260; sleep 3; shot set_kanan$r 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe 150 4 150 360 260; sleep 3; shot set_kiri$r 0; adb shell input keyevent BACK; sleep 2; done; shot set_akhir 0
-adb shell am start -a android.settings.WIFI_SETTINGS >/dev/null; sleep 4; adb shell input swipe 1100 4 1100 360 200; sleep 3; shot wifi_kanan 0; adb shell input keyevent BACK; sleep 2; shot wifi 0; adb shell input keyevent BACK; sleep 2; adb shell am start -a android.settings.ACCESSIBILITY_SETTINGS >/dev/null; sleep 4; adb shell input swipe 1100 4 1100 360 200; sleep 3; shot acc_kanan 0; adb shell input keyevent BACK; sleep 2; shot acc 0
-adb shell input keyevent 223; sleep 3; adb shell input keyevent 224; sleep 4; adb shell input swipe 1100 4 1100 360 260; sleep 3; shot tidur_kanan 0; adb shell input keyevent BACK; sleep 1; home; away; adb shell input swipe 150 4 150 360 260; sleep 3; shot semula_kiri 0; alive bar
+sh9(){ adb shell log -t CinematicOS "== $1 $(adb shell dumpsys statusbar | grep -m1 -i 'mExpandedVisible' | tr -d ' ')"; }
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; for r in 1 2 3 4; do sh9 a$r; adb shell input swipe 1100 4 1100 360 260; sleep 3; sh9 b$r; adb shell input keyevent BACK; sleep 2; sh9 c$r; adb shell input swipe 150 4 150 360 260; sleep 3; sh9 d$r; adb shell input keyevent BACK; sleep 2; sh9 e$r; done; shot set_akhir 0
+adb shell am start -a android.settings.WIFI_SETTINGS >/dev/null; sleep 4; adb shell input swipe 150 4 150 360 200; sleep 3; sh9 wifi; shot wifi_kiri 0; adb shell input keyevent BACK; sleep 2; shot wifi 0; for w in 1 2; do adb shell input swipe 1100 4 1100 360 900; sleep 3; sh9 slow$w; adb shell input keyevent BACK; sleep 2; done; shot perlahan 0; alive bar
 adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9akhir ]; then
 D=/data/data/$P/files/datastore/settings.preferences_pb
