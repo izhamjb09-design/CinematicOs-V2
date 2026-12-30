@@ -85,7 +85,7 @@ private class OverWindow(service: Context, private val bare: Boolean) : OnBackPr
     @Composable
     private fun Panels(first: androidx.datastore.preferences.core.Preferences) { val scope = rememberCoroutineScope(); fun save(key: androidx.datastore.preferences.core.Preferences.Key<String>, text: String) { scope.launch { c.store.edit { it[key] = text } } }
             val p by c.store.data.collectAsState(first); val sys = remember(p[SYS]) { SysConfig.decode(p[SYS].orEmpty()) }; val mods = remember(p[MODS]) { ModConfig.decode(p[MODS].orEmpty()) }; val cc = remember(p[CC]) { CcLayout.decode(p[CC].orEmpty()) }
-            val look = remember(p[GLASS]) { GlassLook.decode(p[GLASS].orEmpty()).worn() }; val skin = look.skin; remember(skin, sys.radius) { CinematicThemeEngine.wear(c, skin); SoundEngine.wear(skin.ordinal); MediaListener.keepPast = sys.past; Radius.part = sys.radius / 100f * CinematicThemeEngine.round; skin }
+            val look = remember(p[GLASS]) { GlassLook.decode(p[GLASS].orEmpty()).worn() }; val skin = look.skin; remember(skin, sys.radius, p[KITS]) { CinematicThemeEngine.wear(c, skin); CinematicThemeEngine.paint(Kits.of(p[KITS].orEmpty(), skin)); SoundEngine.wear(skin.ordinal); MediaListener.keepPast = sys.past; Radius.part = sys.radius / 100f * CinematicThemeEngine.round; skin }
             val theme = themes.getOrElse(p[THEME] ?: 0) { themes[0] }; val vp = Vp(p[VP].orEmpty()); val bright = look.light(theme.light, java.time.LocalTime.now().hour, !isSystemInDarkTheme())
             val colours = farColours(p, look, sys, bright)
             val perf = rememberPerf(remember(p[PERF]) { PerfConfig.decode(p[PERF].orEmpty()) }, true, !motionAllowed(), true); val sheet = remember { Sheet(scope) }; val d = LocalDensity.current; val moves = remember(sys.motion, perf.level, perf.reducedMotion) { Moves(moving(sys, perf)) }
@@ -128,7 +128,7 @@ class FarIsle(private val service: Context) {
         val y = ((if (m.side == 1) 0 else 30) * d).toInt(); if (g == at.gravity && y == at.y) return; at.gravity = g; at.y = y; view?.let { runCatching { windows.updateViewLayout(it, at) } } }
     fun open(): Boolean { val first = runBlocking { runCatching { c.store.data.first() }.getOrNull() } ?: return false
         malay = first[ENGLISH] ?: 0 == 0; Climate.load(first[AIR].orEmpty()); CinematicPerformanceEngine.start(c.applicationContext); CinematicPerformanceEngine.open()
-        val v = object : android.widget.FrameLayout(c) { override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { if (e.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) { left = true; return false }; return super.dispatchTouchEvent(e) } }
+        val v = object : android.widget.FrameLayout(c) { override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { if (e.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) { this@FarIsle.left = true; return false }; return super.dispatchTouchEvent(e) } }
         v.setViewTreeLifecycleOwner(life); v.setViewTreeSavedStateRegistryOwner(life); v.addView(ComposeView(c).apply { setContent { CompositionLocalProvider(LocalContext provides c) { Body(first) } } }); v.visibility = View.INVISIBLE
         at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; if (android.os.Build.VERSION.SDK_INT >= 30) at.fitInsetsTypes = 0; place(ModConfig.decode(first[MODS].orEmpty()))
         view = v; on = true; if (runCatching { windows.addView(v, at) }.isFailure) { view = null; on = false; life.end(); return false }; return true }
@@ -136,15 +136,18 @@ class FarIsle(private val service: Context) {
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    private fun Body(first: androidx.datastore.preferences.core.Preferences) { val p by c.store.data.collectAsState(first); val sys = remember(p[SYS]) { SysConfig.decode(p[SYS].orEmpty()) }; val mods = remember(p[MODS]) { ModConfig.decode(p[MODS].orEmpty()) }
-        val look = remember(p[GLASS]) { GlassLook.decode(p[GLASS].orEmpty()).worn() }; val skin = look.skin; remember(skin) { CinematicThemeEngine.wear(c, skin); skin }; val theme = themes.getOrElse(p[THEME] ?: 0) { themes[0] }
-        val bright = look.light(theme.light, java.time.LocalTime.now().hour, !isSystemInDarkTheme()); val colours = farColours(p, look, sys, bright); val d = LocalDensity.current
-        val perf = rememberPerf(remember(p[PERF]) { PerfConfig.decode(p[PERF].orEmpty()) }, true, !motionAllowed(), true); val moves = remember(sys.motion, perf.level, perf.reducedMotion) { Moves(moving(sys, perf)) }
-        SideEffect { place(mods) }
+    private fun Body(first: androidx.datastore.preferences.core.Preferences) = FarTheme(c, first, ::page) { mods, _ -> SideEffect { place(mods) }
         // A film or a game fills the screen: what plays there itself is not announced over it
         val filled = !WindowInsets.areStatusBarsVisible; val shown = if (filled) mods.copy(isles = mods.isles - Isle.MUSIC, stay = false) else mods
-        MaterialTheme(colours, AppShapes, AppType) { CompositionLocalProvider(LocalLook provides look, LocalSys provides sys, LocalMods provides mods, LocalDensity provides Density(d.density * sys.zoom / 100f * phoneSize(), d.fontScale * look.words / 100f), LocalThemeTop provides if (skin != Skin.ORIGINAL) CinematicThemeEngine.ground(skin, bright) else theme.ground(bright),
-            LocalPerf provides perf, LocalMoves provides moves, LocalOpenPanel provides ::page, LocalContentColor provides colours.onBackground) { Box { LiveIsland(if (shown.look == 1) shown.copy(look = 0) else shown, Over.busy || filled && !mods.full, false, this@FarIsle) } } } }
+        Box { LiveIsland(if (shown.look == 1) shown.copy(look = 0) else shown, Over.busy || filled && !mods.full, false, this@FarIsle) } }
 }
+/** The look of the launcher around [content] in a small window of the service. */
+@Composable
+fun FarTheme(c: Context, first: androidx.datastore.preferences.core.Preferences, page: (String) -> Unit, content: @Composable (ModConfig, SysConfig) -> Unit) { val p by c.store.data.collectAsState(first); val sys = remember(p[SYS]) { SysConfig.decode(p[SYS].orEmpty()) }; val mods = remember(p[MODS]) { ModConfig.decode(p[MODS].orEmpty()) }
+    val look = remember(p[GLASS]) { GlassLook.decode(p[GLASS].orEmpty()).worn() }; val skin = look.skin; val kit = remember(skin, p[KITS]) { CinematicThemeEngine.wear(c, skin); Kits.of(p[KITS].orEmpty(), skin).also(CinematicThemeEngine::paint) }; val theme = themes.getOrElse(p[THEME] ?: 0) { themes[0] }
+    val bright = look.light(theme.light, java.time.LocalTime.now().hour, !isSystemInDarkTheme()); val colours = farColours(p, look, sys, bright); val d = LocalDensity.current
+    val perf = rememberPerf(remember(p[PERF]) { PerfConfig.decode(p[PERF].orEmpty()) }, true, !motionAllowed(), true); val moves = remember(sys.motion, perf.level, perf.reducedMotion) { Moves(moving(sys, perf)) }
+    MaterialTheme(colours, AppShapes, AppType) { CompositionLocalProvider(LocalLook provides look, LocalSys provides sys, LocalMods provides mods, LocalKit provides kit, LocalDensity provides Density(d.density * sys.zoom / 100f * phoneSize(), d.fontScale * look.words / 100f), LocalThemeTop provides if (skin != Skin.ORIGINAL) CinematicThemeEngine.ground(skin, bright) else theme.ground(bright),
+        LocalPerf provides perf, LocalMoves provides moves, LocalOpenPanel provides page, LocalContentColor provides colours.onBackground) { content(mods, sys) } } }
 private const val LIVE = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 private const val QUIET = LIVE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE

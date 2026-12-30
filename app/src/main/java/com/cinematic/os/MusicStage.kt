@@ -147,10 +147,12 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
     SideEffect { SongNow.words = words; SongNow.line = line; SongNow.shift = shift; SongNow.seek = seek?.let { go -> { at: Long -> go(at - shift) } }
         SongNow.move = { by -> shift = (shift + by).coerceIn(-15_000L, 15_000L); LyricBook.shift(context, song, shift) } }
     val theme = MaterialTheme.colorScheme.primary; val glass = style == 8; val classic = LocalLook.current.classic; var choosing by remember { mutableStateOf(false) }
-    val two = remember(track?.look, theme) { coverColours(track?.art) ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)) }
+    val kit9 = LocalKit.current; val cover9 = remember(track?.look) { coverColours(track?.art) }; val mode9 = kit9.song(CinematicThemeEngine.now); val own9 = mode9 == 2 || mode9 == 0 && CinematicThemeEngine.plain
+    SideEffect { SongHue.wear(mode9, kit9, cover9, theme) }
+    val two = SongHue.ground?.takeIf { own9 } ?: cover9 ?: (lerp(theme, Color.Black, .62f) to lerp(theme, Color.Black, .85f)); val bare = bare && !own9
     val panel = RoundedCornerShape(if (classic) 20.dp else if (glass) (when (CinematicThemeEngine.now) { Skin.NOTHING -> 24.dp; Skin.ONEUI -> 32.dp; else -> 44.dp }) else 36.dp)
     val ground = if (glass && !classic) (if (bare) Modifier else Modifier.background(Brush.linearGradient(listOf(two.first, two.second)))).background(Brush.linearGradient(0f to Color(0x59FFFFFF), .4f to Color(0x47767F98), 1f to Color(0x4D7A86AC))) else if (classic) Modifier.background(Color(0xFF1A1D24)) else (if (bare) Modifier else Modifier.background(Brush.linearGradient(listOf(two.first, two.second)))).background(Brush.linearGradient(0f to Color(0x59FFFFFF), .4f to Color(0x47767F98), 1f to Color(0x4D7A86AC)))
-    val stage = CinematicThemeEngine.stage.takeIf { !classic }; val pure = CinematicThemeEngine.now == Skin.IOS && !classic
+    val stage = SongHue.stage.takeIf { !classic }; val pure = CinematicThemeEngine.now == Skin.IOS && !classic
     // Each identity has its own panel: deep blue, black with a thin line, or clear glass
     val floor = if (stage != null) Modifier.background(stage) else if (pure) (if (bare) Modifier else Modifier.background(Brush.linearGradient(listOf(two.first, two.second)))).background(Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color(0x0AFFFFFF), Color(0x1A000000)))).drawWithContent { drawContent(); clearRim((if (glass) 44.dp else 36.dp).toPx(), false) } else ground
     val rim = if (stage != null) CinematicThemeEngine.stageLine else if (pure) Color.Transparent else Color(if (glass) 0x57FFFFFF else 0x40FFFFFF)
@@ -313,7 +315,7 @@ private fun Modifier.songSemantics(clock: LongState, length: Long, enabled: Bool
 }
 
 /** One mark for every few seconds, a taller one at each minute. The marks around the running second rise and it glows. */
-private fun DrawScope.ruler(now: Float, total: Float) { val done = CinematicThemeEngine.passed
+private fun DrawScope.ruler(now: Float, total: Float) { val done = SongHue.passed
     val step = listOf(1, 2, 3, 5, 10, 15, 30, 60, 120, 300).firstOrNull { total / it * 9.dp.toPx() <= size.width } ?: 600
     val p = now / step; val lit = p.toInt()
     val wide = 3.dp.toPx(); val minute = 60 / step.coerceAtMost(60)
@@ -332,7 +334,7 @@ private fun DrawScope.line(part: Float, high: Dp, ink: Color, rest: Color, grip:
     if (grip.value > 0) drawCircle(ink, grip.toPx(), Offset(x.coerceIn(grip.toPx(), size.width - grip.toPx()), y))
 }
 /** The played part is a wave that runs on as the seconds pass. */
-private fun DrawScope.wave(now: Float, total: Float, path: Path) { val done = CinematicThemeEngine.passed
+private fun DrawScope.wave(now: Float, total: Float, path: Path) { val done = SongHue.passed
     val y = center.y; val x = size.width * now / total; val high = 9.dp.toPx(); val long = 7.dp.toPx(); val w = 5.dp.toPx()
     drawLine(Color.White.copy(alpha = .28f), Offset(x, y), Offset(size.width - w / 2, y), w, StrokeCap.Round)
     path.rewind(); path.moveTo(w / 2, y + kotlin.math.sin(w / 2 / long - now * 5f) * high)
@@ -348,7 +350,7 @@ private fun DrawScope.blocks(part: Float, one: Color, two: Color) {
         drawRoundRect(if (on) c else Color.White.copy(alpha = .12f), at, Size(w, h), CornerRadius(5.dp.toPx()))
     }
 }
-private fun DrawScope.dots(part: Float) { val hot = if (CinematicThemeEngine.now == Skin.ONEUI) CinematicThemeEngine.passed else Color(0xFFFF3B30)
+private fun DrawScope.dots(part: Float) { val hot = if (CinematicThemeEngine.now == Skin.ONEUI) SongHue.passed else Color(0xFFFF3B30)
     val columns = (size.width / 15.dp.toPx()).toInt().coerceIn(16, 80); val r = 3.dp.toPx(); val lit = (part * columns * 3).toInt()
     for (c in 0 until columns) for (k in 0..2) { val i = c * 3 + k
         drawCircle(if (i == lit) hot else if (i < lit) Color.White else Color.White.copy(alpha = .18f), if (i == lit) r * 1.25f else r, Offset(r * 1.3f + (size.width - r * 2.6f) * c / (columns - 1), center.y + (k - 1) * 11.dp.toPx())) }
@@ -386,7 +388,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     val ink = if (style == 4) COCOA else Color.White
     // Bright versions of the cover's own colours, for the neon look
     val theme = MaterialTheme.colorScheme.primary
-    val glow = remember(track?.look, theme, CinematicThemeEngine.now) { if (CinematicThemeEngine.mark != null) theme to lerp(theme, Color.White, .45f) else (coverColours(track?.art) ?: (theme to theme)).let { (a, b) -> lit(a, .62f, 0f) to lit(b, .74f, 34f) } }
+    val glow = remember(track?.look, theme, CinematicThemeEngine.now, SongHue.tone) { if (SongHue.mark != null) (SongHue.tone ?: theme).let { it to lerp(it, Color.White, .45f) } else (coverColours(track?.art) ?: (theme to theme)).let { (a, b) -> lit(a, .62f, 0f) to lit(b, .74f, 34f) } }
     val seconds by remember(length) { derivedStateOf { drag.value?.let { (it * length).toLong() / 1000 } ?: (clock.longValue / 1000) } }
     val jump: (Long) -> Unit = { ms -> clock.longValue = ms; seek?.invoke(ms) }
 
@@ -406,7 +408,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     }
     @Composable fun loud(modifier: Modifier, colour: Color = ink) = Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         LineIcon("volume", colour, 20.dp)
-        LineSlider(volume, tr("Volume"), if (style == 4) WARM else if (CinematicThemeEngine.mark != null) CinematicThemeEngine.passed else colour, Modifier.weight(1f)) { volume = it; if (!audio.isVolumeFixed) runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * max).roundToInt(), 0) } }
+        LineSlider(volume, tr("Volume"), if (style == 4) WARM else if (SongHue.mark != null) SongHue.passed else colour, Modifier.weight(1f)) { volume = it; if (!audio.isVolumeFixed) runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * max).roundToInt(), 0) } }
     }
 
     val controls = track?.player?.transportControls
@@ -421,9 +423,9 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
     @Composable fun again() = key("repeat", tr("Repeat"), repeat != null, 23.dp) { repeat?.let { controls?.sendCustomAction(it, null) } }
     @Composable fun centre() {
         val corner by animateDpAsState(if (style == 7) 14.dp else if (playing) 22.dp else 31.dp, label = "corner")
-        val face = when (style) { 6 -> Modifier.background(Brush.linearGradient(listOf(glow.first, glow.second))); 7 -> Modifier.background(CinematicThemeEngine.mark ?: Color(0xFFFF3B30)); 5 -> Modifier; else -> Modifier.background(CinematicThemeEngine.face) }
+        val face = when (style) { 6 -> Modifier.background(Brush.linearGradient(listOf(glow.first, glow.second))); 7 -> Modifier.background(SongHue.mark ?: Color(0xFFFF3B30)); 5 -> Modifier; else -> Modifier.background(SongHue.face) }
         Box(Modifier.size(if (style == 5) 60.dp else 92.dp, 62.dp).clip(RoundedCornerShape(corner)).then(face).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) {
-            LineIcon(if (playing) "pause" else "play", if (style == 5 || style == 7) Color.White else CinematicThemeEngine.playInk, if (style == 5) 34.dp else 29.dp)
+            LineIcon(if (playing) "pause" else "play", if (style == 5 || style == 7) Color.White else SongHue.playInk, if (style == 5) 34.dp else 29.dp)
         }
     }
     @Composable fun keys(modifier: Modifier) = Row(modifier, Arrangement.spacedBy(if (wide) 14.dp else 6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { mixed(); before(); centre(); after(); again() }
@@ -444,7 +446,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
         else { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { elapsed(first, weight); total(second) }; time(Modifier.fillMaxWidth().height(high), draw) }
 
     val round = RoundedCornerShape(if (style == 1 && wide) 48.dp else if (style == 7) 22.dp else 28.dp)
-    val stage = CinematicThemeEngine.stage; val pure = CinematicThemeEngine.now == Skin.IOS; val room = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 12.dp)
+    val stage = SongHue.stage; val pure = CinematicThemeEngine.now == Skin.IOS; val room = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 12.dp)
     val shell = if (!CinematicThemeEngine.plain && !LocalLook.current.classic && style != 8 && style != 5 && style != 4) (if (pure) Modifier.clip(round).background(Brush.verticalGradient(listOf(Color(0x38101018), Color(0x24101018)))).drawWithContent { drawContent(); clearRim((if (style == 1 && wide) 48.dp else 28.dp).toPx(), false) } else Modifier.clip(round).background(stage!!).border(if (style == 6) 2.dp else 1.dp, if (style == 6) glow.first else CinematicThemeEngine.stageLine, round)).then(if (style == 1) Modifier.padding(horizontal = if (wide) 20.dp else 14.dp, vertical = 9.dp) else room) else when (style) {
         8 -> if (CinematicThemeEngine.now == Skin.IOS || CinematicThemeEngine.now == Skin.ONEUI) Modifier.padding(top = 8.dp) else Modifier.drawBehind { drawLine(Color(0x24FFFFFF), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.padding(top = 14.dp)
         1 -> Modifier.clip(round).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .26f), Color.White.copy(alpha = .11f)))).border(1.2.dp, Color.White.copy(alpha = .5f), round).padding(horizontal = if (wide) 20.dp else 14.dp, vertical = 9.dp)
@@ -465,7 +467,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
                         Box(Modifier.size(56.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = .14f)), Alignment.Center) { track?.art?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: LineIcon("music", Color.White, 20.dp) }
                         Column(Modifier.weight(1f)) {
                             Text(listOf(track?.title ?: say("Choose a song", "Pilih satu lagu"), track?.artist.orEmpty()).filter { it.isNotEmpty() }.joinToString("  ·  "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { elapsed(14.sp, FontWeight.Medium); time(Modifier.weight(1f).height(28.dp)) { now, all -> line(now / all, 6.dp, CinematicThemeEngine.passed, Color.White.copy(alpha = .28f), 0.dp) }; total(14.sp) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { elapsed(14.sp, FontWeight.Medium); time(Modifier.weight(1f).height(28.dp)) { now, all -> line(now / all, 6.dp, SongHue.passed, Color.White.copy(alpha = .28f), 0.dp) }; total(14.sp) }
                         }
                     }
                 }
@@ -482,11 +484,11 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
                         Canvas(Modifier.fillMaxSize()) {
                             val part = if (length > 0) drag.value ?: (clock.longValue / length.toFloat()).coerceIn(0f, 1f) else 0f
                             val w = 8.dp.toPx(); val room = Size(size.width - w, size.height - w); val at = Offset(w / 2, w / 2)
-                            drawArc(Color.White.copy(alpha = .22f), 0f, 360f, false, at, room, style = Stroke(w)); drawArc(CinematicThemeEngine.passed, -90f, 360f * part, false, at, room, style = Stroke(w, cap = StrokeCap.Round))
+                            drawArc(Color.White.copy(alpha = .22f), 0f, 360f, false, at, room, style = Stroke(w)); drawArc(SongHue.passed, -90f, 360f * part, false, at, room, style = Stroke(w, cap = StrokeCap.Round))
                             val a = (part * 2 * Math.PI - Math.PI / 2).toFloat(); val r = (size.width - w) / 2
-                            drawCircle(CinematicThemeEngine.passed, 8.dp.toPx(), Offset(center.x + kotlin.math.cos(a) * r, center.y + kotlin.math.sin(a) * r))
+                            drawCircle(SongHue.passed, 8.dp.toPx(), Offset(center.x + kotlin.math.cos(a) * r, center.y + kotlin.math.sin(a) * r))
                         }
-                        Box(Modifier.size(84.dp).clip(CircleShape).background(CinematicThemeEngine.face).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) { LineIcon(if (playing) "pause" else "play", CinematicThemeEngine.playInk, 34.dp) }
+                        Box(Modifier.size(84.dp).clip(CircleShape).background(SongHue.face).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) { LineIcon(if (playing) "pause" else "play", SongHue.playInk, 34.dp) }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (wide) 18.dp else 8.dp), Alignment.CenterVertically) {
@@ -505,7 +507,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
                         Column(Modifier.weight(1f)) {
                             Text(track?.title ?: say("Choose a song", "Pilih satu lagu"), color = cream, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Text(track?.artist.orEmpty(), Modifier.weight(1f), color = cream.copy(alpha = .8f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium); elapsed(20.sp, FontWeight.Bold, cream); Text("/", color = cream.copy(alpha = .6f)); total(16.sp, cream) }
-                            time(Modifier.fillMaxWidth().height(24.dp)) { now, all -> line(now / all, 6.dp, if (CinematicThemeEngine.plain) Color(0xFFFF9A4D) else CinematicThemeEngine.passed, cream.copy(alpha = .3f), 0.dp) }
+                            time(Modifier.fillMaxWidth().height(24.dp)) { now, all -> line(now / all, 6.dp, if (CinematicThemeEngine.plain) Color(0xFFFF9A4D) else SongHue.passed, cream.copy(alpha = .3f), 0.dp) }
                         }
                         Wheel(clock, length, true, Modifier.size(side))
                     }
@@ -530,7 +532,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
                 @Composable fun onward(size: Dp) = key("next", tr("Next"), controls != null, size) { SongNow.onward = true; controls?.skipToNext() }
                 @Composable fun clockAt() = RollingTime(clockText(seconds * 1000), if (font != null) 19.sp else 14.sp, ink, FontWeight.Medium, font)
                 @Composable fun lengthAt() = Text((if (guess > 0) "≈ " else "") + if (length > 0) clockText(length) else "–:––", color = ink.copy(alpha = .76f), maxLines = 1, style = TextStyle(fontSize = if (font != null) 19.sp else 14.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", fontFamily = font))
-                val rail: DrawScope.(Float, Float) -> Unit = { now, all -> if (skin == Skin.NOTHING) dots(now / all) else line(now / all, thick, if (skin == Skin.IOS) Color.White else CinematicThemeEngine.passed, Color.White.copy(alpha = .26f), if (skin == Skin.IOS) 0.dp else 8.dp) }
+                val rail: DrawScope.(Float, Float) -> Unit = { now, all -> if (skin == Skin.NOTHING) dots(now / all) else line(now / all, thick, if (skin == Skin.IOS) Color.White else SongHue.passed, Color.White.copy(alpha = .26f), if (skin == Skin.IOS) 0.dp else 8.dp) }
                 @Composable fun small(icon: String, label: String, lit: Boolean = false, click: () -> Unit) = Box(Modifier.size(48.dp).then(when (skin) { Skin.IOS -> Modifier.clip(CircleShape).background(Color.White.copy(alpha = if (lit) .26f else 0f)); Skin.NOTHING -> Modifier.clip(CircleShape).background(if (lit) Color(0xFFD81921) else Color.Black).border(1.dp, Color.White.copy(alpha = .28f), CircleShape); Skin.ONEUI -> Modifier.clip(CircleShape).background(if (lit) Color.White else Color.White.copy(alpha = .13f)); else -> Modifier.thinGlass(24.dp, lit) }).clickable(onClick = click).semantics { contentDescription = label }, Alignment.Center) { ModIcon(icon, 22.dp, if (skin == Skin.ONEUI && lit) Color(0xFF17171A) else Color.White) }
                 val more: @Composable () -> Unit = { small("cast", say("Sound output", "Output bunyi")) { openPanel("sound") }; small("words", say("Lyrics", "Lirik"), seen, flip); small("full", say("Lyrics on the whole screen", "Lirik penuh skrin")) { if (!track?.title.isNullOrBlank()) SongNow.full = true } }
                 @Composable fun heart(size: Dp, sign: Dp) = Box(Modifier.size(if (skin == Skin.ONEUI) size * 1.35f else size, size).then(when (skin) { Skin.IOS -> Modifier.clip(CircleShape); Skin.NOTHING -> Modifier.clip(CircleShape).background(Color(0xFFD81921)); Skin.ONEUI -> Modifier.clip(RoundedCornerShape(if (playing) 24.dp else size / 2)).background(Color.White); else -> Modifier.thinGlass(size / 2, true) }).clickable(onClick = play).semantics { contentDescription = word; role = Role.Button }, Alignment.Center) { LineIcon(if (playing) "pause" else "play", if (skin == Skin.ONEUI) Color(0xFF17171A) else Color.White, sign) }
@@ -548,7 +550,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { clockAt(); time(Modifier.weight(1f).height(32.dp), rail); lengthAt() }; Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { loud(Modifier.weight(1f).padding(end = 10.dp)); more() } } }
             }
             2 -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> wave(now, all, path) }; lower() }
-            5 -> { upper(50.sp, FontWeight.Light, 22.sp, 44.dp) { now, all -> line(now / all, 2.dp, CinematicThemeEngine.passed, Color.White.copy(alpha = .4f), 6.dp) }; lower() }
+            5 -> { upper(50.sp, FontWeight.Light, 22.sp, 44.dp) { now, all -> line(now / all, 2.dp, SongHue.passed, Color.White.copy(alpha = .4f), 6.dp) }; lower() }
             6 -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> blocks(now / all, glow.first, glow.second) }; lower() }
             7 -> { upper(28.sp, FontWeight.Bold, 22.sp, 48.dp) { now, all -> dots(now / all) }; lower() }
             else -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> ruler(now, all) }; lower() }

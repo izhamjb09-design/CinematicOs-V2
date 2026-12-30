@@ -96,6 +96,8 @@ val NORMAL_WIDGETS = stringPreferencesKey("normal_widgets")
 val SOUNDS = stringPreferencesKey("interface_sounds")
 /** Icons, dock and widgets of each identity. */
 val KITS = stringPreferencesKey("theme_kits")
+val CHARGE = stringPreferencesKey("charge_look")
+val SCENES = stringPreferencesKey("scenes")
 /** Pairs, links and settings pages of the person's own, and the workspaces that are not on. */
 val ENTRIES = stringPreferencesKey("own_entries")
 val WORKS = stringPreferencesKey("workspaces")

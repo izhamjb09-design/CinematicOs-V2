@@ -56,6 +56,8 @@ class SetHost(private val vm: LauncherViewModel, val prefs: Prefs, val cc: CcLay
     val kit get() = Kits.of(prefs.kits, CinematicThemeEngine.now, prefs.normal)
     fun kit(k: Kit) = CinematicThemeEngine.now.let { s -> vm.update(KITS) { Kits.put(it, s, k) } }
     fun freshKit(which: Skin?) { vm.update(KITS) { if (which == null) "" else Kits.drop(it, which) } }
+    fun charge(c: ChargeLook) = vm.update(CHARGE) { c.encode() }
+    fun mods(c: ModConfig) = vm.update(MODS) { c.encode() }
     fun normal(c: NormalConfig) = vm.update(NORMAL) { c.encode() }
     fun perf(c: PerfConfig) = vm.update(PERF) { c.encode() }
     fun set(key: Preferences.Key<Int>, value: Int) = vm.set(key, value)

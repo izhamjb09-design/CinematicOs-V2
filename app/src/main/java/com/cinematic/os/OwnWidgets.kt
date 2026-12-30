@@ -93,7 +93,7 @@ fun OwnWidget(w: HomeWidget, given: Own, city: String, selected: Boolean, change
     val overPicture = o.fill == Fill.PICTURE || o.design == "photo" || o.design == "cover"
     val ink = Color(o.ink).orElse(if (t.light && !overPicture) Color(0xFF171B26) else Color.White)
     val accent = Color(o.accent).orElse(t.accent)
-    val back = Color(o.back).orElse(when (skin) { Skin.ONEUI -> if (t.light) Color(0xFFFDFDFF) else Color(0xFF232326); Skin.NOTHING -> if (t.light) Color.White else Color(0xFF0E0E0E); Skin.IOS -> if (t.light) Color(0xFFF3F5FF) else Color(0xFF343C66); else -> if (t.light) Color(0xFFF6F1EA) else Color(0xFF2C2A35) })
+    val back = Color(o.back).orElse(when (skin) { Skin.ONEUI -> if (t.light) Color(0xFFFDFDFF) else Color(0xFF232326); Skin.NOTHING -> if (t.light) Color.White else Color(0xFF0E0E0E); Skin.IOS -> if (t.light) Color(0xFFF3F5FF) else Color(0xFF343C66); else -> if (t.light) Color(0xFFF6F1EA) else Color(0xFF2C2A35) }.let { CinematicThemeEngine.wash(it) })
     val a = o.clear / 100f; val shape = RoundedCornerShape(o.corner.dp)
     val clear = o.fill == Fill.GLASS && !LocalLook.current.classic && LocalLook.current.kind == GlassKind.CLEAR
     val face = Modifier.drawBehind { when (o.fill) {
@@ -171,7 +171,7 @@ private fun BoxScope.Face(w: HomeWidget, o: Own, city: String, live: Boolean, ch
         "plan" -> Agenda(if (s == 2) 6 else 3, body, live)
         "ring" -> { val b = rememberCharge(); ringOf((b.percent ?: 0) / 100f) { Big(34, b.percent?.toString() ?: "?", line = 1f); Big(13, say("percent", "peratus"), color = soft) } }
         "liquid" -> { val b = rememberCharge(); val v = b.percent ?: 0
-            Canvas(Modifier.fillMaxSize()) { val y = size.height * (1 - v / 100f); val p = Path().apply { moveTo(0f, y); cubicTo(size.width * .3f, y - 14.dp.toPx(), size.width * .7f, y + 14.dp.toPx(), size.width, y); lineTo(size.width, size.height); lineTo(0f, size.height); close() }; drawPath(p, Brush.verticalGradient(listOf(accent.copy(alpha = .75f), accent.copy(alpha = .35f)), y, size.height)) }
+            Liquid(v / 100f, accent, Modifier.fillMaxSize(), b.charging == true)
             col { Big(if (s == 3) 54 else 44, "$v%", line = 1f); Big(14, if (b.charging == true) say("Charging", "Mengecas") else say("Battery", "Bateri")) } }
         "cells" -> { val b = rememberCharge(); val v = b.percent ?: 0; val n = if (s == 0) 5 else 10; Column(body, Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) { Big(if (s == 0) 38 else 46, "$v%", line = 1f); if (s != 0) Big(16, if (b.charging == true) say("Charging", "Mengecas") else say("On battery", "Guna bateri"), color = soft) }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { repeat(n) { Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(7.dp)).background(if (it < Math.round(v * n / 100f)) accent else ink.copy(alpha = .16f))) } } } }

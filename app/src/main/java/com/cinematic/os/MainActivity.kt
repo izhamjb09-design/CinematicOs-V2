@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
             // A bedroom that was chosen follows the hour; any other wallpaper stays
             val bedNow by produceState(if (Helpers.now.room) java.time.LocalTime.now().let { roomAt(it.hour * 60 + it.minute) } else "", Helpers.now.room) { while (Helpers.now.room) { val n = java.time.LocalTime.now(); val m = n.hour * 60 + n.minute; value = roomAt(m); delay(roomLeft(m) * 60_000L - n.second * 1000L + 500) }; value = "" }
             val look = remember(dress.first, bedNow) { GlassLook.decode(dress.first).worn().let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it } }
-            val skin = look.skin; remember(skin) { CinematicThemeEngine.wear(this@MainActivity, skin); skin }; LaunchedEffect(skin) { SoundEngine.wear(skin.ordinal) }; LaunchedEffect(skin, prefs === Prefs.FIRST) { if (prefs !== Prefs.FIRST) vm.dress(skin) }
+            val skin = look.skin; remember(skin, prefs.kits) { CinematicThemeEngine.wear(this@MainActivity, skin); CinematicThemeEngine.paint(Kits.of(prefs.kits, skin, prefs.normal)); skin }; LaunchedEffect(skin) { SoundEngine.wear(skin.ordinal) }; LaunchedEffect(skin, prefs === Prefs.FIRST) { if (prefs !== Prefs.FIRST) vm.dress(skin) }
             SoundEach(dress.second to look.skin, Fx.THEME); SoundEach(listOf(look.wall, look.home, prefs.wall), Fx.WALLPAPER); remember(skin, sys.radius) { Radius.part = sys.radius / 100f * CinematicThemeEngine.round; skin }
             val hour by produceState(java.time.LocalTime.now().hour, look.shade) { while (look.shade == Shade.TIME) { value = java.time.LocalTime.now().hour; delay(60_000) } }
             val bright = look.light(theme.light, hour, !androidx.compose.foundation.isSystemInDarkTheme())
@@ -725,7 +725,7 @@ class MainActivity : ComponentActivity() {
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
-                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "entries" -> EntriesPage(host); "topline" -> TopPage(host); "dock" -> DockPage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
+                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "entries" -> EntriesPage(host); "topline" -> TopPage(host); "dock" -> DockPage(host); "hue" -> HuePage(host); "charge" -> ChargePage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
                     "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
                     "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "helpers" -> HelpersPage(host); "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)

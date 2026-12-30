@@ -134,21 +134,10 @@ private fun Short(at: Live, song: NowPlaying?, device: String?, sent: android.se
         Isle.BLUETOOTH -> { ModIcon("bluetooth", 24.dp, accent, 2f); Say((device ?: "Bluetooth") + say(" connected", " disambung"), 15, ink) }
         Isle.NOTES -> if (sent != null) { val from = remember(sent.key) { senderOf(c, sent) }; if (from.icon != null) androidx.compose.foundation.Image(from.icon, null, Modifier.size(28.dp).clip(RoundedCornerShape(9.dp))) else LineIcon("bell", accent, 24.dp); Say(if (secret(sent, hide)) from.name else listOf(title(sent), words(sent)).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { from.name }, 15, ink) }
         Isle.DOWNLOADS -> if (load != null) { ModIcon("down", 24.dp, accent, 2.1f); Say(title(load).ifEmpty { senderOf(c, load).name }, 15, ink, Modifier.widthIn(max = 180.dp)); Say("${(part(load) * 100).toInt()}%", 14, ink.copy(alpha = .75f)) }
-        Isle.CHARGE -> { ChargeRing(CinematicPerformanceEngine.signs.battery, 28.dp, accent, ink); Say("${CinematicPerformanceEngine.signs.battery}%", 16, ink) }
+        Isle.CHARGE -> { ChargeRing(CinematicPerformanceEngine.signs.battery, 28.dp, ink); Say("${CinematicPerformanceEngine.signs.battery}%", 16, ink) }
         Isle.CLIMATE -> { val s = Climate.state; ModIcon(modeIcon(s.mode), 25.dp, accent); Say(if (s.on) "${modeName(s.mode)} ${s.degrees}°" else say("Aircond off", "Aircond tutup"), 15, ink) }
     }
 }
-/** The battery as a ring. A soft light runs once along the filled part every few seconds; between two runs nothing is drawn. */
-@Composable
-private fun ChargeRing(part: Int, size: androidx.compose.ui.unit.Dp, color: Color, ink: Color) { val run = remember { Animatable(0f) }; val move = LocalPerf.current.moving && !LocalPerf.current.reducedMotion
-    val full by androidx.compose.animation.core.animateFloatAsState(part.coerceIn(0, 100) / 100f, androidx.compose.animation.core.tween(700), label = "charge")
-    WhileVisible(move) { while (move) { run.snapTo(0f); run.animateTo(1f, androidx.compose.animation.core.tween(1300)); delay(3200) } }
-    Box(Modifier.size(size), Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { val w = this.size.minDimension * .13f; val at = Offset(w / 2, w / 2); val s = androidx.compose.ui.geometry.Size(this.size.width - w, this.size.height - w); val pen = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = StrokeCap.Round)
-            drawArc(ink.copy(alpha = .2f), -90f, 360f, false, at, s, style = pen); drawArc(color, -90f, 360f * full, false, at, s, style = pen)
-            val r = run.value; if (r > 0f && r < 1f) drawArc(Color.White.copy(alpha = .6f * kotlin.math.sin(r * Math.PI.toFloat())), -90f + (360f * full - 22f).coerceAtLeast(0f) * r, minOf(22f, 360f * full), false, at, s, style = pen) }
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize(.46f)) { val x = this.size.width; val y = this.size.height; drawPath(Path().apply { moveTo(x * .60f, 0f); lineTo(x * .14f, y * .57f); lineTo(x * .46f, y * .57f); lineTo(x * .40f, y); lineTo(x * .86f, y * .41f); lineTo(x * .54f, y * .41f); close() }, ink) }
-    } }
 /** Only what Android names; nothing when it does not say. */
 private fun chargeFrom(c: Context) = when (c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)) { android.os.BatteryManager.BATTERY_PLUGGED_AC -> say("Wall charger", "Pengecas dinding"); android.os.BatteryManager.BATTERY_PLUGGED_USB -> "USB"; android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS -> say("Wireless", "Tanpa wayar"); else -> "" }
 @Composable
@@ -170,7 +159,7 @@ private fun Whole(at: Live, song: NowPlaying?, device: String?, sent: android.se
             if (song.length > 0) { line(p.toFloat() / song.length); Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(clock(p), 13, soft); Say(clock(song.length), 13, soft) } }
             keys { key(say("Previous", "Sebelumnya"), "prev") { song.previous() }; key(if (song.playing) say("Pause", "Jeda") else say("Play", "Main"), if (song.playing) "pause" else "play", true) { song.toggle(context) }; key(say("Next", "Seterusnya"), "next") { song.next() } }
         }
-        Isle.CHARGE -> { val b = CinematicPerformanceEngine.signs.battery; Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { ChargeRing(b, 84.dp, accent, ink); Column { Say("$b%", 34, ink, weight = FontWeight.SemiBold); val from = remember(CinematicPerformanceEngine.signs.charging) { chargeFrom(c) }; if (from.isNotEmpty()) Say(from, 15, soft) } }; keys { key(say("Battery", "Bateri"), null, true) { open("battery") } } }
+        Isle.CHARGE -> { val b = CinematicPerformanceEngine.signs.battery; Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { ChargeRing(b, 84.dp, ink); Column { Say("$b%", 34, ink, weight = FontWeight.SemiBold); val from = remember(CinematicPerformanceEngine.signs.charging) { chargeFrom(c) }; if (from.isNotEmpty()) Say(from, 15, soft) } }; keys { key(say("Battery", "Bateri"), null, true) { open("battery") } } }
         Isle.TIMER -> if (ToolClock.timerEnd > 0) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(say("Timer", "Pemasa"), 18, ink); Degreesless(clock(ToolClock.timer(now)), ink) }
             keys { key(say("+1 min", "+1 min")) { ToolClock.timerEnd += 60_000 }; key(say("Pause", "Jeda"), null, true) { ToolClock.run { val n = SystemClock.elapsedRealtime(); timerLeft = timer(n); timerEnd = 0 } }; key(say("Stop", "Henti")) { ToolClock.timerEnd = 0; ToolClock.timerLeft = 300_000 } } }
             else { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(say("Stopwatch", "Jam randik"), 18, ink); Degreesless(clock(ToolClock.stopwatch(now)), ink) }; keys { key(say("Pause", "Jeda"), null, true) { ToolClock.run { stopwatchSaved = stopwatch(SystemClock.elapsedRealtime()); stopwatchStart = 0 } } } }

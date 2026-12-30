@@ -18,12 +18,17 @@ data class Kit(
     /** Widgets of the Normal Home; null until they are changed here. */ val widgets: String? = null,
     /** Signs of the bar at the top: thickness 1 to 5, size in percent, which ones, and the number of the battery: 0 none, 1 as the identity has it, 2 beside. */
     val signWeight: Int = 3, val signSize: Int = 100, val marks: Int = MARK_SIM or MARK_BLUE, val percent: Int = 1,
-    /** Thickness of the clock, -1 as the identity has it, and its size in percent. */ val clockWeight: Int = -1, val clockSize: Int = 100
+    /** Thickness of the clock, -1 as the identity has it, and its size in percent. */ val clockWeight: Int = -1, val clockSize: Int = 100,
+    /** The person's own colour for this identity as ARGB, 0 none, and how much of it lies on cards and panels, in percent. */ val hue: Int = 0, val cards: Int = 0,
+    /** Colours of the player: -1 as the identity has it, 0 the theme, 1 the cover, 2 [songHue]. */ val song: Int = -1, val songHue: Int = 0xFFF06A9B.toInt(),
+    /** Light over the wallpaper; when it changes by itself: 0 never, 1 each day, 2 day and night, 3 each time the screen is opened; the clock behind the hills. */ val mood: Int = 0, val turn: Int = 0, val far: Boolean = false, val depth: Int = 60
 ) {
+    /** Which colours the player takes: 0 the theme, 1 the cover, 2 its own. */
+    fun song(skin: Skin) = if (song >= 0) song else if (skin == Skin.ORIGINAL || skin == Skin.IOS) 1 else 0
     fun has(mark: Int) = marks and mark != 0
     fun weight(skin: Skin) = if (clockWeight > 0) clockWeight else when (skin) { Skin.ORIGINAL -> 300; Skin.NOTHING -> 900; else -> 600 }
     fun with(pkg: String, value: String?) = copy(own = if (value == null) own - pkg else own + (pkg to value))
-    fun encode(): String = listOf("p" to pack, "t" to tint, "f" to form, "s" to size, "g" to gap, "n" to bit(names), "w" to word, "c" to bit(clock), "ds" to dockSize, "dg" to dockGap, "dr" to dockRound, "db" to dockBody, "dl" to bit(dockBlur), "di" to side, "dm" to most, "b" to bit(badges), "gr" to bit(grow), "sk" to bit(stack), "gc" to cols, "rw" to rows, "rp" to ripple, "sw" to signWeight, "ss" to signSize, "sm" to marks, "sp" to percent, "cw" to clockWeight, "cs" to clockSize,
+    fun encode(): String = listOf("p" to pack, "t" to tint, "f" to form, "s" to size, "g" to gap, "n" to bit(names), "w" to word, "c" to bit(clock), "ds" to dockSize, "dg" to dockGap, "dr" to dockRound, "db" to dockBody, "dl" to bit(dockBlur), "di" to side, "dm" to most, "b" to bit(badges), "gr" to bit(grow), "sk" to bit(stack), "gc" to cols, "rw" to rows, "rp" to ripple, "sw" to signWeight, "ss" to signSize, "sm" to marks, "sp" to percent, "cw" to clockWeight, "cs" to clockSize, "hu" to hue, "ca" to cards, "sg" to song, "sh" to songHue, "mo" to mood, "tu" to turn, "fc" to bit(far), "dp" to depth,
         "o" to own.entries.joinToString("|") { hold(it.key) + ">" + hold(it.value) }).let { l -> if (widgets == null) l else l + ("wd" to widgets) }.joinToString("\t") { (k, v) -> k + "=" + if (k == "o") v.toString() else hold(v.toString()) }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -35,7 +40,7 @@ data class Kit(
             fun num(k: String, other: Int, r: IntRange) = v[k]?.toIntOrNull()?.coerceIn(r) ?: other
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
             return Kit(v["p"]?.let(::free)?.ifEmpty { null } ?: d.pack, num("t", d.tint, 0..5), num("f", d.form, -1..3), num("s", d.size, 70..130), num("g", d.gap, 60..160), on("n", d.names), num("w", d.word, 80..130), on("c", d.clock), num("ds", d.dockSize, 70..120), num("dg", d.dockGap, 50..180), num("dr", d.dockRound, -1..100), num("db", d.dockBody, -1..100), on("dl", d.dockBlur), num("di", d.side, 0..2), num("dm", d.most, 4..DOCK_MOST),
-                v["o"].orEmpty().split("|").mapNotNull { e -> val p = e.split(">"); if (p.size == 2) free(p[0]) to free(p[1]) else null }.toMap(), on("b", d.badges), on("gr", d.grow), on("sk", d.stack), num("gc", d.cols, 0..12), num("rw", d.rows, 0..8), num("rp", d.ripple, -1..150), v["wd"]?.let(::free), num("sw", d.signWeight, 1..5), num("ss", d.signSize, 80..140), num("sm", d.marks, 0..15), num("sp", d.percent, 0..2), num("cw", d.clockWeight, -1..900), num("cs", d.clockSize, 70..120)) }
+                v["o"].orEmpty().split("|").mapNotNull { e -> val p = e.split(">"); if (p.size == 2) free(p[0]) to free(p[1]) else null }.toMap(), on("b", d.badges), on("gr", d.grow), on("sk", d.stack), num("gc", d.cols, 0..12), num("rw", d.rows, 0..8), num("rp", d.ripple, -1..150), v["wd"]?.let(::free), num("sw", d.signWeight, 1..5), num("ss", d.signSize, 80..140), num("sm", d.marks, 0..15), num("sp", d.percent, 0..2), num("cw", d.clockWeight, -1..900), num("cs", d.clockSize, 70..120), v["hu"]?.toIntOrNull() ?: 0, num("ca", 0, 0..70), num("sg", -1, -1..2), v["sh"]?.toIntOrNull() ?: d.songHue, num("mo", 0, 0..5), num("tu", 0, 0..3), on("fc", d.far), num("dp", d.depth, 0..100)) }
     }
 }
 const val MARK_SIM = 1; const val MARK_BLUE = 2; const val MARK_SPEED = 4; const val MARK_MUTE = 8
@@ -73,4 +78,18 @@ object Wardrobe {
     fun write(m: Map<String, String>) = m.entries.joinToString("\n") { it.key + " " + Kit.hold(it.value) }
     /** [now]: name and text of each thing that is on. Returns what is kept and what is on afterwards; a missing name was never laid out for [to]. */
     fun change(kept: String, was: String, to: String, now: Map<String, String>): Pair<String, Map<String, String>> { val all = read(kept) + now.map { (k, v) -> "$was.$k" to v }; return write(all) to now.keys.mapNotNull { k -> all["$to.$k"]?.let { k to it } }.toMap() }
+}
+
+/** The charging ring. [mode]: 0 the colour of the theme, 1 [one], 2 from [one] to [two]. [wait] and [stay] in seconds, the others in percent and degrees. */
+data class ChargeLook(val on: Boolean = true, val mode: Int = 0, val one: Int = 0xFF4F7DF9.toInt(), val two: Int = 0xFF9A62F2.toInt(), val dir: Int = 135, val glow: Int = 45, val thick: Int = 52, val speed: Int = 100, val wait: Int = 3, val stay: Int = 5) {
+    fun encode() = listOf(if (on) 1 else 0, mode, one, two, dir, glow, thick, speed, wait, stay).joinToString(",")
+    companion object { fun decode(text: String): ChargeLook { val v = text.split(",").map { it.toIntOrNull() }; val d = ChargeLook(); if (v.size < 10 || v.any { it == null }) return d; fun n(i: Int, r: IntRange) = v[i]!!.coerceIn(r)
+        return ChargeLook(v[0] != 0, n(1, 0..2), v[2]!!, v[3]!!, n(4, 0..360), n(5, 0..100), n(6, 10..100), n(7, 50..180), n(8, 0..8), n(9, 2..15)) } }
+}
+/** The surface of a heavy liquid: a slope and one wave that swing like springs. [weight] 0 light, 1 a little heavy, 2 thick. */
+class Slosh { var slope = 0f; private var pace = 0f; var wave = 0f; private var rise = 0f; /** The liquid behind follows late. */ var late = 0f
+    fun push(v: Float) { pace = (pace + v).coerceIn(-3f, 3f) }
+    fun step(dt: Float, aim: Float, weight: Int) { val w = listOf(6.4f, 3.5f, 2.2f)[weight]; val z = listOf(.10f, .27f, .55f)[weight]; val ac = -w * w * (slope - aim) - 2 * z * w * pace; pace += ac * dt; slope = (slope + pace * dt).coerceIn(-.6f, .6f)
+        rise += (-w * w * 3 * wave - 4 * z * w * rise + ac * .10f) * dt; wave = (wave + rise * dt).coerceIn(-.12f, .12f); late += (slope - late) * minOf(1f, dt * w * .6f) }
+    fun calm(aim: Float) = kotlin.math.abs(pace) < .004f && kotlin.math.abs(rise) < .003f && kotlin.math.abs(slope - aim) < .004f
 }

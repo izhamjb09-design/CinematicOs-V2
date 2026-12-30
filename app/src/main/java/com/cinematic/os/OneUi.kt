@@ -57,8 +57,8 @@ import kotlinx.coroutines.launch
  * other identities use. All shapes, signs and colours are drawn here; nothing comes from another maker.
  */
 
-object One { fun ground(light: Boolean) = if (light) Color(0xFFF1F1F4) else Color(0xFF010102); fun card(light: Boolean) = if (light) Color(0xFFFCFCFE) else Color(0xFF17171A)
-    val on = Color(0xFF3E91FF) }
+object One { fun ground(light: Boolean) = CinematicThemeEngine.wash(if (light) Color(0xFFF1F1F4) else Color(0xFF010102)); fun card(light: Boolean) = CinematicThemeEngine.wash(if (light) Color(0xFFFCFCFE) else Color(0xFF17171A))
+    val on get() = CinematicThemeEngine.own ?: Color(0xFF3E91FF) }
 /** Inside a floating panel the cards are light strips on its dark ground. */
 val LocalPanelCards = compositionLocalOf { false }
 @Composable

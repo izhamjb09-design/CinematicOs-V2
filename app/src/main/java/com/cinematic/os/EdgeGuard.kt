@@ -70,12 +70,18 @@ class EdgeGuard : AccessibilityService() {
     private var cover: View? = null
     private val windows get() = getSystemService(WindowManager::class.java)
 
-    override fun onServiceConnected() { service = this; registerReceiver(dark, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) })
+    private var ring: ChargeWindow? = null; private var litAt = 0L
+    /** The charger came or went. Only over the lock or with the screen off; the island tells of it at all other times. */
+    private val current = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { handler.removeCallbacks(rings); if (i.action == Intent.ACTION_POWER_DISCONNECTED) { ring?.leave(); return }
+        val l = Charging.look; val on = getSystemService(android.os.PowerManager::class.java).isInteractive; if (!l.on || on && lit && !shut) return; night = !on || android.os.SystemClock.elapsedRealtime() - litAt < 1500; handler.postDelayed(rings, l.wait * 1000L) } }
+    private var night = false
+    private val rings = Runnable { if (ring == null && (shut || !lit || !getSystemService(android.os.PowerManager::class.java).isInteractive)) { var w: ChargeWindow? = null; w = ChargeWindow(this, night) { if (ring === w) ring = null }; ring = w; if (!w.show()) ring = null } }
+    override fun onServiceConnected() { service = this; Charging.follow(this); registerReceiver(current, android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) }); registerReceiver(dark, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON) })
         if (swipe != null) show() else reads.launch { val s = runCatching { SysConfig.decode(applicationContext.store.data.first()[SYS].orEmpty()) }.getOrNull() ?: return@launch; away(s.away, s.edge) }
         reads.launch { applicationContext.store.data.collect { p -> val m = ModConfig.decode(p[MODS].orEmpty()); val yes = m.isle && m.far; if (yes != wanted) { wanted = yes; island() } } } }
     private val reads = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
     /** Over the lock of the tablet nothing of the launcher lies at the edge. */
-    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_OFF) { lit = false; Over.shut(); hide(); island() } else { lit = true; rest(); island() } } }
+    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_ON) { litAt = android.os.SystemClock.elapsedRealtime(); if (!shut && !lit) handler.postDelayed({ if (!shut) { lit = true; rest(); island() } }, 700); return }; if (i.action == Intent.ACTION_SCREEN_OFF) { handler.removeCallbacks(rings); ring?.gone(); lit = false; Over.shut(); hide(); island() } else { lit = true; ring?.leave(); rest(); island() } } }
     /** Whether the app in front hides the bars of the tablet. */
     @Suppress("DEPRECATION") private fun bars(v: View) = if (android.os.Build.VERSION.SDK_INT >= 30) v.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.statusBars()) == false else v.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0
     private var isle: FarIsle? = null; private var wanted = false; private var lit = true
@@ -106,7 +112,7 @@ class EdgeGuard : AccessibilityService() {
         if (home && performGlobalAction(GLOBAL_ACTION_HOME)) handler.postDelayed({ if (Recents.asked > 0) direct() }, 1200) else direct()
     }
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { hide(); isle?.gone(); isle = null; runCatching { unregisterReceiver(dark) }; reads.cancel(); service = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { hide(); isle?.gone(); isle = null; ring?.gone(); runCatching { unregisterReceiver(current) }; runCatching { unregisterReceiver(dark) }; reads.cancel(); service = null; return super.onUnbind(intent) }
 
     private fun add(view: View, height: Int, extra: Int) = runCatching {
         windows.addView(view, WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

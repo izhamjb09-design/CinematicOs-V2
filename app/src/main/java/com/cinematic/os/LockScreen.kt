@@ -93,7 +93,7 @@ class LockActivity : ComponentActivity() {
         Climate.load(first?.get(AIR).orEmpty()); ClimateLink.start(this)
         val cfg = LockConfig.decode(first?.get(LOCK).orEmpty()); val mods = ModConfig.decode(first?.get(MODS).orEmpty()); val sys = SysConfig.decode(first?.get(SYS).orEmpty())
         malay = first?.get(ENGLISH) ?: 0 == 0
-        val glass = GlassLook.decode(first?.get(GLASS).orEmpty()).worn(); CinematicThemeEngine.wear(this, glass.skin); val theme = themes.getOrElse(first?.get(THEME) ?: 0) { themes[0] }; val city = first?.get(WX_CITY).orEmpty(); val player = first?.get(PLAYER).orEmpty()
+        val glass = GlassLook.decode(first?.get(GLASS).orEmpty()).worn(); CinematicThemeEngine.wear(this, glass.skin); CinematicThemeEngine.paint(Kits.of(first?.get(KITS).orEmpty(), glass.skin)); Charging.follow(this); val theme = themes.getOrElse(first?.get(THEME) ?: 0) { themes[0] }; val city = first?.get(WX_CITY).orEmpty(); val player = first?.get(PLAYER).orEmpty()
         val secure = getSystemService(KeyguardManager::class.java).isDeviceSecure; val under = if (secure) null else LockGate.under(); seamless = under != null; passes = Opening.greets(); Opening.lock = room
         setContent { val kit = remember { Kits.of(first?.get(KITS).orEmpty(), glass.skin) }
             BackHandler { }

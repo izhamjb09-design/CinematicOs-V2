@@ -39,7 +39,7 @@ fun IslandPage(m: ModConfig, save: (ModConfig) -> Unit) {
     if (m.isle) SetGroup(say("Over other apps", "Atas app lain"), SetKind.OWN) { val may = EdgeGuard.enabled(LocalContext.current)
         PanelSwitch(say("Show over all other apps", "Papar atas semua app lain"), if (may) say("Only the island itself takes touches", "Hanya island itu yang terima sentuhan") else say("Needs CinematicOS in Accessibility", "Perlukan CinematicOS dalam Kebolehcapaian"), m.far) { save(m.copy(far = it)) }
         if (m.far) PanelSwitch(say("Also over films and games", "Atas filem dan game juga"), say("Messages, timer, charger and the like. Music and the lasting charger sign stay away there", "Mesej, pemasa, pengecas dan lain-lain. Muzik dan tanda mengecas yang kekal tidak keluar di situ"), m.full) { save(m.copy(full = it)) }
-        PanelSwitch(say("Stay while charging", "Kekal semasa mengecas"), say("Off shows the charger for some seconds only", "Mati: pengecas keluar beberapa saat sahaja"), m.stay) { save(m.copy(stay = it)) }
+        PanelSwitch(say("Stay while charging", "Kekal semasa mengecas"), say("Off shows the charger for some seconds only", "Mati: pengecas keluar beberapa saat sahaja"), m.stay) { save(m.copy(stay = it)) }; val open = LocalOpenPanel.current; PanelRow(say("Charging animation", "Animasi mengecas"), say("Colour, ring, lock screen", "Warna, gelang, skrin kunci")) { open("charge") }
     }
     if (m.isle) SetGroup(say("Place and look", "Tempat dan rupa"), SetKind.OWN) {
         PanelChoice(say("Side", "Sisi"), listOf(say("Left", "Kiri"), say("Centre", "Tengah"), say("Right", "Kanan")), m.side) { save(m.copy(side = it)) }
