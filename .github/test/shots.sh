@@ -513,6 +513,37 @@ adb shell appops set $P GET_USAGE_STATS allow; pic(){ adb exec-out cat /sdcard/$
 for r in 1 2 3; do away; adb shell "input keyevent 187; screencap -p /sdcard/q1.png; sleep 0.2; screencap -p /sdcard/q2.png; sleep 0.4; screencap -p /sdcard/q3.png; sleep 0.5; screencap -p /sdcard/q4.png"; sleep 2; shot rec${r}_akhir 0; for q in 1 2 3 4; do pic q$q rec${r}_$q; done; adb shell input keyevent BACK; sleep 2; shot rec${r}_balik 0; done
 away; home; shot rumah 0; away; adb shell input swipe 1100 4 1100 360 260; sleep 3; shot panel 0; alive rec
 adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
+elif [ "$FOCUS" = v9zane ]; then
+D=/data/data/$P/files/datastore/settings.preferences_pb
+adb root >/dev/null; sleep 5; adb wait-for-device; adb shell cmd role add-role-holder android.app.role.HOME $P; adb shell svc power stayon false; adb shell settings put system screen_off_timeout 1800000
+guard(){ adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 3; echo "LQ note guard $(adb shell dumpsys accessibility | grep -c "Service\[label=.*Cinematic")"; }
+st(){ adb shell am force-stop $P; sleep 1; adb pull $D /tmp/s.pb >/dev/null; python3 .github/test/st.py /tmp/s.pb "$@"; adb push /tmp/s.pb /data/local/tmp/s.pb >/dev/null; adb shell "cat /data/local/tmp/s.pb > $D"; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell input tap 640 400; sleep 3; adb shell input keyevent HOME; sleep 3; guard; }
+page(){ adb shell am start -a $P.PAGE -n $P/.MainActivity --es page $1 >/dev/null; sleep 4; }
+away(){ adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+home(){ adb shell input keyevent HOME; sleep 3; }
+over(){ echo "LQ note over $1 $(adb shell dumpsys window windows | grep -E "Window #|mAttrs|isVisible" | grep -B1 -A1 -iE "2032|ACCESSIBILITY_OVERLAY" | tr '\n' ' ' | cut -c1-600)"; }
+G='frost=1\nskin='; N='on=1'
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 61
+st "normal_home=on=0" "liquid_glass=${G}cinematic_original"
+enter9(){ adb shell input swipe 640 400 640 400 1500; sleep 4; adb shell input keyevent HOME; sleep 3; }
+word(){ adb shell input text "$(echo "$1" | sed 's/ /%s/g')"; sleep 1; adb shell input keyevent 66; }
+ask9(){ adb shell input keyevent HOME; sleep 2; adb shell input tap ${BX:-640} ${BY:-740}; sleep 2; adb shell input tap 600 750; sleep 2; word "$2"; sleep 2; adb shell input keyevent 111; sleep 1; shot $1 0; }
+pic(){ adb exec-out cat /sdcard/$1.png > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_$2 $(base64 -w0 /tmp/s.jpg)"; }
+adb shell appops set $P GET_USAGE_STATS allow
+enter9; shot z_bilik 0; adb shell input tap 640 740; sleep 2; shot z_bangun 0; sleep 13; shot z_tidur 0
+ask9 z_ac "aircond 23"; ask9 z_ac2 "panah sangat"; ask9 z_timer "tra pasang pemasa 10 minit"; ask9 z_suara "suara 40"; ask9 z_kira "25 x 4"; ask9 z_bat "bateri berapa"; ask9 z_lost "siapa perdana menteri"; ask9 z_ajar "ajar lena maksudnya tutup aircond"; ask9 z_lena "lena"; ask9 z_dua "suara 20 dan catat beli susu"
+ask9 z_app "bukok kamera"; sleep 2; echo "LQ note front $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | cut -c1-140)"; adb shell input keyevent HOME; sleep 3
+ask9 z_suasana "nok tengok filem"; sleep 4; shot z_suasana2 0; ask9 z_harian "mod harian"
+adb shell input keyevent HOME; sleep 2; adb shell input tap 640 740; sleep 2; T=$(adb shell getevent -pl 2>/dev/null | awk '/add device/{d=$NF} /ABS_MT_POSITION_X/{print d; exit}' | tr -d '\r'); alive z1
+adb shell input keyevent HOME; sleep 14
+two(){ adb shell "for a in '3 47 0' '3 57 11' '3 53 13000' '3 54 13000' '3 47 1' '3 57 12' '3 53 19000' '3 54 13000' '1 330 1' '0 0 0'; do sendevent $T \$a; done; sleep 1; for a in '3 47 0' '3 57 4294967295' '3 47 1' '3 57 4294967295' '1 330 0' '0 0 0'; do sendevent $T \$a; done"; sleep 2; }
+echo "LQ note touch $T"; two; shot z_dua_jari 0; adb shell am start -a $P.PAGE -n $P/.MainActivity --es page zane >/dev/null; sleep 4; shot z_tetapan 0
+for r in 1 2; do away; adb shell "input keyevent 187; screencap -p /sdcard/q1.png; screencap -p /sdcard/q2.png; sleep 0.5; screencap -p /sdcard/q3.png"; sleep 2; shot rec${r}_akhir 0; for q in 1 2 3; do pic q$q rec${r}_$q; done; adb shell input keyevent BACK; sleep 2; done; home; shot rumah 0
+for x in "o:samsung_one_ui_8" "n:nothing_os" "i:ios_27"; do st "normal_home=on=0" "liquid_glass=${G}${x#*:}"; enter9; shot z_${x%%:*}1 0; ask9 z_${x%%:*}2 "aircond 25"; done
+st "normal_home=on=1" "liquid_glass=${G}cinematic_original"; enter9; shot z_normal 0; two; shot z_normal2 0
+adb shell wm size 1080x2280; adb shell wm density 420; st "normal_home=on=0" "liquid_glass=${G}cinematic_original"; adb shell input swipe 540 1000 540 1000 1500; sleep 4; adb shell input keyevent HOME; sleep 3; shot z_tel 0; alive z9
+adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9tetap ]; then
 D=/data/data/$P/files/datastore/settings.preferences_pb
 adb root >/dev/null; sleep 5; adb wait-for-device; adb shell cmd role add-role-holder android.app.role.HOME $P; adb shell svc power stayon false; adb shell settings put system screen_off_timeout 1800000
