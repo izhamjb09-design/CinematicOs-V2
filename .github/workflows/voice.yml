@@ -1,5 +1,5 @@
 name: Voice check
-on: { push: { paths: [".github/voice/**"] } }
+on: { push: { paths: [".github/voice/**", ".github/workflows/voice.yml"] } }
 jobs:
   voice:
     runs-on: ubuntu-latest
