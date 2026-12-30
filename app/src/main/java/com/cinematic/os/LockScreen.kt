@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -138,11 +139,11 @@ private fun LockFront(id: String, moves: Boolean, small: Boolean = false) { if (
     Image(b, null, m.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent { drawContent(); drawRect(lockShade, blendMode = BlendMode.SrcAtop) }, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
 private val lockShade = Brush.verticalGradient(0f to Color(0x66000000), .34f to Color.Transparent, .6f to Color.Transparent, 1f to Color(0x99000000))
 @Composable
-internal fun LockTime(cfg: LockConfig, wide: Boolean, modifier: Modifier) { val look = cfg.look; val x = look.place % 3; val y = look.place / 3; val now = rememberTime(); val locale = if (malay) Locale("ms", "MY") else Locale.ENGLISH
+internal fun LockTime(cfg: LockConfig, wide: Boolean, modifier: Modifier, /** Told how high the clock is, in pixels */ high: ((Int) -> Unit)? = null) { val look = cfg.look; val x = look.place % 3; val y = look.place / 3; val now = rememberTime(); val locale = if (malay) Locale("ms", "MY") else Locale.ENGLISH
     val ink = Color(look.ink).let { if (it.alpha == 0f) Color.White else it }; val accent = Color(look.accent).let { if (it.alpha == 0f) tintOf(Tone.DARK).accent else it }
     // A narrow place, such as beside the editor, gets a smaller clock instead of a cut one
     BoxWithConstraints(modifier) { val fit = (maxWidth / 900.dp).coerceIn(.3f, 1f); CompositionLocalProvider(LocalLetter provides Letter(rememberFont(look.font, look.weight), look.size / 100f * (FONT_SIZE[look.font] ?: 1f) * fit, ink, accent)) {
-        Column(Modifier.fillMaxSize().graphicsLayer { translationY = look.drop.dp.toPx() }, listOf(Arrangement.Top, Arrangement.Center, Arrangement.Bottom)[y], listOf(Alignment.Start, Alignment.CenterHorizontally, Alignment.End)[x]) { FaceClock(look, now, locale, true, listOf(TextAlign.Start, TextAlign.Center, TextAlign.End)[x]) } } } }
+        Column(Modifier.fillMaxSize().graphicsLayer { translationY = look.drop.dp.toPx() }, listOf(Arrangement.Top, Arrangement.Center, Arrangement.Bottom)[y], listOf(Alignment.Start, Alignment.CenterHorizontally, Alignment.End)[x]) { Column(if (high != null) Modifier.onSizeChanged { high(it.height) } else Modifier, horizontalAlignment = listOf(Alignment.Start, Alignment.CenterHorizontally, Alignment.End)[x]) { FaceClock(look, now, locale, true, listOf(TextAlign.Start, TextAlign.Center, TextAlign.End)[x]) } } } } }
 /** A small picture of a look, for the choices. */
 @Composable
 fun LockMini(look: LockLook, picture: String, modifier: Modifier) = Box(modifier.clipToBounds(), Alignment.Center) { LockWall(look.paper, picture, false, small = true); Box(Modifier.fillMaxSize().background(Color(0x26000000)))

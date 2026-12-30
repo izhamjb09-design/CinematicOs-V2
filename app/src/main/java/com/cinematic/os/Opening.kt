@@ -308,7 +308,7 @@ private fun Welcome(lock: LockConfig, c: Hues) { val look = LocalLook.current; v
     // A pale clock cannot be read on a light page, so there it takes the ink of the page and keeps everything else
     val face = if (c.light) lock.copy(look = lock.look.copy(ink = c.ink.toArgb(), made = if (lock.look.made == LockInk.GLASS) LockInk.SOLID else lock.look.made)) else lock
     BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (Opening.act == Act.BACK) Opening.end() } }.semantics { contentDescription = text }) { val u = minOf(constraints.maxWidth / 1920f, constraints.maxHeight / 1200f); val wide = maxWidth > maxHeight
-        val letters = rememberGlyphs(text, 112 * u, false)
+        var clock by remember { mutableIntStateOf(0) }; val letters = rememberGlyphs(text, 112 * u, false)
         Canvas(Modifier.fillMaxSize()) { if (Opening.t <= 0f) return@Canvas; val t = Opening.t + 1.35f; val off = 1f - Curve.inOut(Curve.part(t, 2.55f, 3.1f)); if (off > 0f) { if (home != null) { val k = maxOf(size.width / home.width, size.height / home.height) * Curve.mix(1.12f, 1f, Curve.inOut(Curve.part(t, 1.35f, 3.1f))); val iw = (home.width * k).toInt(); val ih = (home.height * k).toInt(); drawImage(home, dstOffset = IntOffset(((size.width - iw) / 2).toInt(), ((size.height - ih) / 2).toInt()), dstSize = IntSize(iw, ih), alpha = off) } else drawRect(c.dark.copy(alpha = off))
             drawRect(c.dark.copy(alpha = off * Curve.mix(if (c.light) .62f else .6f, if (c.light) .4f else 0f, Curve.inOut(Curve.part(t, 1.35f, 2.9f))))) } }
         // The theme's ground goes up
@@ -318,10 +318,13 @@ private fun Welcome(lock: LockConfig, c: Hues) { val look = LocalLook.current; v
         val place = lock.look.place; val at = TransformOrigin(listOf(0f, .5f, 1f)[place % 3], listOf(0f, .5f, 1f)[place / 3])
         Box(Modifier.fillMaxSize().sheet { val t = Opening.t + 1.35f; val m = Curve.inOut(Curve.part(t, 1.3f, 1.85f)); val g = Curve.inOut(Curve.part(t, 2.45f, 3.15f)); val s = Curve.mix(Curve.mix(1f, .72f, m), .1f, g); transformOrigin = at; scaleX = s; scaleY = s; alpha = 1f - Curve.part(t, 2.72f, 2.92f)
             // To the middle above the greeting, then to the clock of the bar
-            translationX = Curve.mix((.5f - at.pivotFractionX) * size.width * .3f * m * (if (place % 3 == 1) 0f else 1f), (1f - at.pivotFractionX) * size.width * .8f, g); translationY = Curve.mix((when (place / 3) { 0 -> .11f; 1 -> -.2f; else -> -.44f }) * size.height * m, -at.pivotFractionY * size.height, g) }) { LockTime(face, wide, Modifier.fillMaxSize().padding(horizontal = if (wide) 56.dp else 36.dp).padding(top = 60.dp, bottom = 190.dp)) }
-        // The logo: below a clock that stands above, otherwise near the lower edge. It comes softly and goes with the press
+            translationX = Curve.mix((.5f - at.pivotFractionX) * size.width * .3f * m * (if (place % 3 == 1) 0f else 1f), (1f - at.pivotFractionX) * size.width * .8f, g); translationY = Curve.mix((when (place / 3) { 0 -> .11f; 1 -> -.2f; else -> -.44f }) * size.height * m, -at.pivotFractionY * size.height, g) }) { LockTime(face, wide, Modifier.fillMaxSize().padding(horizontal = if (wide) 56.dp else 36.dp).padding(top = 60.dp, bottom = 190.dp)) { clock = it } }
+        // The logo stands low in the middle, always clear of the clock: its lower edge is worked out from the clock's own height, and a tall clock makes the logo smaller. It comes softly and goes with the press
         if (Opening.config.tap) { val context = LocalContext.current; val shown by animateFloatAsState(if (Opening.act == Act.HOLD) 1f else 0f, tween(if (Opening.act == Act.HOLD) 320 else 180), label = "arrow")
-            if (Opening.act == Act.HOLD || shown > 0f) HoldLogo(c, Modifier.align(if (place < 3) BiasAlignment(0f, .42f) else BiasAlignment(0f, .9f)).size(310.dp).graphicsLayer { alpha = shown; val z = .86f + .14f * shown; scaleX = z; scaleY = z }) { if (Opening.act == Act.HOLD) Opening.play(context, Act.BACK) } } } }
+            if (Opening.act == Act.HOLD || shown > 0f) { val d = LocalDensity.current; val room = maxHeight - 250.dp; val tall = with(d) { clock.toDp() }.coerceAtMost(room); val end = 60.dp + listOf(tall, (room + tall) / 2, room)[place / 3] + lock.look.drop.dp
+                // Ring above, words below: 98 dp and 152 dp from the middle
+                val fit = ((maxHeight - end - 34.dp) / 250.dp).coerceIn(.62f, 1f); val mid = maxHeight - 152.dp * fit - 22.dp
+                if (clock > 0) HoldLogo(c, Modifier.align(Alignment.TopCenter).offset(y = mid - 155.dp).requiredSize(310.dp).graphicsLayer { alpha = shown; val z = (.86f + .14f * shown) * fit; scaleX = z; scaleY = z }) { if (Opening.act == Act.HOLD) Opening.play(context, Act.BACK) } } } } }
 
 /** What the person can choose about the opening, and both films to look at. */
 @Composable
