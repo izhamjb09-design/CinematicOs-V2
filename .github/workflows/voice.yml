@@ -1,0 +1,16 @@
+name: Voice check
+on: { push: { paths: [".github/voice/**"] } }
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q sherpa-onnx soundfile numpy && sudo apt-get install -yq espeak-ng >/dev/null
+      - run: |
+          H=https://huggingface.co; M=Scicom-intl/Tiny-Malaysian-STT-Transducer
+          curl -sL $H/api/models/$M | python3 -c "import json,sys; d=json.load(sys.stdin); print('REV',d['sha'],d.get('cardData',{}).get('license'),d.get('gated')); [print('FILE',s['rfilename']) for s in d['siblings']]"
+          for m in 160ms 320ms 640ms; do mkdir -p m/$m; for f in $(curl -sL $H/api/models/$M/tree/main/streaming/$m | python3 -c "import json,sys; [print(x['path']) for x in json.load(sys.stdin)]"); do curl -sfL $H/$M/resolve/main/$f -o m/$m/$(basename $f); done; ls -l m/$m; sha256sum m/$m/*; done
+          curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar -o a.aar; sha256sum a.aar; unzip -l a.aar
+          curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-id_ID-news_tts-medium.tar.bz2 | tar xj; ls
+          mkdir -p w; i=0; while read -r l; do i=$((i+1)); n=$(printf %02d $i)_$(echo $l | tr ' ' -); espeak-ng -v ms -s 135 -w w/${n}_ms.wav "$l"; espeak-ng -v en-us -s 135 -w w/${n}_en.wav "$l"; V=vits-piper-id_ID-news_tts-medium; sherpa-onnx-offline-tts --vits-model=$V/id_ID-news_tts-medium.onnx --vits-tokens=$V/tokens.txt --vits-data-dir=$V/espeak-ng-data --output-filename=w/${n}_id.wav "$l" >/dev/null 2>&1 || python3 .github/voice/tts.py $V "$l" w/${n}_id.wav; done < .github/voice/say.txt
+          for m in 160ms 320ms 640ms; do echo "MODEL $m"; python3 .github/voice/try.py m/$m w; done
