@@ -54,6 +54,7 @@ fun Taskbar(high: Dp, ink: Color, place: Modifier, start: Boolean, press: () -> 
 fun workName(n: String) = n.ifEmpty { say("Main", "Utama") }
 
 /** All apps with a search, the pinned ones first, groups to choose from, and the ways out below. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StartMenu(apps: List<App>, pinned: List<App>, last: List<App>, kind: (App) -> String, ink: Color, tools: DeskTools, menu: (App) -> List<Deed>, open: (App) -> Unit, settings: () -> Unit, close: () -> Unit, modifier: Modifier) { val light = ink.luminance() < .5f; var typed by remember { mutableStateOf("") }; var group by remember { mutableStateOf("") }; var held by remember { mutableStateOf<String?>(null) }; val g = ground(light); val style = LocalKit.current.tint
     BackHandler { if (typed.isNotEmpty()) typed = "" else close() }

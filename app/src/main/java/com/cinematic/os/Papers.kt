@@ -19,7 +19,7 @@ private fun DrawScope.glow(c: Long, x: Float, y: Float, r: Float) { val k = Colo
 /** Large soft petals that lie over each other. */
 private fun DrawScope.petals(o: Float, c: Color = Color.White) { val w = size.width; val h = size.height; val u = maxOf(w, h)
     listOf(Triple(.60f, 1.10f, .54f), Triple(.62f, 1.06f, .40f), Triple(.60f, 1.02f, .26f)).forEachIndexed { i, (x, y, r) -> val m = Offset(w * x, h * y - u * r * .28f); val q = u * r
-        val p = Path().apply { moveTo(m.x - q, m.y + q * .4f); cubicTo(m.x - q * 1.05f, m.y - q * .55f, m.x - q * .45f, m.y - q * .8f, m.x + q * (.02f + i * .08f), m.y - q); cubicTo(m.x + q * .6f, m.y - q * .86f, m.x + q * 1.06f, m.y - q * .4f, m.x + q, m.y + q * .5f); cubicTo(m.x + q * .9f, m.y + q * 1.3f, m.x - q * .9f, m.y + q * 1.3f, m.x - q, m.y + q * .4f); close() }
+        val p = Path().apply { moveTo(m.x - q, m.y + q * .4f); cubicTo(m.x - q * 1.05f, m.y - q * .55f, m.x - q * .55f, m.y - q, m.x + q * (.02f + i * .05f), m.y - q); cubicTo(m.x + q * .62f, m.y - q, m.x + q * 1.06f, m.y - q * .4f, m.x + q, m.y + q * .5f); cubicTo(m.x + q * .9f, m.y + q * 1.3f, m.x - q * .9f, m.y + q * 1.3f, m.x - q, m.y + q * .4f); close() }
         drawPath(p, Brush.verticalGradient(listOf(c.copy(alpha = o * (1.25f - i * .12f)), c.copy(alpha = o * .5f)), m.y - q, m.y + q)) } }
 private fun DrawScope.dotField(step: Float, r: Float, c: Color, on: (Float, Float) -> Boolean = { _, _ -> true }) { val s = step.dp.toPx(); val all = ArrayList<Offset>(); var y = s / 2; while (y < size.height) { var x = s / 2; while (x < size.width) { if (on(x / size.width, y / size.height)) all += Offset(x, y); x += s }; y += s }; drawPoints(all, PointMode.Points, c, r.dp.toPx() * 2, StrokeCap.Round) }
 
