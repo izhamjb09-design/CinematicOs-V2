@@ -445,6 +445,20 @@ look; A=$(pos Contacts); B=$(pos Clock); film fd 16; drag $A $B 1.2; sleep 1; sh
 up2(){ adb shell wm size $2; adb shell wm density $3; sleep 8; adb shell input keyevent HOME; sleep 5; W=${2%x*}; H=${2#*x}; shot $1_1 0; for k in 2 3 4; do adb shell input swipe $((W*8/10)) $((H*6/10)) $((W/10)) $((H*6/10)) 180; sleep 2; shot $1_$k 0; done; adb shell input keyevent HOME; sleep 2; look; xy=$(pos Folder); [ -n "$xy" ] && adb shell input tap $xy; sleep 2; shot $1_f 0; adb shell input keyevent BACK; sleep 1; }
 up2 tab 800x1280 160; up2 tel 1080x2340 420; up2 kecil 720x1560 320
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9y ]; then
+seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3
+press Tetapan 0 3; seek4 "Tema OS" 200; press "One UI 8" 0 6; shot set_theme 0; seek4 "Home Normal atau Cinematic" 200; press "Home Normal" 0 6; adb shell input keyevent HOME; sleep 5; alive home; shot home 0
+press Calendar 0 4; adb shell input keyevent HOME; sleep 4
+adb shell input motionevent DOWN 640 795; for y in 740 680 620 560; do adb shell input motionevent MOVE 640 $y; done; sleep 1; adb shell input motionevent UP 640 560; sleep 3; shot recent 0; adb shell input keyevent HOME; sleep 2
+press Tetapan 0 3; seek4 "Tema OS" 200; press "iOS 27" 0 7; adb shell input keyevent HOME; sleep 5; shot ios_tab 0; adb shell input swipe 1100 5 1100 300 300; sleep 3; shot ios_q 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe 100 5 100 300 300; sleep 3; shot ios_n 0; adb shell input keyevent BACK; sleep 2; alive ios
+adb shell cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.hole; adb shell wm size 1080x2340; adb shell wm density 440; sleep 14; adb shell input keyevent HOME; sleep 8; shot ios_tel 0
+adb shell wm size 1280x800; adb shell wm density 160; sleep 10; adb shell input keyevent HOME; sleep 4; press Tetapan 0 3; seek4 "Tema OS" 200; press "One UI 8" 0 7; adb shell input keyevent HOME; sleep 5
+adb shell wm size 720x1480; adb shell wm density 320; sleep 10; adb shell input keyevent HOME; sleep 6; shot kecil 0
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 9; adb shell input keyevent HOME; sleep 5; shot lintang 0; adb shell settings put system user_rotation 0; sleep 9; adb shell input keyevent HOME; sleep 4
+adb shell input tap 359 1386; sleep 6; shot cine_tel 0; adb shell input swipe 600 5 600 500 300; sleep 3; shot cine_q 0; adb shell input keyevent BACK; sleep 2; adb shell input keyevent HOME; sleep 5; adb shell input tap 482 1386; sleep 5; shot set_tel 0; alive end
+adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v9w ]; then
 seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
 alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
