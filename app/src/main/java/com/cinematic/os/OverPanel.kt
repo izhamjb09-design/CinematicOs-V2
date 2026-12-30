@@ -51,7 +51,7 @@ object Over {
     fun open(c: Context, s: Side, under: Boolean) { side = s; pulled = 0f; ended = false; sheet?.let { it.show(s); return }; front?.gone(); front = OverWindow(c, under).takeIf { it.show() } }
     fun pull(dy: Float) { pulled += dy; sheet?.drag(dy) }
     /** The finger left. The swipe was long enough already, so the panel opens unless it was thrown back up. */
-    fun let(v: Float) { ended = true; sheet?.let(if (v < -500f) v else maxOf(v, 600f)) }
+    fun let(v: Float) { ended = true; val s = sheet ?: return; if (v < -500f) s.shut() else s.to(1, v.coerceIn(0f, 1600f) / 216f) }
     fun begin(s: Sheet) { sheet = s; if (ended || s.calm) s.show(side) else { s.begin(side); s.drag(pulled) } }
     fun end(s: Sheet) { if (sheet === s) sheet = null }
     /** At once, as when another screen comes to the front or the tablet is locked. */

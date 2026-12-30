@@ -154,10 +154,10 @@ data class LockConfig(val on: Boolean = false, val look: LockLook = LockLook(), 
 }
 /** How the lock screen of an identity begins. What belongs to the device and not to the looks is taken over from [old]. */
 fun lockOf(skin: Skin, old: LockConfig): LockConfig = when (skin) {
-    Skin.IOS -> LockConfig(look = LockLook(LockClock.TALL, "Oswald", 300, made = LockInk.GLASS), parts = setOf(LockPart.BATTERY, LockPart.ALARM, LockPart.MUSIC))
-    Skin.ONEUI -> LockConfig(look = LockLook(LockClock.STACKED, "Montserrat", 600, accent = -1), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.DAY, LockPart.ALARM, LockPart.MUSIC))
-    Skin.NOTHING -> LockConfig(look = LockLook(LockClock.DIGITAL, "Playfair Display", 600, accent = -1), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.CLIMATE, LockPart.MUSIC))
-    else -> LockConfig(look = LockLook(accent = 0), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.DAY, LockPart.CLIMATE, LockPart.MUSIC))
+    Skin.IOS -> LockConfig(look = LockLook(LockClock.TALL, "Oswald", 300, wall = "liquid", made = LockInk.GLASS), parts = setOf(LockPart.BATTERY, LockPart.ALARM, LockPart.MUSIC))
+    Skin.ONEUI -> LockConfig(look = LockLook(LockClock.STACKED, "Montserrat", 600, accent = -1, wall = "one_wave"), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.DAY, LockPart.ALARM, LockPart.MUSIC))
+    Skin.NOTHING -> LockConfig(look = LockLook(LockClock.DIGITAL, "Playfair Display", 600, accent = -1, wall = "dots"), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.CLIMATE, LockPart.MUSIC))
+    else -> LockConfig(look = LockLook(wall = "cin_amber"), parts = setOf(LockPart.BATTERY, LockPart.WEATHER, LockPart.DAY, LockPart.CLIMATE, LockPart.MUSIC))
 }.device(old)
 /** The same looks on the device of [o]. */
 fun LockConfig.device(o: LockConfig) = copy(on = o.on, notes = o.notes, picture = picture.ifEmpty { o.picture }, saved = o.saved, finger = o.finger, fingerAt = o.fingerAt, face = o.face)

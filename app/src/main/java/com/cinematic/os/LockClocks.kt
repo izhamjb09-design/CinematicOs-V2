@@ -77,7 +77,7 @@ fun FaceClock(look: LockLook, now: LocalDateTime, locale: Locale, wide: Boolean,
         LockClock.DOTS -> { N(200 * small, hm, m, font = rememberFont("Doto", 800)); D(date) }
         LockClock.WEEK -> { N(190 * small, f("EEE").uppercase(locale), m, line = .92f); Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy((22 * k).dp)) { D(hm, 38); D(f("d MMMM"), 38, accent) } }
         // The digits are drawn out in height and take that room as well
-        LockClock.TALL -> { D(date); Box(Modifier.layout { m, c -> val p = m.measure(c); val high = (p.height * 1.62f).toInt(); layout(p.width, high) { p.place(0, (high - p.height) / 2) } }.graphicsLayer { scaleY = 1.62f }) { N(205 * small, hm, m, line = 1.02f) } }
+        LockClock.TALL -> { D(date); Spacer(Modifier.height((18 * k).dp)); Box(Modifier.layout { m, c -> val p = m.measure(c); val high = (p.height * 1.62f).toInt(); layout(p.width, high) { p.place(0, (high - p.height) / 2) } }.graphicsLayer { scaleY = 1.62f }) { N(205 * small, hm, m, line = .84f) } }
         LockClock.PILL -> Row(Modifier.clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0x59FFFFFF), Color(0x26FFFFFF)))).padding(horizontal = (36 * k).dp, vertical = (14 * k).dp), Arrangement.spacedBy((24 * k).dp), Alignment.CenterVertically) { N(74, hm, m); Box(Modifier.size(1.5.dp, (50 * k).dp).background(ink.copy(alpha = .5f))); D(f("EEE, d MMM"), 22) }
     }
 }
