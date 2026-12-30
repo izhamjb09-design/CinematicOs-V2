@@ -110,7 +110,7 @@ object CinematicThemeEngine {
 }
 
 /** The wallpapers that belong to the identities. */
-fun DrawScope.skinPaper(id: String, light: Boolean) { val w = size.width; val h = size.height
+fun DrawScope.skinPaper(id: String, light: Boolean) { if (collected(id, light)) return; val w = size.width; val h = size.height
     fun spot(c: Color, x: Float, y: Float, r: Float) = drawRect(Brush.radialGradient(listOf(c, Color.Transparent), Offset(w * x, h * y), maxOf(w, h) * r))
     when (id) {
         "oneui" -> { drawRect(Brush.linearGradient(if (light) listOf(Color(0xFFCFE0FB), Color(0xFFAFCBFA), Color(0xFFD5DDF6)) else listOf(Color(0xFF365FA8), Color(0xFF2347A6), Color(0xFF162C78)), Offset.Zero, Offset(w, h)))
@@ -134,7 +134,7 @@ fun DrawScope.themePaper(ground: Color, accent: Color, light: Boolean) { val w =
 /** A small picture of an identity: bar, card, switches and dock in its colours. */
 @Composable
 private fun SkinPicture(s: Skin, modifier: Modifier) { val c = LocalContext.current; val head = remember(s) { when (s) { Skin.NOTHING -> OwnFonts.of(c, "Doto", 900); Skin.ONEUI -> FontFamily.SansSerif; else -> OwnFonts.of(c, "Inter", 600) } }
-    Box(modifier.clip(RoundedCornerShape(18.dp))) { if (s == Skin.ORIGINAL) PaperPicture("room", small = true) else Canvas(Modifier.fillMaxSize()) { skinPaper(when (s) { Skin.ONEUI -> "oneui"; Skin.NOTHING -> "dots"; else -> "liquid" }, false) }
+    Box(modifier.clip(RoundedCornerShape(18.dp))) { if (s == Skin.ORIGINAL) PaperPicture("room", small = true) else Canvas(Modifier.fillMaxSize()) { skinPaper(papersOf(s).first().id, false) }
         val card = when (s) { Skin.ONEUI -> Color(0xD9202C48); Skin.NOTHING -> Color(0xF20E0E0E); else -> Color(0x40FFFFFF) }; val line = when (s) { Skin.NOTHING -> Color(0x6BFFFFFF); Skin.ONEUI -> Color(0x14FFFFFF); else -> Color(0x73FFFFFF) }; val on = when (s) { Skin.ONEUI -> Color(0xFF3E7DF6); Skin.NOTHING -> Color(0xFFD81921); else -> Color.White }; val round = if (s == Skin.NOTHING) 12.dp else 14.dp
         @Composable fun pane(m: Modifier, inner: @Composable BoxScope.() -> Unit = {}) = Box(m.clip(RoundedCornerShape(round)).background(card).border(1.dp, line, RoundedCornerShape(round)), Alignment.Center, content = inner)
         Column(Modifier.fillMaxSize().padding(12.dp), Arrangement.SpaceBetween) {
@@ -151,6 +151,11 @@ fun OsThemePage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOL
     if (l.skin != Skin.ORIGINAL) SetGroup(l.skin.title, SetKind.OWN, say("Kept for this theme alone.", "Disimpan untuk tema ini sahaja.")) { val all = listOf(Shade.DARK, Shade.LIGHT, Shade.SYSTEM, Shade.TIME)
         PanelChoice(say("Light or dark", "Cerah atau gelap"), listOf(say("Dark", "Gelap"), say("Light", "Cerah"), say("As the tablet", "Ikut tablet"), say("By clock, 7 to 19", "Ikut jam, 7 hingga 19")), all.indexOf(l.shade)) { h.glass(l.copy(shade = all[it])) }
         PanelRow(say("Wallpaper of Apps and Settings", "Kertas dinding Apps dan Tetapan"), paper(l.wall)?.name ?: say("Your picture", "Gambar awak")) { h.go("wallpapers") } }
+    SetGroup(say("Kept for this theme", "Simpanan tema ini"), SetKind.OWN, say("Wallpaper, icons, dock, widgets of the Normal Home and light or dark are remembered for each theme. Where your apps lie is the same in all.", "Kertas dinding, ikon, dok, widget Home Normal dan cerah atau gelap diingat bagi setiap tema. Kedudukan app sama dalam semua tema.")) {
+        PanelRow(say("Icon Studio", "Studio Ikon"), say("Collections, packs, single icons", "Koleksi, pek ikon, ikon satu-satu")) { h.go("icons") }; PanelRow(say("Dock", "Dok"), say("Size, place, ground", "Saiz, kedudukan, latar")) { h.go("dock") }; PanelRow(say("Wallpaper Studio", "Studio Kertas Dinding"), paper(l.wall)?.name ?: say("Your picture", "Gambar awak")) { h.go("wallpapers") }
+        PanelRow("Sound Studio", say("Sounds of this theme", "Bunyi tema ini")) { h.go("sounds") }
+        ResetRow(say("${l.skin.title}: wallpaper, icons, dock and widgets as at first", "${l.skin.title}: kertas dinding, ikon, dok dan widget seperti asal")) { h.freshKit(l.skin); h.glass(l.fresh(l.skin)) }
+        ResetRow(say("All four themes. Apps, folders and Cinematic Home stay", "Keempat-empat tema. App, folder dan Cinematic Home kekal")) { h.freshKit(null); h.glass(l.fresh(null)) } }
     SetGroup(note = say("Inspired by those systems, drawn by CinematicOS. Not made or approved by Samsung, Nothing or Apple.", "Berinspirasikan sistem tersebut, dilukis oleh CinematicOS. Bukan buatan atau kelulusan Samsung, Nothing atau Apple.")) { PanelRow(say("Opening", "Pembukaan"), say("It takes the colours of this theme", "Ia ikut warna tema ini")) { h.go("opening") } }
 }
 

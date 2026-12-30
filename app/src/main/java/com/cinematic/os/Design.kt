@@ -98,6 +98,7 @@ private val LINE_ICONS = mapOf(
     "visual" to "M4 5h16v11H4zM9 20h6M12 16v4",
     "touch" to "M12 12h.01M12 7a5 5 0 1 0 .01 0M12 3a9 9 0 1 0 .01 0",
     "system" to "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
+    "pw" to "M12 3v8M7 6.2a8 8 0 1 0 10 0",
     "hub" to "M12 5h.01M5 18h.01M19 18h.01M11 7l-5 9M13 7l5 9M8 18h8",
     "perf" to "M4 18a8 8 0 1 1 16 0M12 16l4-5",
     "voice" to "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4",
@@ -115,9 +116,9 @@ private val LINE_ICONS = mapOf(
     "repeat" to "M5 11V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3")
 
 @Composable
-fun LineIcon(name: String, tint: Color = LocalContentColor.current, size: Dp = 22.dp) {
+fun LineIcon(name: String, tint: Color = LocalContentColor.current, size: Dp = 22.dp, modifier: Modifier = Modifier) {
     val path = remember(name) { PathParser().parsePathString(LINE_ICONS[name] ?: LINE_ICONS.getValue("icons")).toPath() }
-    Canvas(Modifier.size(size)) {
+    Canvas(modifier.size(size)) {
         scale(this.size.width / 24f, androidx.compose.ui.geometry.Offset.Zero) {
             drawPath(path, tint, style = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }

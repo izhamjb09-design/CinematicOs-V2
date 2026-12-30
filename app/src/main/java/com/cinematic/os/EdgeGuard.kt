@@ -27,6 +27,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 class EdgeGuard : AccessibilityService() {
     companion object {
         private var service: EdgeGuard? = null
+        /** Android's own menu to switch off or start again. False when the service is not allowed. */
+        fun power() = service?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) == true
         private var swipe: ((Boolean) -> Unit)? = null
         private var level = 2
         /** [firm] is the sensitivity from the settings; 0 leaves the tablet's own bar alone. */

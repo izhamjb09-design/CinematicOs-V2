@@ -94,6 +94,8 @@ val NORMAL = stringPreferencesKey("normal_home")
 val NORMAL_WIDGETS = stringPreferencesKey("normal_widgets")
 /** Interface sounds. */
 val SOUNDS = stringPreferencesKey("interface_sounds")
+/** Icons, dock and widgets of each identity. */
+val KITS = stringPreferencesKey("theme_kits")
 
 private const val ART = 144
 

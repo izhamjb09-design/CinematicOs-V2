@@ -94,6 +94,7 @@ fun IconShapeSettings(samples: List<App>, look: IconLook, cards: Boolean, round:
 
 @Composable
 fun AppIcon(app: App, label: String?, size: Dp, modifier: Modifier = Modifier, /** A card also when it is small */ card: Boolean = false) {
+    val worn = rememberDress(app, only = true); if (worn.picture != null) { val whole = remember(app, worn.picture) { app.copy(icon = worn.picture, logo = worn.picture, tile = true, banner = null) }; CompositionLocalProvider(LocalKit provides PLAIN_KIT) { AppIcon(whole, label, size, modifier, card) }; return }
     val pack = LocalIconPack.current
     val icon = app.icon
     val skin = CinematicThemeEngine.now; val look = LocalIconLook.current.let { if (skin == Skin.ORIGINAL) it else it.copy(round = CinematicThemeEngine.corner(it.round)) }
@@ -176,3 +177,5 @@ private fun DrawScope.glassEdge(round: Float) { val r = size.height / 2 * round.
 
 /** Letter sizes already worked out, so that an icon that scrolls into view again is not measured again. */
 private val NameSizes = HashMap<List<Any?>, Float>()
+
+private val PLAIN_KIT = Kit()

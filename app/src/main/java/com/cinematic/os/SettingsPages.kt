@@ -50,6 +50,9 @@ class SetHost(private val vm: LauncherViewModel, val prefs: Prefs, val cc: CcLay
     fun glass(l: GlassLook) = vm.update(GLASS) { l.encode() }
     fun cc(c: CcLayout) = vm.update(CC) { c.encode() }
     fun sound(c: SoundConfig) = vm.update(SOUNDS) { c.encode() }
+    val kit get() = Kits.of(prefs.kits, CinematicThemeEngine.now, prefs.normal)
+    fun kit(k: Kit) = CinematicThemeEngine.now.let { s -> vm.update(KITS) { Kits.put(it, s, k) } }
+    fun freshKit(which: Skin?) { vm.update(KITS) { if (which == null) "" else Kits.drop(it, which) } }
     fun normal(c: NormalConfig) = vm.update(NORMAL) { c.encode() }
     fun perf(c: PerfConfig) = vm.update(PERF) { c.encode() }
     fun set(key: Preferences.Key<Int>, value: Int) = vm.set(key, value)

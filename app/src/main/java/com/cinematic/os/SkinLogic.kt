@@ -15,11 +15,11 @@ private fun GlassLook.kept(what: String) = skins[skin.id + "." + what]
 /** The look with the clothes of its skin on. [GlassLook.base] keeps the person's own look, which is what is saved. */
 fun GlassLook.worn(): GlassLook {
     if (skin == Skin.ORIGINAL || base != null) return this
-    val shade = Shade.entries.find { it.name == kept("shade") } ?: Shade.DARK; val own = kept("wall") == "own"
+    val shade = Shade.entries.find { it.name == kept("shade") } ?: Shade.DARK; val mine = kept("wall")?.let { if (it == "own") wall else it }?.takeIf(::paperOk)
     val moves = when (skin) { Skin.ONEUI -> mapOf("settings" to Pass.ZOOM, "control" to Pass.ZOOM, "notes" to Pass.ZOOM); Skin.NOTHING -> mapOf("tab" to Pass.SLIDE, "settings" to Pass.SLIDE, "search" to Pass.SLIDE); else -> mapOf("tab" to Pass.BLUR, "settings" to Pass.ZOOM, "search" to Pass.BLUR) }
     return copy(kind = if (skin == Skin.IOS) GlassKind.CLEAR else GlassKind.FROST, style = Style.GLASS, shade = shade, through = 100, accent = 0, ways = moves + ways, base = this,
         body = if (skin == Skin.IOS) 24 else 60, shine = if (skin == Skin.IOS) 88 else 0, blur = if (skin == Skin.IOS) 34 else 60, shadow = when (skin) { Skin.IOS -> 34; Skin.ONEUI -> 16; else -> 0 },
-        live = if (skin == Skin.NOTHING) 0 else live, wall = if (own) wall else when (skin) { Skin.ONEUI -> "oneui"; Skin.NOTHING -> "dots"; else -> "liquid" })
+        live = if (skin == Skin.NOTHING) 0 else live, wall = mine ?: papersOf(skin).first().id)
 }
 /** Takes the clothes off again. A choice the person made while wearing them is kept: light or dark and the wallpaper for this skin alone, the rest for all. */
 fun GlassLook.plain(): GlassLook {
@@ -27,10 +27,10 @@ fun GlassLook.plain(): GlassLook {
     if (skin != b.skin) return b.copy(skin = skin)
     val w = b.worn(); var s = b.skins
     if (shade != w.shade) s = s + (skin.id + ".shade" to shade.name)
-    if (wall != w.wall) s = s + (skin.id + ".wall" to "own")
+    if (wall != w.wall) s = s + (skin.id + ".wall" to wall)
     fun <T> keep(now: T, dressed: T, mine: T) = if (now == dressed) mine else now
     return copy(base = null, skins = s, kind = keep(kind, w.kind, b.kind), style = keep(style, w.style, b.style), shade = b.shade, through = keep(through, w.through, b.through), accent = keep(accent, w.accent, b.accent), ways = if (ways == w.ways) b.ways else b.ways + ways.filter { (k, v) -> w.ways[k] != v },
-        body = keep(body, w.body, b.body), shine = keep(shine, w.shine, b.shine), blur = keep(blur, w.blur, b.blur), shadow = keep(shadow, w.shadow, b.shadow), live = keep(live, w.live, b.live), wall = keep(wall, w.wall, b.wall))
+        body = keep(body, w.body, b.body), shine = keep(shine, w.shine, b.shine), blur = keep(blur, w.blur, b.blur), shadow = keep(shadow, w.shadow, b.shadow), live = keep(live, w.live, b.live), wall = b.wall)
 }
 /** Light or dark, for the skin that is on or for the launcher's own look. */
 fun GlassLook.toned(shade: Shade): GlassLook = if (skin == Skin.ORIGINAL) copy(shade = shade) else plain().let { it.copy(skins = it.skins + (it.skin.id + ".shade" to shade.name)) }
@@ -48,7 +48,7 @@ fun skinPane(skin: Skin, light: Boolean): Pane? { fun c(rgb: Int, o: Float) = ((
 class SetDoor(val page: String, private val en: String, private val ms: String) { val name get() = say(en, ms) }
 class DoorShelf(private val en: String, private val ms: String, val doors: List<SetDoor>) { val name get() = say(en, ms) }
 private val OWN = listOf(SetDoor("cc", "Control Center", "Control Center"), SetDoor("island", "Live Island", "Live Island"), SetDoor("climate", "Climate Control", "Kawalan aircond"), SetDoor("media", "Music", "Muzik"), SetDoor("stream", "Movie posters", "Poster filem"))
-private val LOOKS9 = listOf(SetDoor("nhome", "Normal or Cinematic Home", "Home Normal atau Cinematic"), SetDoor("ostheme", "OS theme", "Tema OS"), SetDoor("opening", "Opening", "Pembukaan"), SetDoor("appearance", "Appearance", "Penampilan"), SetDoor("motion", "Motion and touch", "Gerakan dan sentuhan"), SetDoor("personal", "Personalization", "Personalisasi"), SetDoor("studio", "Studio", "Studio"))
+private val LOOKS9 = listOf(SetDoor("nhome", "Normal or Cinematic Home", "Home Normal atau Cinematic"), SetDoor("ostheme", "OS theme", "Tema OS"), SetDoor("icons", "Icon Studio", "Studio Ikon"), SetDoor("dock", "Dock", "Dok"), SetDoor("opening", "Opening", "Pembukaan"), SetDoor("appearance", "Appearance", "Penampilan"), SetDoor("motion", "Motion and touch", "Gerakan dan sentuhan"), SetDoor("personal", "Personalization", "Personalisasi"), SetDoor("studio", "Studio", "Studio"))
 fun doorsOf(skin: Skin): List<DoorShelf> = when (skin) {
     Skin.ONEUI -> listOf(DoorShelf("", "", listOf(SetDoor("net", "Connections", "Sambungan"), SetDoor("links", "Connected devices", "Peranti bersambung"))),
         DoorShelf("", "", listOf(SetDoor("helpers", "Modes and Routines", "Mod dan Rutin"), SetDoor("audio", "Sounds and vibration", "Bunyi dan getaran"), SetDoor("alerts", "Notifications", "Notifikasi"))),

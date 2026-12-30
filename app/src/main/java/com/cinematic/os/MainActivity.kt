@@ -372,8 +372,9 @@ class MainActivity : ComponentActivity() {
         // Where the settings were opened: going back from there closes them
         var menuFirst by rememberSaveable { mutableStateOf("main") }
         val onNormal = tab == "Normal"
-        val widgets = remember(prefs.widgets, prefs.normalWidgets, onNormal) { if (!onNormal) decodeWidgets(prefs.widgets) else if (prefs.normalWidgets.isEmpty()) listOf(designed("analog", "glass"), designed("ring", "glass"), designed("player", "glass")) else decodeWidgets(prefs.normalWidgets) }
-        val saveWidgets = { list: List<HomeWidget> -> vm.update(if (onNormal) NORMAL_WIDGETS else WIDGETS) { encodeWidgets(list) }; Unit }
+        val dressNow = LocalLook.current.skin; val kit = remember(prefs.kits, prefs.normalText, dressNow) { Kits.of(prefs.kits, dressNow, prefs.normal) }; val kitWidgets = kit.widgets ?: prefs.normalWidgets
+        val widgets = remember(prefs.widgets, kitWidgets, kit.widgets, onNormal, dressNow) { if (!onNormal) decodeWidgets(prefs.widgets) else if (kit.widgets == "-" || kitWidgets.isEmpty() && dressNow == Skin.ONEUI) emptyList() else if (kitWidgets.isEmpty()) listOf(designed("analog", "glass"), designed("ring", "glass"), designed("player", "glass")) else decodeWidgets(kitWidgets) }
+        val saveWidgets = { list: List<HomeWidget> -> if (onNormal) vm.update(KITS) { Kits.put(it, dressNow, kit.copy(widgets = if (list.isEmpty()) "-" else encodeWidgets(list))) } else vm.update(WIDGETS) { encodeWidgets(list) }; Unit }
         var widget by remember { mutableIntStateOf(-1) }
         // Look of the widget gallery, "" when it is closed
         var gallery by remember { mutableStateOf("") }
@@ -489,8 +490,8 @@ class MainActivity : ComponentActivity() {
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
 
         // One bar at the top on phones and on the Normal Home. The Cinematic Home of a tablet keeps its own signs
-        val plan = rememberTop(); val barred = !studio && (onNormal || resources.configuration.smallestScreenWidthDp < 600); val floats = look.skin == Skin.ONEUI
-        CompositionLocalProvider(LocalTop provides if (barred) plan.high.dp else 0.dp) {
+        val plan = rememberTop(); val barred = !studio && (onNormal || resources.configuration.smallestScreenWidthDp < 600); val floats = false
+        CompositionLocalProvider(LocalTop provides if (barred) plan.high.dp else 0.dp, LocalKit provides kit) {
         Wallpaper(prefs.wall)
         // The theme shade sits under the live layers so they stay visible
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
@@ -719,7 +720,7 @@ class MainActivity : ComponentActivity() {
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
-                    "nhome" -> NormalPage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
+                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "dock" -> DockPage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
                     "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
                     "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "helpers" -> HelpersPage(host); "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)

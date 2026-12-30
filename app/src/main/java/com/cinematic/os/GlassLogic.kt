@@ -24,7 +24,15 @@ val PAPERS = listOf(Paper("room", "Bedroom", "Bilik tidur", false, false), Paper
     Paper("aurora", "Northern lights", "Aurora", true), Paper("moon", "Full moon", "Bulan penuh", true), Paper("palms", "Palms", "Pokok palma", true), Paper("city", "Blue hour", "Bandar senja", true), Paper("retro", "Retro sun", "Matahari retro", true), Paper("bloom", "Bloom", "Kelopak", true),
     Paper("ink", "Ink and gold", "Dakwat emas", false), Paper("contour", "Contours", "Kontur", false), Paper("haze", "Soft haze", "Warna lembut", false),
     Paper("night", "Moonlight", "Malam", false, false), Paper("mist", "Mist", "Kabus", false, false), Paper("theme", "Theme colours", "Warna tema", false, false),
-    Paper("oneui", "Blue light", "Cahaya biru", false, false), Paper("dots", "Dot matrix", "Matriks titik", false, false), Paper("liquid", "Liquid colours", "Warna cecair", false, false))
+    Paper("oneui", "Blue light", "Cahaya biru", false, false), Paper("dots", "Dot matrix", "Matriks titik", false, false), Paper("liquid", "Liquid colours", "Warna cecair", false, false),
+    Paper("one_wave", "Petals", "Kelopak lembut", false, false), Paper("one_dawn", "Dawn", "Fajar", false, false), Paper("one_leaf", "Leaf", "Daun", false, false), Paper("one_night", "Night petals", "Kelopak malam", false, false),
+    Paper("not_ring", "Dotted rings", "Gelang titik", false, false), Paper("not_wave", "Dotted wave", "Ombak titik", false, false), Paper("not_line", "Lines", "Garisan", false, false),
+    Paper("ios_glow", "Glow", "Cahaya", false, false), Paper("ios_ribbon", "Ribbons", "Reben", false, false), Paper("ios_deep", "Deep water", "Air dalam", false, false),
+    Paper("cin_beam", "Projector", "Projektor", false, false), Paper("cin_amber", "Amber", "Ambar", false, false), Paper("cin_slate", "Slate", "Batu", false, false))
+/** The collection of each identity, its own first. */
+fun papersOf(skin: Skin): List<Paper> = when (skin) { Skin.ONEUI -> listOf("one_wave", "one_dawn", "one_leaf", "one_night", "oneui"); Skin.NOTHING -> listOf("dots", "not_ring", "not_wave", "not_line"); Skin.IOS -> listOf("liquid", "ios_glow", "ios_ribbon", "ios_deep"); else -> listOf("silk", "mocha", "cin_beam", "cin_amber", "cin_slate", "ink") }.mapNotNull(::paper)
+private fun shut(t: String) = t.replace("%", "%25").replace(":", "%3a").replace(",", "%2c").replace("\n", "")
+private fun open9(t: String) = t.replace("%2c", ",").replace("%3a", ":").replace("%25", "%")
 /** The bedrooms. They take on the light of the aircond's temperature. */
 fun isRoom(id: String) = id == "room" || id.startsWith("r_")
 fun paper(id: String) = PAPERS.find { it.id == id }
@@ -46,7 +54,7 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
     fun way(part: String) = ways[part] ?: if (part == "tab") Pass.SLIDE else Pass.DOOR
     fun with(part: String, way: Pass) = copy(ways = ways + (part to way))
     val classic get() = style == Style.CLASSIC
-    fun encode(): String = if (base != null) plain().encode() else listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt, "ways" to ways.entries.joinToString(",") { it.key + ":" + it.value.name }, "pop" to bit(pop), "stay" to popStay, "skin" to skin.id, "skins" to skins.entries.joinToString(",") { it.key + ":" + it.value }, "frost" to 1).joinToString("\n") { "${it.first}=${it.second}" }
+    fun encode(): String = if (base != null) plain().encode() else listOf("kind" to kind.name, "blur" to blur, "body" to body, "shine" to shine, "shade" to shade.name, "wall" to wall, "home" to home, "touch" to bit(touch), "live" to live, "fade" to bit(fade), "duo" to bit(duo), "row" to row, "top" to top, "style" to style.name, "scheme" to scheme, "through" to through, "shadow" to shadow, "speed" to speed, "words" to words, "accent" to accent, "open" to bit(open), "load" to load, "song" to bit(song), "tilt" to tilt, "ways" to ways.entries.joinToString(",") { it.key + ":" + it.value.name }, "pop" to bit(pop), "stay" to popStay, "skin" to skin.id, "skins" to skins.entries.joinToString(",") { it.key + ":" + shut(it.value) }, "frost" to 1).joinToString("\n") { "${it.first}=${it.second}" }
     fun light(theme: Boolean, hour: Int, system: Boolean = false) = when (shade) { Shade.THEME -> theme; Shade.SYSTEM -> system; Shade.DARK -> false; Shade.LIGHT -> true; Shade.TIME -> hour in 7..18 }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -58,7 +66,7 @@ data class GlassLook(val kind: GlassKind = GlassKind.FROST, /** All three in per
             val old = v["frost"] == null
             return GlassLook(if (old) d.kind else GlassKind.entries.find { it.name == v["kind"] } ?: d.kind, if (old) d.blur else num("blur", d.blur, 0..100), if (old) d.body else num("body", d.body, 0..100), if (old) d.shine else num("shine", d.shine, 0..100), Shade.entries.find { it.name == v["shade"] } ?: d.shade, v["wall"]?.takeIf(::paperOk) ?: d.wall, v["home"]?.takeIf(::paperOk) ?: d.home,
                 on("touch", d.touch), num("live", d.live, 0..2), on("fade", d.fade), on("duo", d.duo), num("row", d.row, 0..8).let { if (it in 1..4) 5 else it }, num("top", d.top, 22..60), Style.entries.find { it.name == v["style"] } ?: d.style, num("scheme", 0, 0..SCHEMES.lastIndex), num("through", 100, 0..100), num("shadow", d.shadow, 0..100), num("speed", 100, 50..200), num("words", 100, 80..130), v["accent"]?.toIntOrNull() ?: 0, on("open", true), num("load", 1, 0..2), on("song", true), num("tilt", 1, 0..2),
-                v["ways"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); Pass.entries.find { it.name == p.getOrNull(1) }?.let { p[0] to it } }.toMap(), on("pop", true), num("stay", 5, 3..15), skin = Skin.of(v["skin"]), skins = v["skins"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); if (p.size == 2) p[0] to p[1] else null }.toMap())
+                v["ways"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); Pass.entries.find { it.name == p.getOrNull(1) }?.let { p[0] to it } }.toMap(), on("pop", true), num("stay", 5, 3..15), skin = Skin.of(v["skin"]), skins = v["skins"].orEmpty().split(",").mapNotNull { e -> val p = e.split(":"); if (p.size == 2) p[0] to open9(p[1]) else null }.toMap())
         }
     }
 }

@@ -123,7 +123,7 @@ fun rememberPaper(id: String, part: Part): ImageBitmap? { val c = LocalContext.c
     val now = first ?: if (part == Part.SMALL && !id.startsWith("own:")) remember(id) { Walls.read(c.applicationContext, id, part) } else null // Small ones are read at once: a page never begins with an empty wall
     return produceState(now, id, part) { value = Walls.peek("$id|$part") ?: withContext(Dispatchers.IO) { Walls.read(c.applicationContext, id, part) } }.value }
 /** Wallpapers that are drawn from colours, so they follow the theme at once. */
-val DRAWN = setOf("theme", "oneui", "dots", "liquid")
+val DRAWN = setOf("theme", "oneui", "dots", "liquid") + PAPERS.map { it.id }.filter { it.startsWith("one_") || it.startsWith("not_") || it.startsWith("ios_") || it.startsWith("cin_") }
 /** What a drawn wallpaper is drawn with. The one in the colours of the theme is always deep, because the clock of the lock screen stands on it in white. */
 private class Paint9(val light: Boolean, val ground: Color, val accent: Color)
 @Composable

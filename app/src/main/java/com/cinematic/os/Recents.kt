@@ -128,7 +128,7 @@ fun RecentApps(apps: List<App>, own: List<String>, depth: Int, soft: androidx.co
     val ground = MaterialTheme.colorScheme.background; val ink = MaterialTheme.colorScheme.onBackground; val song = rememberNowPlaying(); val notes = MediaListener.active
     val density = LocalDensity.current.density; val quiet = remember { MutableInteractionSource() }
     BoxWithConstraints(Modifier.fillMaxSize().drawBehind { if (soft != null) { screenPicture(soft, Offset.Zero, size.width, size.height); drawRect(ground.copy(alpha = .42f)) } else drawRect(ground.copy(alpha = .88f)) }.clickable(quiet, null, onClick = close)) {
-        val wide = maxWidth > maxHeight; val ratio = maxWidth / maxHeight; val one = CinematicThemeEngine.now == Skin.ONEUI
+        val wide = maxWidth > maxHeight; val ratio = maxWidth / maxHeight; val one = CinematicThemeEngine.now.let { it == Skin.ONEUI || it == Skin.NOTHING }
         val high = if (wide && one) minOf(maxHeight * .5f, maxWidth * .5f / ratio) else if (wide) minOf(maxHeight * .6f, maxWidth * .58f / ratio) else minOf(maxHeight * .58f, maxWidth * .74f / ratio); val broad = high * ratio
         val px = with(LocalDensity.current) { broad.toPx() }; val tall = with(LocalDensity.current) { high.toPx() }
         val pos = remember { Animatable(0f) }; val come = remember { Animatable(if (calm) 1f else 0f) }; val n = list?.size ?: 0
@@ -184,6 +184,7 @@ private fun RecentCard(app: App, r: Recent, w: Dp, h: Dp, song: NowPlaying?, not
     val when_ = if (r.last > 0) say("Used ", "Digunakan ") + ago(r.last) else say("Opened from CinematicOS", "Dibuka dari CinematicOS"); val remove = say("Take off the list", "Buang dari senarai")
     Column(modifier.width(w).semantics(true) { contentDescription = "${app.name}. $when_"; customActions = listOf(CustomAccessibilityAction(remove) { sweep(); true }) }, Arrangement.spacedBy(12.dp)) {
         if (skin == Skin.ONEUI) Row(Modifier.align(Alignment.CenterHorizontally).clip(CircleShape).background(ink.copy(alpha = .15f)).padding(start = 6.dp, end = 16.dp, top = 5.dp, bottom = 5.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { NormalIcon(app, 32.dp, 0); Text(app.name, Modifier.widthIn(max = 200.dp), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        else if (skin == Skin.NOTHING) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFD81921))); Text(app.name.uppercase(), color = ink, fontSize = 15.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         else Row(Modifier.padding(start = 10.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { AppIcon(app, null, 34.dp)
             Text(app.name, Modifier.graphicsLayer { alpha = near() }, color = ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Box(Modifier.size(w, h).softShadow(70, radius).clip(shape).background(Brush.verticalGradient(listOf(top, low))).border(1.dp, on.copy(alpha = .16f), shape).clickable(onClick = open), Alignment.Center) {
@@ -191,7 +192,7 @@ private fun RecentCard(app: App, r: Recent, w: Dp, h: Dp, song: NowPlaying?, not
             if (cover != null) { Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33000000), Color(0x22000000), Color(0xCC000000))))) }
             else if (skin == Skin.NOTHING) Canvas(Modifier.fillMaxSize()) { val s = 18.dp.toPx(); var y = s; while (y < size.height) { var x = s; while (x < size.width) { drawCircle(on.copy(alpha = .07f), 1.2.dp.toPx(), Offset(x, y)); x += s }; y += s } }
             else { val wash = remember(app.icon) { wash(app.icon) }; if (wash != null) Image(wash, null, Modifier.fillMaxSize().graphicsLayer { alpha = .34f }, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High) }
-            if (song == null) { val s = (h.value * .27f).coerceIn(64f, 132f).dp; if (skin == Skin.ONEUI) NormalIcon(app, s, 0) else AppIcon(app, null, s) }
+            if (song == null) { val s = (h.value * .27f).coerceIn(64f, 132f).dp; if (skin == Skin.ONEUI || skin == Skin.NOTHING) NormalIcon(app, s, 0) else AppIcon(app, null, s) }
             if (notes > 0) Text(say(if (notes == 1) "1 notification" else "$notes notifications", "$notes notifikasi"), Modifier.align(Alignment.TopEnd).padding(18.dp).clip(RoundedCornerShape(50)).background(if (skin == Skin.NOTHING) Color(0xFFD81921) else Color(0x59000000)).padding(horizontal = 13.dp, vertical = 6.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Column(Modifier.align(if (song != null) Alignment.BottomStart else Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 20.dp), Arrangement.spacedBy(3.dp)) {
                 if (song != null) { Text(song.title, color = on, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

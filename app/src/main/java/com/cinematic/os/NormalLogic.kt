@@ -61,11 +61,11 @@ data class NormalConfig(
     /** Inside its folder [id] comes to stand before [next]. */
     fun sorted(folder: String, id: String, next: String?) = copy(spots = spots.map { s -> if (s.id != folder || id !in s.apps || id == next) s else (s.apps - id).toMutableList().let { a -> val at = a.indexOf(next); a.add(if (at < 0) a.size else at, id); s.copy(apps = a) } })
 }
-const val DOCK_MOST = 8
+const val DOCK_MOST = 12
 
 /** How many icons fit beside and below each other, in dp. */
 data class Fit(val cols: Int, val rows: Int) { val count get() = cols * rows }
-fun fit(w: Float, h: Float, icon: Float, names: Boolean): Fit = Fit((w / (icon + 34f)).toInt().coerceIn(3, 9), (h / (icon + if (names) 42f else 26f)).toInt().coerceIn(1, 7))
+fun fit(w: Float, h: Float, icon: Float, names: Boolean, /** Room between icons, 1 the usual */ gap: Float = 1f): Fit = Fit((w / (icon + 34f * gap)).toInt().coerceIn(3, 11), (h / (icon + (if (names) 42f else 26f) * (.5f + gap / 2))).toInt().coerceIn(1, 7))
 /** The first page holds fewer, because clock and widgets lie there. */
 fun <T> paged(list: List<T>, first: Int, more: Int): List<List<T>> = if (list.size <= first) listOf(list) else listOf(list.take(first)) + list.drop(first).chunked(more.coerceAtLeast(1))
 
@@ -76,4 +76,4 @@ fun aim(x: Float, y: Float, cw: Float, ch: Float, f: Fit, icon: Float): Pair<Int
 /** The first letters of a sorted list with the place each begins at. Digits and signs share one. */
 fun drawerLetters(names: List<String>): List<Pair<Char, Int>> { val out = ArrayList<Pair<Char, Int>>(); names.forEachIndexed { i, n -> val c = n.trim().firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() } ?: '#'; if (out.none { it.first == c }) out += c to i }; return out }
 /** The identities that have a Normal Home of their own. */
-val NORMAL_SKINS = setOf(Skin.IOS, Skin.ONEUI)
+val NORMAL_SKINS = Skin.entries.toSet()

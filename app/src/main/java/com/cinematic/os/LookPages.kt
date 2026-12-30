@@ -136,7 +136,7 @@ fun MotionPage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOLL
 }
 
 @Composable
-fun WallpaperPage(h: SetHost) { val l = LocalLook.current; val c = LocalContext.current; fun own() { if (Helpers.now.room) Helpers.save(c, Helpers.now.copy(room = false)) }; val first = rememberPicker { own(); h.glass(l.copy(home = it)) }; val second = rememberPicker { h.glass(l.copy(wall = it)) }
+fun WallpaperPage(h: SetHost) { val l = LocalLook.current; WallpaperCollections(h); val c = LocalContext.current; fun own() { if (Helpers.now.room) Helpers.save(c, Helpers.now.copy(room = false)) }; val first = rememberPicker { own(); h.glass(l.copy(home = it)) }; val second = rememberPicker { h.glass(l.copy(wall = it)) }
     listOf(Triple(say("Behind Home", "Di belakang Utama"), l.home, first) to { id: String -> own(); l.copy(home = id) }, Triple(say("Behind Apps, Gaming and Settings", "Di belakang Apps, Gaming dan Tetapan"), l.wall, second) to { id: String -> l.copy(wall = id) }).forEach { (a, next) -> val (name, now, own) = a
         SetGroup(name, SetKind.OWN) { Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(200.dp).clip(RoundedCornerShape(24.dp))) { PaperPicture(now) }; val t = tintOf(Tone.FOLLOW)
             Say(say("Bedrooms", "Bilik tidur"), 14, t.soft, Modifier.padding(start = 4.dp, bottom = 8.dp)); WallChoice(now, null, PAPERS.filter { isRoom(it.id) }) { h.glass(next(it)) }
@@ -163,3 +163,9 @@ fun ClimateTiles(home: () -> Unit) { val s = Climate.state; val t = tintOf(Tone.
             { m -> Tile2(m) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) { listOf((if (s.roomNow == AcState.NONE) "–" else "${s.roomNow}°") to say("Room now", "Bilik sekarang"), (if (s.damp <= 0) "–" else "${s.damp}%") to say("Humidity", "Kelembapan")).forEach { (a, b) -> Column(horizontalAlignment = Alignment.CenterHorizontally) { Say(a, 46, t.ink); Say(b, 14, t.soft) } } } } })
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { IconTile(Modifier.weight(1f).height(110.dp), "wifi", say("Test connection", "Uji sambungan"), ClimateLink.status) { ClimateLink.sync() }; IconTile(Modifier.weight(1f).height(110.dp), "restore", say("Connect by itself", "Sambung sendiri"), if (c.auto) say("On", "Hidup") else say("Off", "Tutup"), c.auto) { ClimateLink.settings(c.copy(auto = !c.auto)) } }
     } }
+
+/** The four collections. The one of the theme that is on comes first; a press puts the picture behind the Normal Home, the Apps and the settings of this theme. */
+@Composable
+private fun WallpaperCollections(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOLLOW)
+    SetGroup(say("Collections", "Koleksi"), SetKind.OWN, say("Each theme remembers its own wallpaper and changes to it by itself. Drawn by CinematicOS, sharp on every screen and without internet.", "Setiap tema ingat kertas dindingnya sendiri dan bertukar dengan sendiri. Dilukis oleh CinematicOS, tajam di semua skrin dan tanpa internet.")) {
+        (listOf(l.skin) + (Skin.entries - l.skin)).forEach { s -> Say(s.title, 14, t.soft, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp)); WallChoice(l.wall, null, papersOf(s)) { h.glass(l.copy(wall = it)) } }; Spacer(Modifier.height(10.dp)) } }
