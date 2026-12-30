@@ -494,7 +494,7 @@ class MainActivity : ComponentActivity() {
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
 
         // One bar at the top on phones and on the Normal Home. The Cinematic Home of a tablet keeps its own signs
-        val plan = rememberTop(); val barred = !studio && (onNormal || resources.configuration.smallestScreenWidthDp < 600); val floats = false
+        val plan = rememberTop(); val desked = onNormal && prefs.normal.desk && resources.configuration.smallestScreenWidthDp >= 600; val barred = !studio && (onNormal || resources.configuration.smallestScreenWidthDp < 600); val floats = false
         CompositionLocalProvider(LocalTop provides if (barred) plan.high.dp else 0.dp, LocalKit provides kit) {
         Wallpaper(prefs.wall)
         // The theme shade sits under the live layers so they stay visible
@@ -806,7 +806,7 @@ class MainActivity : ComponentActivity() {
             detectVerticalDragGestures(onDragStart = { pull = 0f; pullX = it.x },
                 onDragEnd = { if (menu.isEmpty()) when (EdgeRule.side(edgeLevel, pullX / density, 0f, 0f, pull / density, size.width / density)) { Side.LEFT -> swiped(true); Side.RIGHT -> swiped(false); null -> {} } }) { _, dy -> pull += dy }
         })
-        if (barred && !switcher && gallery.isEmpty() && !SongNow.full && !connect && !system && !center && widget < 0 && Opening.act == Act.NONE) TopLine(plan, MaterialTheme.colorScheme.onBackground, { if (menu.isEmpty()) openAlerts() }, { if (menu.isEmpty()) openControls() }, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open })
+        if (barred && !(desked && menu.isEmpty()) && !switcher && gallery.isEmpty() && !SongNow.full && !connect && !system && !center && widget < 0 && Opening.act == Act.NONE) TopLine(plan, MaterialTheme.colorScheme.onBackground, { if (menu.isEmpty()) openAlerts() }, { if (menu.isEmpty()) openControls() }, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open })
         if (sheet.side != null) CompositionLocalProvider(LocalSharp provides sharp) { PanelTheme { if (sheet.side == Side.RIGHT) ControlCenter(sheet, soft, cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true }, { openAlerts() }, { connect = true }, { timerOpen = true }, { picker = "search" }) { sheet.shut() }
             else NotificationShade(sheet, soft, cc, screen, { c -> vm.update(SYS) { c.encode() } }, ::openSettings) { sheet.shut() } } }
         if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Stopwatch(true) } } } }

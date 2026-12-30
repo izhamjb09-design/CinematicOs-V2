@@ -222,7 +222,7 @@ fun NormalHome(cfg: NormalConfig, apps: List<App>, facts: AppFacts, widgets: Lis
                     else Grid(page, pages[page], firstFit.count + (page - 1) * moreFit.count, moreFit, Modifier.fillMaxSize().padding(start = sideL, end = sideR, top = top, bottom = foot))
                 }
                 // ---- The line at the top ----
-                Row(Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 28.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Row((if (bar9) Modifier.align(Alignment.BottomCenter).padding(bottom = dockIcon + 34.dp) else Modifier).fillMaxWidth().padding(horizontal = if (phone) 16.dp else 28.dp, vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     val time = rememberTime(); if (LocalTop.current > 0.dp) Spacer(Modifier.width(1.dp)) else StatusMarks(String.format("%02d:%02d", time.hour, time.minute), ink, Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = tr("Control Center"), onClick = t.controls).padding(horizontal = 10.dp, vertical = 9.dp))
                     AnimatedVisibility(desk.edit, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { if (pages.size > 1) GlassChip(say("All pages", "Semua halaman"), icon = "layers") { desk.over = true }; GlassChip(say("Done", "Siap"), icon = "check") { desk.edit = false } } } }
                 // ---- Pages and search, then the dock ----
