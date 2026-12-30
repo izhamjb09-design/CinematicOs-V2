@@ -94,7 +94,7 @@ fun BoxScope.LiveIsland(cfg: ModConfig, hidden: Boolean, bar: Boolean, /** Set w
         if (plug == 0L && cfg.stay && power.charging && power.battery in 0..100) put(Isle.CHARGE, "q", 0)
     }
     LaunchedEffect(power.charging, hears) { if (!power.charging) gone.remove("q"); if (!hears) gone.remove("mic") }
-    val none = hidden || list.isEmpty(); if (far != null) { SideEffect { far.show(!none); if (far.left) { far.left = false; big = false } } }
+    val none = hidden || list.isEmpty(); if (far != null) { SideEffect { far.show(!none) }; val beside = far.left; LaunchedEffect(beside) { if (beside) { far.left = false; big = false } } }
     if (none) { if (big) SideEffect { big = false }; return }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { IslePlace.now = null } }
     val at = (if (big) list.find { it.kind == held } else null) ?: list.getOrElse(swap) { list[0] }; val next = list.firstOrNull { it !== at }

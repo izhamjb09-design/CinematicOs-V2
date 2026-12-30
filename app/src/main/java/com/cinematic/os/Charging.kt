@@ -82,16 +82,17 @@ private class ChargeStage { val body = Animatable(0f); val sign = Animatable(0f)
     suspend fun zero() { body.snapTo(0f); sign.snapTo(0f); number.snapTo(0f); glow.snapTo(0f) } }
 
 /** The ring over the dark or locked screen. [dark]: the screen was off, so nothing of the lock shows behind it. */
-class ChargeWindow(private val service: Context, private val dark: Boolean, private val ended: () -> Unit) {
+class ChargeWindow(private val service: Context, private val dark: Boolean, /** The screen is off; Android is asked to light it. */ private val wakes: Boolean, private val ended: (untouched: Boolean) -> Unit) {
+    private var touched = false
     private val life = OverOwner(); private val windows = service.getSystemService(WindowManager::class.java); private var view: View? = null; private var out by mutableStateOf(false)
     /** Goes with its movement. Asked twice it still goes once. */
     fun leave() { out = true }
-    fun gone() { val v = view ?: return; view = null; runCatching { windows.removeViewImmediate(v) }; life.end(); if (!Over.home && !Over.busy && !FarIsle.on) CinematicPerformanceEngine.close(); ended() }
+    fun gone() { val v = view ?: return; view = null; runCatching { windows.removeViewImmediate(v) }; life.end(); if (!Over.home && !Over.busy && !FarIsle.on) CinematicPerformanceEngine.close(); ended(wakes && !touched) }
     fun show(): Boolean { val first = runBlocking { runCatching { service.store.data.first() }.getOrNull() } ?: return false; val look = ChargeLook.decode(first[CHARGE].orEmpty())
         CinematicPerformanceEngine.start(service.applicationContext); CinematicPerformanceEngine.open()
-        val v = android.widget.FrameLayout(service); v.setViewTreeLifecycleOwner(life); v.setViewTreeSavedStateRegistryOwner(life)
+        val v = object : android.widget.FrameLayout(service) { override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { touched = true; return false } }; v.setViewTreeLifecycleOwner(life); v.setViewTreeSavedStateRegistryOwner(life)
         v.addView(ComposeView(service).apply { setContent { CompositionLocalProvider(LocalContext provides service) { FarTheme(service, first, {}) { _, _ -> Face(look) } } } })
-        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        @Suppress("DEPRECATION") val flags = (if (wakes) WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON else 0) or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         val at = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, android.graphics.PixelFormat.TRANSLUCENT); at.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES; if (android.os.Build.VERSION.SDK_INT >= 30) at.fitInsetsTypes = 0
         view = v; if (runCatching { windows.addView(v, at) }.isFailure) { view = null; life.end(); return false }; return true }
     @Composable

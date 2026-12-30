@@ -496,6 +496,26 @@ adb shell input swipe 1100 4 1100 360 260; sleep 3; look; xy=$(pos "Tetapan|Sett
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell am force-stop $P 2>/dev/null; sleep 1; adb shell settings put secure accessibility_enabled 0; adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 7; adb shell input swipe 1100 4 1100 360 260; sleep 5; who sejuk; shot sejuk 0; adb shell input keyevent BACK; sleep 2
 adb shell input keyevent 26; sleep 3; adb shell input keyevent 26; sleep 3; adb shell input swipe 1100 4 1100 360 260; sleep 2; who kunci; adb shell wm dismiss-keyguard; sleep 3; adb shell input swipe 1100 4 1100 360 260; sleep 3; who buka; alive end
 adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -40 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9akhir ]; then
+D=/data/data/$P/files/datastore/settings.preferences_pb
+adb root >/dev/null; sleep 5; adb wait-for-device; adb shell cmd role add-role-holder android.app.role.HOME $P; adb shell svc power stayon false; adb shell settings put system screen_off_timeout 1800000
+guard(){ adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 3; echo "LQ note guard $(adb shell dumpsys accessibility | grep -c "Service\[label=.*Cinematic")"; }
+st(){ adb shell am force-stop $P; sleep 1; adb pull $D /tmp/s.pb >/dev/null; python3 .github/test/st.py /tmp/s.pb "$@"; adb push /tmp/s.pb /data/local/tmp/s.pb >/dev/null; adb shell "cat /data/local/tmp/s.pb > $D"; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell input tap 640 400; sleep 3; adb shell input keyevent HOME; sleep 3; guard; }
+page(){ adb shell am start -a $P.PAGE -n $P/.MainActivity --es page $1 >/dev/null; sleep 4; }
+away(){ adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+home(){ adb shell input keyevent HOME; sleep 3; }
+over(){ echo "LQ note over $1 $(adb shell dumpsys window windows | grep -E "Window #|mAttrs|isVisible" | grep -B1 -A1 -iE "2032|ACCESSIBILITY_OVERLAY" | tr '\n' ' ' | cut -c1-600)"; }
+G='frost=1\nskin='; N='on=1'
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 61
+st "liquid_glass=${G}samsung_one_ui_8" "normal_home=$N"
+pic(){ adb exec-out cat /sdcard/$1.png > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_$2 $(base64 -w0 /tmp/s.jpg)"; }
+pow(){ echo "LQ note power $1 $(adb shell dumpsys power | grep -m1 mWakefulness=)"; }
+adb shell dumpsys battery set ac 1; sleep 9; away; adb shell input tap 640 30; sleep 2; shot buka 0; adb shell input tap 1000 700; sleep 2; shot tutup 0; adb shell dumpsys battery unplug; sleep 1; home
+adb shell input keyevent 223; sleep 5; pow mula; adb shell dumpsys battery set ac 1; sleep 5.5; pow gelang; adb shell screencap -p /sdcard/r1.png; pic r1 padam1; sleep 9; pow habis; adb shell dumpsys battery unplug; adb shell input keyevent 224; sleep 3; home; alive padam
+adb shell locksettings set-pin 1234; adb shell input keyevent 223; sleep 8; adb shell dumpsys battery set ac 1; sleep 5.5; pow kunci; adb shell screencap -p /sdcard/r1.png; pic r1 kunci1; adb shell dumpsys battery unplug; sleep 4; pow cabut; adb shell input keyevent 224; sleep 2; adb shell input keyevent 82; sleep 2; adb shell input text 1234; adb shell input keyevent 66; sleep 3; adb shell locksettings clear --old 1234; home; alive kunci
+st "normal_home=on=0" "liquid_glass=${G}cinematic_original"; adb shell input tap 278 37; sleep 5; shot muz1 1; st "theme_kits=cinematic_original sg=2	sh=-29952"; adb shell input tap 278 37; sleep 5; shot muz2 1; st "theme_kits=samsung_one_ui_8 hu=-1489048	ca=30" "liquid_glass=${G}samsung_one_ui_8"; adb shell input tap 278 37; sleep 5; shot muz3 1; st "theme_kits=samsung_one_ui_8 hu=-1489048	sg=2	sh=-16711936" "liquid_glass=${G}nothing_os"; adb shell input tap 278 37; sleep 5; shot muz4 1; alive muzik
+adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9cas ]; then
 D=/data/data/$P/files/datastore/settings.preferences_pb
 adb root >/dev/null; sleep 5; adb wait-for-device; adb shell cmd role add-role-holder android.app.role.HOME $P; adb shell svc power stayon false; adb shell settings put system screen_off_timeout 1800000
