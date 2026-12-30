@@ -2,7 +2,10 @@ import sherpa_onnx, soundfile as sf, sys, glob, numpy as np, time
 d=sys.argv[1]
 r=sherpa_onnx.OnlineRecognizer.from_transducer(tokens=d+'/tokens.txt',encoder=glob.glob(d+'/encoder*')[0],decoder=glob.glob(d+'/decoder*')[0],joiner=glob.glob(d+'/joiner*')[0],num_threads=1,sample_rate=16000,feature_dim=80,decoding_method='greedy_search')
 for f in sorted(glob.glob(sys.argv[2]+'/*.wav')):
-    x,sr=sf.read(f,dtype='float32'); x=x if x.ndim==1 else x[:,0]
+    try: x,sr=sf.read(f,dtype='float32')
+    except Exception: print('EMPTY',f); continue
+    if len(x)<1000: print('EMPTY',f); continue
+    x=x if x.ndim==1 else x[:,0]
     if sr!=16000: n=int(len(x)*16000/sr); x=np.interp(np.arange(n)*sr/16000,np.arange(len(x)),x).astype('float32')
     t=time.time(); s=r.create_stream(); s.accept_waveform(16000,np.concatenate([np.zeros(4800,'float32'),x,np.zeros(16000,'float32')])); s.input_finished()
     while r.is_ready(s): r.decode_stream(s)
