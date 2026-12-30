@@ -39,7 +39,7 @@ fun NormalSign(id: String, size: Dp) { val shape = RoundedCornerShape(size * COR
     Box(Modifier.size(size).clip(shape).background(Brush.verticalGradient(c)).border(.7.dp, Color.White.copy(alpha = .22f), shape), Alignment.Center) { LineIcon(if (id == TO_CINEMA) "film" else "settings", Color.White, size * .52f) } }
 /** A folder shows its first nine apps. */
 @Composable
-fun NormalFolder(apps: List<App>, size: Dp, style: Int, lit: Boolean = false) { if (CinematicThemeEngine.now == Skin.ONEUI) { OneFolder(apps, size, style, lit); return } val part = size * .235f; val shape = RoundedCornerShape(size * CORNER)
+fun NormalFolder(apps: List<App>, size: Dp, style: Int, lit: Boolean = false) { if (CinematicThemeEngine.now == Skin.ONEUI) { OneFolder(apps, size, style, lit); return }; val part = size * .235f; val shape = RoundedCornerShape(size * CORNER)
     Box(Modifier.size(size).clip(shape).background(Color.White.copy(alpha = if (lit) .5f else .27f)).border(.7.dp, Color.White.copy(alpha = .28f), shape), Alignment.Center) { Column(verticalArrangement = Arrangement.spacedBy(size * .05f)) { repeat(3) { r -> Row(horizontalArrangement = Arrangement.spacedBy(size * .05f)) { repeat(3) { c -> Box(Modifier.size(part)) { apps.getOrNull(r * 3 + c)?.let { NormalIcon(it, part, if (style == 4) 0 else style) } } } } } } } }
 fun signName(id: String) = if (id == TO_CINEMA) "Cinematic" else say("Settings", "Tetapan")
 

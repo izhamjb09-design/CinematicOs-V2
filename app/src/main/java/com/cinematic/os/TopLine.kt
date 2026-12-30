@@ -58,8 +58,10 @@ fun Modifier.underTop(): Modifier { val bar = LocalTop.current; if (bar == 0.dp)
 
 /** Whether Bluetooth is on. Android tells every change. */
 @Composable
-private fun rememberBlue(): Boolean { val c = LocalContext.current; fun ask() = runCatching { c.getSystemService(BluetoothManager::class.java).adapter?.isEnabled == true }.getOrDefault(false); var on by remember { mutableStateOf(ask()) }
-    DisposableEffect(Unit) { val r = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { on = ask() } }; val ok = runCatching { c.registerReceiver(r, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)) }.isSuccess; onDispose { if (ok) runCatching { c.unregisterReceiver(r) } } }
+private fun rememberBlue(): Boolean { val c = LocalContext.current; fun ask() = runCatching { c.getSystemService(BluetoothManager::class.java).adapter?.isEnabled == true }.getOrDefault(false)
+    var on by remember { mutableStateOf(ask()) }
+    DisposableEffect(Unit) { val r = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { on = ask() } }
+        val ok = runCatching { c.registerReceiver(r, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)) }.isSuccess; onDispose { if (ok) runCatching { c.unregisterReceiver(r) } } }
     return on }
 
 /** The small sign the app itself gave its message, as Android's own bar shows it. */

@@ -1,6 +1,7 @@
 package com.cinematic.os
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -91,6 +92,7 @@ private fun WideBar(icon: String, name: String, value: Float, modifier: Modifier
 @Composable
 private fun SmallRound(icon: String, name: String, on: Boolean, press: () -> Unit) = Box(Modifier.size(46.dp).clip(CircleShape).background(if (on) One.on else Color.White.copy(alpha = .16f)).clickable(onClick = press).semantics { contentDescription = name; selected = on; role = Role.Button }, Alignment.Center) { if (icon == "airplay") GlassIcon(icon, 20.dp) else LineIcon(icon, Color.White, 20.dp) }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun OneQuick(ctl: Sheet, modifier: Modifier, layout: CcLayout, d: QuickDeeds, edit: Boolean, setEdit: (Boolean) -> Unit, power: Battery, wifi: Pair<Boolean, String>, blue: Pair<Boolean, String>, bright: Float, auto: Boolean, volume: Float, song: @Composable () -> Unit) {
     val scroll = rememberScrollState(); val density = LocalDensity.current.density; val nest = remember(density) { SheetScroll(ctl, density) }; val quiet = remember { MutableInteractionSource() }
@@ -132,6 +134,7 @@ fun OneClock(press: () -> Unit, phone: Boolean) { val n = rememberTime(); val w 
         if (w != null) Column(horizontalAlignment = Alignment.CenterHorizontally) { val tone = if (light) Color(0xFF387AFF) else One.on; if (!w.rain && w.day && w.code <= 1) GlassIcon("sun", 36.dp, tone) else LineIcon(if (w.rain) "rain" else if (!w.day) "focus" else "cloud", tone, 36.dp); Text("${w.temperature.roundToInt()}°", color = ink, fontSize = 24.sp); Text(w.place, Modifier.widthIn(max = 110.dp), color = ink.copy(alpha = .65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) } } }
 
 /** All apps from A to Z in one page that runs downwards: the search below, where the thumb is, and the letters at the side. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OneDrawer(apps: List<App>, style: Int, phone: Boolean, ink: Color, menu: (App) -> List<Deed>, open: (App) -> Unit, close: () -> Unit) { var typed by remember { mutableStateOf("") }; var held by remember { mutableStateOf<String?>(null) }; val focus = LocalFocusManager.current; val scope = rememberCoroutineScope(); val at = rememberLazyGridState(); val soft = LocalBehind.current; val ground = MaterialTheme.colorScheme.background; val quiet = remember { MutableInteractionSource() }
     val list = remember(apps, typed) { if (typed.isBlank()) apps.sortedBy { it.name.lowercase() } else findApps(apps, typed) }; val letters = remember(list) { drawerLetters(list.map { it.name }) }
