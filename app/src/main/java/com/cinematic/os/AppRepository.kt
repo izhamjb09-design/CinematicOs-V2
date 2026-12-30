@@ -98,6 +98,7 @@ val SOUNDS = stringPreferencesKey("interface_sounds")
 val KITS = stringPreferencesKey("theme_kits")
 val CHARGE = stringPreferencesKey("charge_look")
 val SCENES = stringPreferencesKey("scenes")
+val ZANE = stringPreferencesKey("zane")
 /** Pairs, links and settings pages of the person's own, and the workspaces that are not on. */
 val ENTRIES = stringPreferencesKey("own_entries")
 val WORKS = stringPreferencesKey("workspaces")

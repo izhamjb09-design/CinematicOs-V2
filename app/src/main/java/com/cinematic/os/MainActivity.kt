@@ -476,11 +476,12 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(homes) {
             if (homes == homeSeen) return@LaunchedEffect
             homeSeen = homes
-            val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full || studio
+            val open = vm.homeFrom || controls || alerts || menu.isNotEmpty() || picker.isNotEmpty() || gallery.isNotEmpty() || widget >= 0 || connect || system || center || switcher || windows.any { it != ',' } || quickMenu || fxSettings || timerOpen || SongNow.full || studio || Zane.awake; Zane.sleep()
             studio = false; controls = false; alerts = false; menu = ""; picker = ""; gallery = ""; widget = -1; connect = false; connectPage = null; system = false; center = false
             switcher = false; windows = ""; quickMenu = false; fxSettings = false; timerOpen = false; SongNow.full = false
             slide.snapTo(0f); if (!open) tab = root
         }
+        val zaneText by remember { store.data.map { it[ZANE].orEmpty() }.distinctUntilChanged() }.collectAsState(""); val zaneMind = remember(zaneText) { ZaneMind.decode(zaneText) }; val zaneKeep: ((ZaneMind) -> ZaneMind) -> Unit = { f -> vm.update(ZANE) { f(ZaneMind.decode(it)).encode() } }
         fun hide(key: String) { windows = windows.split(",").filter { it != key }.joinToString(",") }
         val scene = weatherScene(vp)
         // Banner pictures are only loaded for the one icon pack that shows them
@@ -494,7 +495,7 @@ class MainActivity : ComponentActivity() {
         RestWatcher(perfConfig.auto && perfConfig.idle && Opening.act == Act.NONE) { lastTouch }
         RateKeeper(this@MainActivity); TiltKeeper()
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
-        Box(Modifier.fillMaxSize().hearsTouch().wakesWater().nestedScroll(MotionEngine).holdUp(!switcher) { switcher = true }.watchTouches(fx, fxConfig, effects)
+        Box(Modifier.fillMaxSize().hearsTouch().wakesWater().nestedScroll(MotionEngine).holdUp(!switcher) { switcher = true }.callsZane(zaneMind.hold && !Zane.awake && !controls && !alerts && !studio && !switcher && Opening.act == Act.NONE).watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
 
         // One bar at the top on phones and on the Normal Home. The Cinematic Home of a tablet keeps its own signs
@@ -545,7 +546,7 @@ class MainActivity : ComponentActivity() {
         val paperNow = when (tab) { "Home" -> (if (isRoom(look.home)) look.bed else look.home).takeIf { mods.room }; "Apps", "Gaming", "Normal" -> look.wall; else -> null }; val dim = if (MaterialTheme.colorScheme.background.luminance() > .5f) Color(0x24FFFFFF) else Color(0x1F05071A)
         val soft = if (look.classic || paperNow == null) null else if (isRoom(paperNow)) roomSoft(paperNow) else rememberSoft(paperNow, dim); SideEffect { softNow.value = soft }
         CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open }.standsBack(!calm).underTop()) {
-            SideEffect { SceneDoor.go = { s -> val p9 = vm.prefs.value; val list = shown.filter { !it.pkg.startsWith(OWN_ENTRY) }
+            SideEffect { SceneDoor.go = { s -> Zane.due = s.id; val p9 = vm.prefs.value; val list = shown.filter { !it.pkg.startsWith(OWN_ENTRY) }
                 val dock9 = s.kinds.flatMap { k -> list.filter { a -> (groupOf(a.category, p9.isGame(a), p9.isVideo(a), a.real in music).let { if (it == "other" && signOf(a.real) in setOf("mail", "calendar", "note", "globe", "folder", "calc", "book")) "work" else it }) == k }.sortedByDescending { it.pkg in p9.recent }.take(4) }.map { it.pkg }.distinct().take(5)
                 SoundEngine.play(Fx.WALLPAPER); vm.scene(s) { p -> val worn = GlassLook.decode(p[GLASS].orEmpty()).worn(); val skin = worn.skin; val n = NormalConfig.decode(p[NORMAL].orEmpty()); val k = Kits.of(p[KITS].orEmpty(), skin, n)
                     p[NORMAL] = n.copy(dock = if (dock9.isEmpty()) n.dock else dock9 + n.dock.filter { it.startsWith("@") }, spots = n.spots.sortedBy { x -> if (x.id in dock9) 0 else 1 }, made = n.made).encode()
@@ -731,11 +732,11 @@ class MainActivity : ComponentActivity() {
             val go: (String) -> Unit = { menu = it }
             val host = SetHost(vm, prefs, cc, perfConfig, apps, kidsApp, go, { what -> leave { when (what) {
                 "wallpaper" -> pickWall.launch(arrayOf("image/*")); "center" -> center = true; "system" -> system = true; "hub" -> connect = true
-                "controls" -> openControls(350); else -> picker = what
+                "controls" -> openControls(350); "zane" -> Zane.wake(); else -> picker = what
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
-                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "entries" -> EntriesPage(host); "topline" -> TopPage(host); "dock" -> DockPage(host); "hue" -> HuePage(host); "charge" -> ChargePage(host); "scenes" -> ScenesPage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
+                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "entries" -> EntriesPage(host); "topline" -> TopPage(host); "dock" -> DockPage(host); "hue" -> HuePage(host); "charge" -> ChargePage(host); "scenes" -> ScenesPage(host); "zane" -> ZanePage(host, zaneMind, zaneKeep); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
                     "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
                     "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "helpers" -> HelpersPage(host); "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
@@ -820,6 +821,11 @@ class MainActivity : ComponentActivity() {
         })
         // The Cinematic Home of a tablet has its own signs; its settings had none
         if ((barred || menu.isNotEmpty()) && !(desked && menu.isEmpty()) && !switcher && gallery.isEmpty() && !SongNow.full && !connect && !system && !center && widget < 0 && Opening.act == Act.NONE) TopLine(plan, MaterialTheme.colorScheme.onBackground, { openAlerts() }, { openControls() }, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open })
+        PanelTheme { ZaneLayer(ZaneHands(this@MainActivity, shown, zaneMind, zaneKeep, ::open, { s -> vm.update(GLASS) { GlassLook.decode(it).worn().copy(skin = s).encode() } }, { t9 -> if (t9 in tabs) goTo(t9) },
+            { k -> if (k == "cinematic") goTo("Home") else { vm.update(NORMAL) { NormalConfig.decode(it).copy(on = true, desk = k == "desk").encode() }; tab = "Normal" } },
+            { k -> when (k) { "notes" -> openAlerts(); "controls" -> openControls(); "recents" -> switcher = true; else -> openSettings("main") } },
+            { n -> val all = Works.decode(vm.prefs.value.works); all.names.find { it.equals(n, true) }?.also { to -> val (w, c) = all.to(to, vm.prefs.value.normal); vm.update(WORKS) { w.encode() }; vm.update(NORMAL) { c.encode() } } },
+            { n -> val now = System.currentTimeMillis(); vm.update(NOTES) { encodeNotes(notes(it) + Note(now, n, vp.color("notes.color", 0xFF7AA2FF), false, now)) } }, { notes(vm.prefs.value.notes).map { it.text } })) }
         if (sheet.side != null) CompositionLocalProvider(LocalSharp provides sharp) { PanelTheme { if (sheet.side == Side.RIGHT) ControlCenter(sheet, soft, cc, { c -> vm.update(CC) { c.encode() } }, screen, { connectPage = "THEATER"; connect = true }, { openAlerts() }, { connect = true }, { timerOpen = true }, { picker = "search" }) { sheet.shut() }
             else NotificationShade(sheet, soft, cc, screen, { c -> vm.update(SYS) { c.encode() } }, ::openSettings) { sheet.shut() } } }
         if (timerOpen) { BackHandler { timerOpen = false }; PanelTheme { FloatingWindow(say("Timer", "Pemasa"), 1, { timerOpen = false }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Stopwatch(true) } } } }
