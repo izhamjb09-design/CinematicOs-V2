@@ -476,6 +476,25 @@ full(){ adb exec-out screencap -p > /tmp/s.png; convert /tmp/s.png -quality 88 /
 full k1; sleep 25; full k2; adb shell input motionevent DOWN 1000 560; for x in 960 900 840 780 720; do adb shell input motionevent MOVE $x 560; done; full k3; adb shell input motionevent UP 720 560; full k4; sleep 3; full k5
 rec leret 4 & sleep 1; adb shell input swipe 1000 560 300 560 250; sleep 1; adb shell input swipe 300 560 1000 560 250; wait; cost diam 6; adb shell dumpsys gfxinfo $P reset >/dev/null; for k in 1 2 3; do adb shell input swipe 1000 560 300 560 250; sleep 1; adb shell input swipe 300 560 1000 560 250; sleep 1; done; adb shell dumpsys gfxinfo $P | grep -E "Total frames|50th|90th" | sed 's/^/LQ note leret /'; alive end
 adb logcat -b crash -d | grep -A8 "Process: $P" | cut -c1-240 | head -20 | sed 's/^/LQ CRASH /'
+elif [ "$FOCUS" = v9luar ]; then
+seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent HOME; sleep 3
+theme(){ if [ -n "$DESK" ]; then adb shell input tap ${DESK} 768; sleep 3; else press Tetapan 0 3; fi; seek4 "Tema OS" 200; press "$1" 0 6; adb shell input keyevent HOME; sleep 4; }
+seek5(){ for z in 1 2 3 4 5 6 7 8 9; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 900 640 900 330 450; sleep 2; done; echo "LQ MISSING $1"; }
+adb shell cmd notification post -t "Aiman" satu "Jadi tak" >/dev/null
+adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 6
+who(){ adb shell dumpsys activity activities | grep -m1 -E "mResumedActivity|ResumedActivity" | sed "s/^ */LQ note $1 /"; }
+adb shell cmd notification post -t "Aiman" satu "Jadi tak" >/dev/null
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 5; who app; shot app 0
+adb shell input swipe 1100 4 1100 360 260; sleep 3; who kanan; shot kanan_ori 0; press Bluetooth 0 3; shot kanan_tekan 0; adb shell input keyevent BACK; sleep 3; who balik; shot balik 0
+adb shell input swipe 150 4 150 360 260; sleep 3; who kiri; shot kiri_ori 0; adb shell input keyevent BACK; sleep 2; who balik2
+adb shell input swipe 1100 4 1100 30 200; sleep 2; who sikit
+for w in "iOS 27:ios" "Nothing OS:not" "One UI 8:one"; do adb shell input keyevent HOME; sleep 4; theme "${w%%:*}"; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; adb shell input swipe 1100 4 1100 360 260; sleep 3; shot kanan_${w##*:} 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe 150 4 150 360 260; sleep 3; shot kiri_${w##*:} 0; adb shell input keyevent BACK; sleep 2; who ${w##*:}; done
+adb shell input swipe 1100 4 1100 360 260; sleep 3; look; xy=$(pos "Tetapan|Settings" 0); echo "LQ note tetapan $xy"; [ -n "$xy" ] && adb shell input tap $xy; sleep 5; who ketetapan; shot ketetapan 0; adb shell input keyevent HOME; sleep 4; adb shell input swipe 1100 4 1100 360 260; sleep 3; shot rumah 0; who rumah; adb shell input keyevent BACK; sleep 2; alive luar
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell am force-stop $P 2>/dev/null; sleep 1; adb shell settings put secure accessibility_enabled 0; adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 7; adb shell input swipe 1100 4 1100 360 260; sleep 5; who sejuk; shot sejuk 0; adb shell input keyevent BACK; sleep 2
+adb shell input keyevent 26; sleep 3; adb shell input keyevent 26; sleep 3; adb shell input swipe 1100 4 1100 360 260; sleep 2; who kunci; adb shell wm dismiss-keyguard; sleep 3; adb shell input swipe 1100 4 1100 360 260; sleep 3; who buka; alive end
+adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -40 | sed 's/^/LQ CRASH /'
 elif [ "$FOCUS" = v9x ]; then
 seek4(){ for z in 1 2 3 4 5 6 7 8 9 10 11 12; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe ${2:-150} 650 ${2:-150} 300 450; sleep 2; done; echo "LQ MISSING $1"; }
 alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }

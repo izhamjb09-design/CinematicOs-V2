@@ -63,6 +63,7 @@ class OverActivity : ComponentActivity() {
     /** Goes to a page of the launcher. */
     private fun page(p: String) { Over.want = p; startActivity(Intent(this, MainActivity::class.java).setAction(Over.PAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
     private fun save(key: androidx.datastore.preferences.core.Preferences.Key<String>, text: String) { lifecycleScope.launch { store.edit { it[key] = text } } }
+    @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(state: Bundle?) { super.onCreate(state)
         WindowCompat.setDecorFitsSystemWindows(window, false); window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         @Suppress("DEPRECATION") run { window.navigationBarColor = Paint.TRANSPARENT; window.statusBarColor = Paint.TRANSPARENT }
