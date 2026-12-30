@@ -452,7 +452,7 @@ adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent H
 theme(){ if [ -n "$DESK" ]; then adb shell input tap ${DESK} 768; sleep 3; else press Tetapan 0 3; fi; seek4 "Tema OS" 200; press "$1" 0 6; adb shell input keyevent HOME; sleep 4; }
 seek5(){ for z in 1 2 3 4 5 6 7 8 9; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 900 640 900 330 450; sleep 2; done; echo "LQ MISSING $1"; }
 adb shell cmd notification post -t "Aiman" satu "Jadi tak" >/dev/null
-theme "CinematicOS Original"; press Tetapan 0 3; seek4 "Home Normal atau Cinematic" 200; press "Home Normal" 0 4; seek5 "Widget bertindan"; sleep 1; seek5 "Pasangan app dan pintasan"; look; echo "LQ note $(pos Contacts 0) $(pos Contacts 1) $(pos Contacts 2) $(pos Contacts 3)"; [ -z "$(pos "Pilih satu app dalam setiap baris")" ] && adb shell input swipe 900 300 900 640 450; sleep 1; look; python3 - > /tmp/two <<'PY'
+theme "One UI 8"; press Tetapan 0 3; seek4 "Home Normal atau Cinematic" 200; press "Home Normal" 0 4; seek5 "Widget bertindan"; sleep 1; seek5 "Pasangan app dan pintasan"; look; echo "LQ note $(pos Contacts 0) $(pos Contacts 1) $(pos Contacts 2) $(pos Contacts 3)"; [ -z "$(pos "Pilih satu app dalam setiap baris")" ] && adb shell input swipe 900 300 900 640 450; sleep 1; look; python3 - > /tmp/two <<'PY'
 import re
 r=[]
 for n in re.findall(r'<node[^>]*>',open('/tmp/u.xml',errors='ignore').read()):
@@ -471,7 +471,7 @@ adb shell input swipe 640 400 640 400 1300; sleep 20; adb shell input keyevent H
 theme(){ if [ -n "$DESK" ]; then adb shell input tap ${DESK} 768; sleep 3; else press Tetapan 0 3; fi; seek4 "Tema OS" 200; press "$1" 0 6; adb shell input keyevent HOME; sleep 4; }
 seek5(){ for z in 1 2 3 4 5 6 7 8 9; do look; xy=$(pos "$1"); [ -n "$xy" ] && { sleep 1; adb shell input tap $xy; sleep 2; return; }; adb shell input swipe 900 640 900 330 450; sleep 2; done; echo "LQ MISSING $1"; }
 adb shell cmd notification post -t "Aiman" satu "Jadi tak" >/dev/null
-press Tetapan 0 3; seek4 "Home Normal atau Cinematic" 200; press "Home Normal" 0 4; adb shell input keyevent HOME; sleep 3; theme "iOS 27"
+theme "One UI 8"; press Tetapan 0 3; seek4 "Home Normal atau Cinematic" 200; press "Home Normal" 0 4; adb shell input keyevent HOME; sleep 3; theme "iOS 27"
 full(){ adb exec-out screencap -p > /tmp/s.png; convert /tmp/s.png -quality 88 /tmp/s.jpg; echo "SHOT a${API}_$1 $(base64 -w0 /tmp/s.jpg)"; }
 full k1; sleep 25; full k2; adb shell input motionevent DOWN 1000 560; for x in 960 900 840 780 720; do adb shell input motionevent MOVE $x 560; done; full k3; adb shell input motionevent UP 720 560; full k4; sleep 3; full k5
 rec leret 4 & sleep 1; adb shell input swipe 1000 560 300 560 250; sleep 1; adb shell input swipe 300 560 1000 560 250; wait; cost diam 6; adb shell dumpsys gfxinfo $P reset >/dev/null; for k in 1 2 3; do adb shell input swipe 1000 560 300 560 250; sleep 1; adb shell input swipe 300 560 1000 560 250; sleep 1; done; adb shell dumpsys gfxinfo $P | grep -E "Total frames|50th|90th" | sed 's/^/LQ note leret /'; alive end
