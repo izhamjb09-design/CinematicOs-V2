@@ -248,6 +248,7 @@ fun ControlPage(h: SetHost) {
     SetGroup(say("Glass", "Kaca"), SetKind.OWN) { GlassChoices(h) }
     SetGroup(say("Swipe from the top edge", "Swipe dari tepi atas"), SetKind.OWN, say("Left half: notifications. Right half: Control Center. The tablet's own system gestures are not changed.", "Separuh kiri: notifikasi. Separuh kanan: Control Center. Gerak isyarat sistem tablet tidak diubah.")) {
         PanelChoice(say("Sensitivity", "Kepekaan"), listOf(say("Off", "Mati"), say("Firm", "Kemas"), say("Normal", "Biasa"), say("Light", "Ringan")), sys.edge) { h.sys(sys.copy(edge = it, edgeKeys = sys.edgeKeys || it == 0)) }
+        PanelSwitch(say("In other apps too", "Dalam app lain juga"), if (EdgeGuard.enabled(LocalContext.current)) say("Swiping from the top left or right opens these panels instead of the tablet's own", "Swipe dari atas kiri atau kanan membuka panel ini, bukan panel asal") else say("Needs CinematicOS in Accessibility", "Perlu CinematicOS dalam Kebolehcapaian"), sys.away) { h.sys(sys.copy(away = it)) }
         PanelSwitch(say("Buttons in the top bar", "Butang di bar atas"), say("Another way in, if swipes do not reach the launcher", "Cara lain, kalau swipe tidak sampai ke launcher"), sys.edgeKeys) { h.sys(sys.copy(edgeKeys = it || sys.edge == 0)) }
         GuardHint(true)
     }

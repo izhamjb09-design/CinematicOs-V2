@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity() {
             if (plain) SideEffect { if (prefs !== Prefs.FIRST) worn = want } else LaunchedEffect(want) { shot(this@MainActivity, .6f) { b -> if (b != null && vm.visible) spread = Spread(b, if (pressedAt == Offset.Zero) Offset(window.decorView.width / 2f, window.decorView.height / 2f) else pressedAt); worn = want }; delay(400); worn = want }
             val theme = themes.getOrElse(dress.second) { themes[0] }
             val sys = remember(prefs.sys) { SysConfig.decode(prefs.sys) }
-            SideEffect { MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() } }
+            SideEffect { MediaListener.keepPast = sys.past; if (SystemBars.choice != sys.foot) { SystemBars.choice = sys.foot; hideBars() }; if (edgeLevel != sys.edge) { edgeLevel = sys.edge; if (vm.visible) guard() }; if (prefs !== Prefs.FIRST) EdgeGuard.away(sys.away, sys.edge) }
             // A bedroom that was chosen follows the hour; any other wallpaper stays
             val bedNow by produceState(if (Helpers.now.room) java.time.LocalTime.now().let { roomAt(it.hour * 60 + it.minute) } else "", Helpers.now.room) { while (Helpers.now.room) { val n = java.time.LocalTime.now(); val m = n.hour * 60 + n.minute; value = roomAt(m); delay(roomLeft(m) * 60_000L - n.second * 1000L + 500) }; value = "" }
             val look = remember(dress.first, bedNow) { GlassLook.decode(dress.first).worn().let { if (bedNow.isNotEmpty() && isRoom(it.home)) it.copy(homeNow = bedNow) else it } }
@@ -300,7 +300,7 @@ class MainActivity : ComponentActivity() {
      * it leads to the Home tab. Android sends it here because this is the launcher.
      */
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
+        super.onNewIntent(intent); if (intent.action == Over.PAGE) { lastTouch = System.currentTimeMillis(); backFromApp = 0L; return }
         if (intent.action == Recents.SHOW || Recents.asked > 0 && android.os.SystemClock.uptimeMillis() - Recents.asked < 2500) { Recents.asked = 0L; lastTouch = System.currentTimeMillis(); backFromApp = 0L; if (Opening.act == Act.NONE) vm.asks.intValue++; return }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) { Recents.home = android.os.SystemClock.uptimeMillis(); lastTouch = System.currentTimeMillis(); 
             val now = android.os.SystemClock.uptimeMillis()
@@ -311,8 +311,8 @@ class MainActivity : ComponentActivity() {
     /** The window still holds the picture from before the screen went dark. It stays unseen until the greeting has been drawn in its place. */
     private fun veil(part: Float) { if (window.attributes.alpha != part) window.attributes = window.attributes.apply { alpha = part } }
     private fun unveil(left: Int) { if (left == 0) veil(1f) else window.decorView.postOnAnimation { unveil(left - 1) } }
-    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; CinematicPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
-    override fun onStop() { CinematicPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
+    override fun onStart() { super.onStart(); Opening.back(this); if (window.attributes.alpha < 1f) { unveil(3); window.decorView.postDelayed({ veil(1f) }, 400) }; Over.home = true; CinematicPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
+    override fun onStop() { Over.home = false; CinematicPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
@@ -407,6 +407,7 @@ class MainActivity : ComponentActivity() {
         val swiped by rememberUpdatedState { left: Boolean -> if (menu.isNotEmpty() || pulling != null) Unit else if (left) openAlerts() else openControls() }
         val pulled by rememberUpdatedState { _: Side -> if (menu.isNotEmpty() || studio) false else { if (sheet.side == null) shoot(); timerOpen = false; true } }
         DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; mayPull = { pulled(it) }; onDispose { edgeSwipe = null; mayPull = null } }
+        LaunchedEffect(Over.want) { val w = Over.want ?: return@LaunchedEffect; Over.want = null; when (w) { "theater" -> { connectPage = "THEATER"; connect = true }; "hub" -> connect = true; "timer" -> timerOpen = true; "search" -> picker = "search"; else -> openSettings(w) } }
         val openPanelNow by rememberUpdatedState(::openSettings)
         val openPanel = remember { { page: String -> openPanelNow(page) } }
         val mine = remember(apps, prefs.entries) { if (prefs.entries.isEmpty()) emptyList() else { val by = apps.associateBy { it.pkg }; entriesOf(prefs.entries).mapNotNull { Entries.asApp(it, by) } } }; val shown = remember(apps, mine, prefs.hidden) { (apps + mine).filter { it.pkg !in prefs.hidden } }

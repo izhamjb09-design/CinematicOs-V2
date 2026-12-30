@@ -31,10 +31,12 @@ data class SysConfig(
     /** Look of the control bar in the Music tab, 0 to 7. */
     val player: Int = 8,
     /** The recent apps of CinematicOS come up instead of the tablet's own. */
-    val recents: Boolean = true
+    val recents: Boolean = true,
+    /** Swipes from the top edge open the panels of CinematicOS over other apps as well. */
+    val away: Boolean = true
 ) {
     fun encode() = listOf("accent" to accent, "radius" to radius, "space" to space, "zoom" to zoom, "motion" to motion.name, "blur" to blur, "edge" to edge, "keys" to bit(edgeKeys),
-        "group" to bit(group), "hide" to hide, "past" to bit(past), "media" to bit(shadeMedia), "muted" to muted.sorted().joinToString(","), "haptic" to bit(haptic), "glow" to bit(coverGlow), "tab" to tabs, "foot" to foot, "bar" to player, "rec" to bit(recents)).joinToString(";") { "${it.first}=${it.second}" }
+        "group" to bit(group), "hide" to hide, "past" to bit(past), "media" to bit(shadeMedia), "muted" to muted.sorted().joinToString(","), "haptic" to bit(haptic), "glow" to bit(coverGlow), "tab" to tabs, "foot" to foot, "bar" to player, "rec" to bit(recents), "away" to bit(away)).joinToString(";") { "${it.first}=${it.second}" }
 
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -45,7 +47,7 @@ data class SysConfig(
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
             return SysConfig(num("accent", d.accent, 0..ACCENTS.size), num("radius", d.radius, 50..150), num("space", d.space, 80..125), num("zoom", d.zoom, 85..120),
                 Moving.entries.find { it.name == v["motion"] } ?: d.motion, num("blur", d.blur, 0..3), num("edge", d.edge, 0..3), on("keys", d.edgeKeys), on("group", d.group), num("hide", d.hide, 0..2),
-                on("past", d.past), on("media", d.shadeMedia), v["muted"].orEmpty().split(",").filter { it.isNotEmpty() }.toSet(), on("haptic", d.haptic), on("glow", d.coverGlow), num("tab", d.tabs, 0..3), num("foot", d.foot, 0..2), (v["bar"]?.toIntOrNull()?.takeIf { it in 0..8 } ?: v["player"]?.toIntOrNull()?.takeIf { it in 1..7 } ?: d.player), on("rec", d.recents))
+                on("past", d.past), on("media", d.shadeMedia), v["muted"].orEmpty().split(",").filter { it.isNotEmpty() }.toSet(), on("haptic", d.haptic), on("glow", d.coverGlow), num("tab", d.tabs, 0..3), num("foot", d.foot, 0..2), (v["bar"]?.toIntOrNull()?.takeIf { it in 0..8 } ?: v["player"]?.toIntOrNull()?.takeIf { it in 1..7 } ?: d.player), on("rec", d.recents), on("away", d.away))
         }
     }
 }

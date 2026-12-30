@@ -16,13 +16,16 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Optional, and only the person can switch it on in Android's settings. Android lets nothing but an accessibility
  * service place something over its status bar. While the launcher is in front, an invisible strip on the top edge
  * takes swipes before the tablet's own panel does. For the moment the tablet's bar appears, a strip with the launcher's own
  * picture, renewed all the time, lies over it, so that nothing of the bar is seen. For the two seconds in which an app opens it may also show the launcher's own water drop over it, when that is
- * switched on. It is told the name of a screen that opens, and looks only for the tablet's list of recent apps, in whose place the launcher's own comes. It cannot read the screen (canRetrieveWindowContent is false) and nothing of it stays in another app.
+ * switched on. In other apps the same strip, 14 dp high, opens the launcher's own panels when the person wants that; see [Over]. It is told the name of a screen that opens, and looks only for the tablet's list of recent apps, in whose place the launcher's own comes. It cannot read the screen (canRetrieveWindowContent is false) and it looks at no other app.
  */
 class EdgeGuard : AccessibilityService() {
     companion object {
@@ -37,7 +40,10 @@ class EdgeGuard : AccessibilityService() {
         /** [firm] is the sensitivity from the settings; 0 leaves the tablet's own bar alone. */
         private var window: java.lang.ref.WeakReference<android.view.Window>? = null
         fun attach(firm: Int, over: android.view.Window, onSwipe: (Boolean) -> Unit) { window = java.lang.ref.WeakReference(over); if (firm == 0) return detach(); level = firm; swipe = onSwipe; service?.show() }
-        fun detach() { swipe = null; window = null; service?.hide() }
+        fun detach() { swipe = null; window = null; service?.rest() }
+        /** Whether the strip also stays in other apps, and how sensitive it is there. */
+        fun away(on: Boolean, firm: Int) { far = on && firm > 0; if (firm > 0) level = firm; if (swipe == null) service?.rest() }
+        private var far = false
         fun cover() { service?.coverBar() }
         val ready get() = service != null
         /** Shows the drop of [Diving] over whatever opens. It lets every touch through and goes by itself. */
@@ -60,7 +66,14 @@ class EdgeGuard : AccessibilityService() {
     private var cover: View? = null
     private val windows get() = getSystemService(WindowManager::class.java)
 
-    override fun onServiceConnected() { service = this; if (swipe != null) show() }
+    override fun onServiceConnected() { service = this; registerReceiver(dark, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) })
+        if (swipe != null) show() else reads.launch { val s = runCatching { SysConfig.decode(applicationContext.store.data.first()[SYS].orEmpty()) }.getOrNull() ?: return@launch; away(s.away, s.edge) } }
+    private val reads = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
+    /** Over the lock of the tablet nothing of the launcher lies at the edge. */
+    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_OFF) hide() else rest() } }
+    private val shut get() = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+    /** The launcher is not in front: the strip stays for the panels over other apps, or goes. */
+    private fun rest() { bare(); if (swipe != null || far && !shut) show() else hide() }
     /** The tablet's launchers and its system bar: nothing else can show the list of recent apps. Names of other screens are passed over. */
     private val shells by lazy { packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0).map { it.activityInfo.packageName }.toSet() + "com.android.systemui" - packageName - "com.android.settings" }
     private var last = 0L
@@ -83,7 +96,7 @@ class EdgeGuard : AccessibilityService() {
         if (home && performGlobalAction(GLOBAL_ACTION_HOME)) handler.postDelayed({ if (Recents.asked > 0) direct() }, 1200) else direct()
     }
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { hide(); service = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { hide(); runCatching { unregisterReceiver(dark) }; reads.cancel(); service = null; return super.onUnbind(intent) }
 
     private fun add(view: View, height: Int, extra: Int) = runCatching {
         windows.addView(view, WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -100,13 +113,17 @@ class EdgeGuard : AccessibilityService() {
         var start = 0f
         var side = 0f
         var done = false
+        var over = false; var lastY = 0f; var pace: android.view.VelocityTracker? = null
         view.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { start = e.rawY; side = e.x; done = false; coverBar() }
+                MotionEvent.ACTION_DOWN -> { start = e.rawY; side = e.x; done = false; over = false; coverBar() }
                 MotionEvent.ACTION_MOVE -> {
                     if (e.rawY - start > 6 * density) coverBar()
-                    if (!done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount)?.let { done = true; swipe?.invoke(it == Side.LEFT) }
+                    if (over) { pace?.addMovement(e); Over.pull((e.rawY - lastY) / density); lastY = e.rawY }
+                    if (!done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount)?.let { done = true; val own = swipe
+                        if (own != null) own(it == Side.LEFT) else if (!shut) { over = true; lastY = e.rawY; pace = android.view.VelocityTracker.obtain().also { p -> p.addMovement(e) }; Over.open(this, it) } }
                 }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (over) { over = false; pace?.computeCurrentVelocity(1000); Over.let((pace?.yVelocity ?: 0f) / density); pace?.recycle(); pace = null }
             }
             true
         }
