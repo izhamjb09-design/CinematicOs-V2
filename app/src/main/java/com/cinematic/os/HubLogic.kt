@@ -69,7 +69,7 @@ fun rate(done: Long, total: Long, millis: Long): Pair<Long, Long>? {
 enum class Link { BLUETOOTH, HDMI, USB, OPTICAL, WIRED, SPEAKER, OTHER }
 
 /** [channels] is the largest count Android reports for the output; 0 means it reports none. */
-data class Output(val link: Link, val name: String, val channels: Int)
+data class Output(val link: Link, val name: String, val channels: Int, /** Names of the formats Android lists for it */ val formats: List<String> = emptyList())
 
 enum class Surround { STEREO_ONLY, REPORTED, NOT_REPORTED }
 

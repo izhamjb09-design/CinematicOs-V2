@@ -175,7 +175,7 @@ fun WallPage(id: String, modifier: Modifier = Modifier, /** Dark also under the 
     if (LocalLook.current.classic) { Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { CompositionLocalProvider(LocalBehind provides null) { content() } }; return }
     val light = !night && MaterialTheme.colorScheme.background.luminance() > .5f; val v = if (night) Color(0x1F15121A) else if (id in DRAWN) Color.Transparent else veil(light); val go = alive() && !night; val lively = LocalLook.current.live == 2
     Box(modifier.fillMaxSize().clipToSize().background(if (night) Color(0xFF564F4B) else MaterialTheme.colorScheme.background)) {
-        val part = LocalLook.current.through / 100f; PaperPicture(id, Modifier.drift(go, if (lively) 46_000 else 92_000)); if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
+        val part = LocalLook.current.through / 100f; Box(Modifier.fillMaxSize().drift(go, if (lively) 46_000 else 92_000)) { PaperPicture(id); if (Ripples.waves.isNotEmpty()) RippleLayer(rememberSharp(id), light) }; if (part < 1f) Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 1f - part))); Box(Modifier.fillMaxSize().background(v)); if (go) Lights(lively, light)
         val sharp = if (LocalLook.current.kind == GlassKind.CLEAR) rememberSharp(id) else null
         CompositionLocalProvider(LocalAir provides false, LocalBehind provides rememberSoft(id, v), LocalSharp provides remember(sharp) { sharp?.let { Behind(it, false) } }) { SheenClock(); content() }
     }

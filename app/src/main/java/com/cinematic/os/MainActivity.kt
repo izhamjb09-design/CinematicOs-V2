@@ -331,12 +331,13 @@ class MainActivity : ComponentActivity() {
     }
     private fun go(app: App) {
         val look = GlassLook.decode(vm.prefs.value.glass)
-        if (Diving.now != null) return; SoundEngine.play(Fx.APP_OPEN)
+        if (Diving.now != null) return; SoundEngine.play(Fx.APP_OPEN); if (app.pkg.startsWith(OWN_ENTRY)) { launch(app); return }
         if (!look.open || still || !vm.visible) { launch(app); return }
         val p = vm.prefs.value; val sort = sortOf(app.real, app.name, p.isGame(app), p.isVideo(app)); val w = window.decorView
         Diving.now = Dive(app, if (pressedAt == Offset.Zero) Offset(w.width / 2f, w.height / 2f) else pressedAt, loads(look.load, sort, app.inner.isNotEmpty()), sort, EdgeGuard.ready) { launch(app) }; EdgeGuard.dive()
     }
     private fun launch(app: App): Boolean {
+        if (app.pkg.startsWith(OWN_ENTRY)) { val e = entriesOf(vm.prefs.value.entries).find { it.key == app.pkg } ?: return false; val ok = Entries.open(this, e, vm.apps.value) { a -> VirtualAppBridge.open(this, a.pkg, a.name) }; if (ok) leave() else { SoundEngine.play(Fx.ERROR); Toast.makeText(this, say("This could not be opened", "Ini tidak dapat dibuka"), Toast.LENGTH_SHORT).show() }; return ok }
         // The app starts first; the list of recent apps is saved once its window is up
         val ok = VirtualAppBridge.open(this, app.pkg, app.name); if (ok) { leave(); window.decorView.postDelayed({ vm.opened(app.pkg); Helpers.opened(this, app.pkg) }, 700) }; return ok
     }
@@ -408,7 +409,7 @@ class MainActivity : ComponentActivity() {
         DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; mayPull = { pulled(it) }; onDispose { edgeSwipe = null; mayPull = null } }
         val openPanelNow by rememberUpdatedState(::openSettings)
         val openPanel = remember { { page: String -> openPanelNow(page) } }
-        val shown = remember(apps, prefs.hidden) { apps.filter { it.pkg !in prefs.hidden } }
+        val mine = remember(apps, prefs.entries) { if (prefs.entries.isEmpty()) emptyList() else { val by = apps.associateBy { it.pkg }; entriesOf(prefs.entries).mapNotNull { Entries.asApp(it, by) } } }; val shown = remember(apps, mine, prefs.hidden) { (apps + mine).filter { it.pkg !in prefs.hidden } }
         // YouTube opens in the app chosen for it. The address waits here while the person chooses.
         var tubeUrl by remember { mutableStateOf<String?>(null) }
         val tubeApp = apps.find { it.pkg == prefs.youtube }
@@ -459,6 +460,9 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(sys.recents) { Recents.take(this@MainActivity, sys.recents) }
         SoundOn(controls, Fx.CONTROL_OPEN, Fx.CONTROL_CLOSE); SoundOn(alerts, Fx.NOTES_OPEN, Fx.NOTES_CLOSE); SoundOn(switcher, Fx.RECENT_OPEN, Fx.RECENT_CLOSE); SoundOn(picker == "search", Fx.DRAWER_OPEN, Fx.DRAWER_CLOSE); SoundOn(gallery.isNotEmpty(), Fx.DIALOG_OPEN, Fx.DIALOG_CLOSE)
         SoundEach(menu, Fx.NAV); SoundEach(tab, Fx.PAGE)
+        // Waves only where a wallpaper of the pages lies behind, and never with reduced motion, in battery saver or on a weak tablet
+        val perfNow = LocalPerf.current; val movesNow = LocalMoves.current; val wavy = (tab == "Normal" || tab == "Apps" || tab == "Gaming") && !perfNow.reducedMotion && !movesNow.still && movesNow.travels && perfNow.level != AnimLevel.LOW && !still
+        SideEffect { Ripples.level = if (wavy) (if (kit.ripple < 0) rippleOf(dressNow) else kit.ripple) / 100f else 0f }
         val pieces = widgets.size to onNormal; val hadPieces = remember { arrayOf(pieces) }; LaunchedEffect(pieces) { val w = hadPieces[0]; hadPieces[0] = pieces; if (w.second == pieces.second && pieces.first > w.first) SoundEngine.play(Fx.PLACE) }
         val asks = vm.asks.intValue; var answered by remember { mutableIntStateOf(0) }
         LaunchedEffect(asks, Opening.act) { if (Opening.act != Act.NONE) return@LaunchedEffect; val early = android.os.SystemClock.uptimeMillis() - Recents.asked < 6000 && Recents.asked > 0; if (asks == answered && !early) return@LaunchedEffect; answered = asks; Recents.asked = 0L
@@ -486,7 +490,7 @@ class MainActivity : ComponentActivity() {
         RestWatcher(perfConfig.auto && perfConfig.idle && Opening.act == Act.NONE) { lastTouch }
         RateKeeper(this@MainActivity); TiltKeeper()
         if (fxSettings) PanelTheme { TouchFxSettings(fxConfig, { vm.setTouch(it.encode()) }) { fxSettings = false } }
-        Box(Modifier.fillMaxSize().hearsTouch().nestedScroll(MotionEngine).holdUp(!switcher) { switcher = true }.watchTouches(fx, fxConfig, effects)
+        Box(Modifier.fillMaxSize().hearsTouch().wakesWater().nestedScroll(MotionEngine).holdUp(!switcher) { switcher = true }.watchTouches(fx, fxConfig, effects)
             .trackTouch(vp.on("depth.on")) { x, y -> touchAt = Offset(x, y) }) {
 
         // One bar at the top on phones and on the Normal Home. The Cinematic Home of a tablet keeps its own signs
@@ -538,7 +542,7 @@ class MainActivity : ComponentActivity() {
         val soft = if (look.classic || paperNow == null) null else if (isRoom(paperNow)) roomSoft(paperNow) else rememberSoft(paperNow, dim); SideEffect { softNow.value = soft }
         CompositionLocalProvider(LocalAppFacts provides facts, LocalSharp provides sharp, LocalBehind provides soft, LocalAir provides (paperNow == null)) { Row(Modifier.fillMaxSize().graphicsLayer { alpha = if (floats) 1f else 1f - sheet.open }.standsBack(!calm).underTop()) {
             if (tab == "Normal") NormalHome(prefs.normal, shown, facts, widgets, prefs.city, widget, vm.homes.intValue, { vm.homeFrom }, saveWidgets, { widget = it }, { a -> groupOf(a.category, prefs.isGame(a), prefs.isVideo(a), a.real in music) },
-                NormalTools({ n -> vm.update(NORMAL) { n.encode() } }, ::open, { tab = "Home" }, { openSettings("main") }, { picker = "search" }, { openControls() }, { openAlerts() }, { a -> deeds(a, prefs) }, { gallery = "all" }, prefs.recent), Modifier.weight(1f))
+                NormalTools({ n -> vm.update(NORMAL) { n.encode() } }, ::open, { tab = "Home" }, { openSettings("main") }, { picker = "search" }, { openControls() }, { openAlerts() }, { a -> deeds(a, prefs) }, { gallery = "all" }, prefs.recent, remember(prefs.works, prefs.normalText) { DeskTools(Works.decode(prefs.works), { n -> val (w, c) = Works.decode(vm.prefs.value.works).to(n, vm.prefs.value.normal); vm.update(WORKS) { w.encode() }; vm.update(NORMAL) { c.encode() } }, { on -> vm.update(NORMAL) { NormalConfig.decode(it).copy(desk = on).encode() } }, if (Entries.windows(this@MainActivity)) ({ a -> if (Entries.window(this@MainActivity, a.pkg, (System.currentTimeMillis() / 1000).toInt())) vm.opened(a.pkg) }) else null) { if (!EdgeGuard.power()) { Toast.makeText(this@MainActivity, say("Needs CinematicOS in Accessibility", "Perlu CinematicOS dalam Kebolehcapaian"), Toast.LENGTH_SHORT).show(); start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } } }), Modifier.weight(1f))
             else Column(Modifier.weight(1f).fillMaxHeight().then(swipeTabs).imePadding().padding(start = 32.dp * (sys.space / 100f), end = 32.dp * (sys.space / 100f))) {
             TopBar(tabs, tab, goTo, { picker = "search" }, sys.edgeKeys, { openAlerts() }, { openControls() }) { openSettings("main") }
             val video = shown.filter(prefs::isVideo)
@@ -720,7 +724,7 @@ class MainActivity : ComponentActivity() {
             } } }, ::open)
             SettingsApp(menu.ifEmpty { lastMenu }, menuFirst, go, { menu = "" }) { page ->
                 when (page) {
-                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "dock" -> DockPage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
+                    "nhome" -> NormalPage(host); "icons" -> IconStudioPage(host); "entries" -> EntriesPage(host); "dock" -> DockPage(host); "ostheme" -> OsThemePage(host); "opening" -> OpeningPage(host); "access" -> AccessPage(host)
                     "studio" -> StudioPage(host, LockConfig.decode(prefs.lock), { leave { studio = true } }) { leave { tab = "Home"; gallery = "all" } }; "appearance" -> AppearancePage(host); "motion" -> MotionPage(host); "wallpapers" -> WallpaperPage(host)
                     "climate" -> ClimatePage { leave { tab = "Home" } }; "lockscreen" -> LockPage(LockConfig.decode(prefs.lock), { n -> vm.update(LOCK) { n.encode() } }) { leave { studio = true } }; "island" -> IslandPage(mods) { n -> vm.update(MODS) { n.encode() } }
                     "helpers" -> HelpersPage(host); "personal" -> PersonalPage(host); "screen" -> ScreenPage(host); "audio" -> AudioPage(host); "alerts" -> AlertsPage(host); "senders" -> SendersPage(host)
@@ -817,7 +821,7 @@ class MainActivity : ComponentActivity() {
     private fun AddButton(label: String, icon: String = "plus", click: () -> Unit) = GlassChip(label, icon = icon, press = click)
 
     /** What the menu of an app offers on the Normal Home. */
-    private fun deeds(app: App, prefs: Prefs) = listOfNotNull(Deed(tr("App details"), "info") { start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ownerOf(app.pkg)}"))) },
+    private fun deeds(app: App, prefs: Prefs) = if (app.pkg.startsWith(OWN_ENTRY)) listOf(Deed(say("Remove", "Padam"), "close", true) { vm.update(ENTRIES) { t -> entriesText(entriesOf(t).filter { it.key != app.pkg }) } }) else listOfNotNull(Deed(tr("App details"), "info") { start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ownerOf(app.pkg)}"))) },
         Deed(if (app.pkg in prefs.hidden) tr("Unhide") else tr("Hide"), "hide") { vm.toggle(HIDDEN, app.pkg) },
         if (!isShortcut(app.pkg) && removable(app.pkg)) Deed(say("Uninstall", "Nyahpasang"), "close", true) { start(Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}"))) } else null)
 

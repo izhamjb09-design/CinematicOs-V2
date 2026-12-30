@@ -12,10 +12,13 @@ data class Kit(
     val dockSize: Int = 100, val dockGap: Int = 100, /** Percent; -1 as the identity has it */ val dockRound: Int = -1, val dockBody: Int = -1, val dockBlur: Boolean = true,
     /** 0 below, 1 left, 2 right; the sides only on a wide screen. */ val side: Int = 0, val most: Int = 8,
     /** Icons of single apps: "sign:name", "file:name", "pack:package/name" or "own". */ val own: Map<String, String> = emptyMap(),
+    /** Numbers of new messages on icons; icons of the dock grow under a sliding finger; all widgets in one place to swipe through. */ val badges: Boolean = true, val grow: Boolean = true, val stack: Boolean = false,
+    /** Columns and rows of the grid, 0 as many as fit. */ val cols: Int = 0, val rows: Int = 0,
+    /** Waves in the wallpaper in percent, -1 as the identity has it. */ val ripple: Int = -1,
     /** Widgets of the Normal Home; null until they are changed here. */ val widgets: String? = null
 ) {
     fun with(pkg: String, value: String?) = copy(own = if (value == null) own - pkg else own + (pkg to value))
-    fun encode(): String = listOf("p" to pack, "t" to tint, "f" to form, "s" to size, "g" to gap, "n" to bit(names), "w" to word, "c" to bit(clock), "ds" to dockSize, "dg" to dockGap, "dr" to dockRound, "db" to dockBody, "dl" to bit(dockBlur), "di" to side, "dm" to most,
+    fun encode(): String = listOf("p" to pack, "t" to tint, "f" to form, "s" to size, "g" to gap, "n" to bit(names), "w" to word, "c" to bit(clock), "ds" to dockSize, "dg" to dockGap, "dr" to dockRound, "db" to dockBody, "dl" to bit(dockBlur), "di" to side, "dm" to most, "b" to bit(badges), "gr" to bit(grow), "sk" to bit(stack), "gc" to cols, "rw" to rows, "rp" to ripple,
         "o" to own.entries.joinToString("|") { hold(it.key) + ">" + hold(it.value) }).let { l -> if (widgets == null) l else l + ("wd" to widgets) }.joinToString("\t") { (k, v) -> k + "=" + if (k == "o") v.toString() else hold(v.toString()) }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
@@ -27,7 +30,7 @@ data class Kit(
             fun num(k: String, other: Int, r: IntRange) = v[k]?.toIntOrNull()?.coerceIn(r) ?: other
             fun on(k: String, other: Boolean) = when (v[k]) { "1" -> true; "0" -> false; else -> other }
             return Kit(v["p"]?.let(::free)?.ifEmpty { null } ?: d.pack, num("t", d.tint, 0..5), num("f", d.form, -1..3), num("s", d.size, 70..130), num("g", d.gap, 60..160), on("n", d.names), num("w", d.word, 80..130), on("c", d.clock), num("ds", d.dockSize, 70..120), num("dg", d.dockGap, 50..180), num("dr", d.dockRound, -1..100), num("db", d.dockBody, -1..100), on("dl", d.dockBlur), num("di", d.side, 0..2), num("dm", d.most, 4..DOCK_MOST),
-                v["o"].orEmpty().split("|").mapNotNull { e -> val p = e.split(">"); if (p.size == 2) free(p[0]) to free(p[1]) else null }.toMap(), v["wd"]?.let(::free)) }
+                v["o"].orEmpty().split("|").mapNotNull { e -> val p = e.split(">"); if (p.size == 2) free(p[0]) to free(p[1]) else null }.toMap(), on("b", d.badges), on("gr", d.grow), on("sk", d.stack), num("gc", d.cols, 0..12), num("rw", d.rows, 0..8), num("rp", d.ripple, -1..150), v["wd"]?.let(::free)) }
     }
 }
 const val THEME_PACK = "theme"
@@ -49,3 +52,6 @@ fun signOf(pkg: String): String? { val p = pkg.lowercase(); if (listOf("com.andr
     return SIGN_WORDS.firstOrNull { (_, words) -> words.any { w -> if (w.startsWith("=")) p == w.drop(1) else p.contains(w) } }?.first }
 private val SIGN_WORDS: List<Pair<String, List<String>>> = listOf("settings" to listOf("=com.android.settings"), "shield" to listOf("systemmanager", "securitycenter"), "phone" to listOf("dialer", "=com.android.phone", "telephone"), "contact" to listOf("contacts"), "chat" to listOf(".mms", "messaging", ".message"), "mail" to listOf("email", ".mail"), "calendar" to listOf("calendar"), "clock" to listOf("deskclock", "clock"), "calc" to listOf("calculator"), "camera" to listOf("camera"), "gallery" to listOf("gallery", "photos"),
     "folder" to listOf("filemanager", "hidisk", "documentsui", "myfiles"), "note" to listOf("notepad", "notes", ".memo"), "mic" to listOf("soundrecorder", "voicenote"), "record" to listOf("screenrecorder"), "weather" to listOf("weather"), "globe" to listOf("browser", "webview"), "compass" to listOf("compass"), "torch" to listOf("flashlight"), "scan" to listOf("scanner"), "heart" to listOf("health"), "bulb" to listOf(".tips"), "bag" to listOf("appmarket"), "map" to listOf("maps", "petalmaps"), "book" to listOf("hwread", ".books", "reader"), "music" to listOf("mediacenter", ".music"), "video" to listOf("himovie", "videoplayer", ".video"), "search" to listOf("quicksearchbox", "hisearch", "globalsearch"), "mirror" to listOf("mirror"), "theme" to listOf("thememanager", ".theme"))
+
+/** The grid as the person wants it, as far as icons of [icon] dp still find room. */
+fun Kit.grid(natural: Fit, w: Float, h: Float, icon: Float): Fit = Fit(if (cols == 0) natural.cols else cols.coerceIn(1, maxOf(1, (w / (icon + 8f)).toInt())), if (rows == 0) natural.rows else rows.coerceIn(1, maxOf(1, (h / (icon + if (names) 28f else 10f)).toInt())))

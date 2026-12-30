@@ -50,6 +50,9 @@ class SetHost(private val vm: LauncherViewModel, val prefs: Prefs, val cc: CcLay
     fun glass(l: GlassLook) = vm.update(GLASS) { l.encode() }
     fun cc(c: CcLayout) = vm.update(CC) { c.encode() }
     fun sound(c: SoundConfig) = vm.update(SOUNDS) { c.encode() }
+    fun entries(l: List<Entry>) = vm.update(ENTRIES) { entriesText(l) }
+    fun works(w: Works) = vm.update(WORKS) { w.encode() }
+    fun work(name: String) { val (w, c) = Works.decode(prefs.works).to(name, prefs.normal); works(w); normal(c) }
     val kit get() = Kits.of(prefs.kits, CinematicThemeEngine.now, prefs.normal)
     fun kit(k: Kit) = CinematicThemeEngine.now.let { s -> vm.update(KITS) { Kits.put(it, s, k) } }
     fun freshKit(which: Skin?) { vm.update(KITS) { if (which == null) "" else Kits.drop(it, which) } }
@@ -485,6 +488,12 @@ fun AboutPage(h: SetHost) {
         SetValue(say("Build number", "Nombor binaan"), info?.longVersionCode?.toString() ?: notAvailable())
         SetValue(say("Installed", "Dipasang"), info?.lastUpdateTime?.let { android.text.format.DateFormat.format("d/M/yyyy HH:mm", it).toString() } ?: notAvailable())
     }
+    SetGroup(say("Update Center", "Pusat Kemas Kini"), SetKind.OWN, say("CinematicOS does not look for updates by itself. The button opens the page of its builds in the browser.", "CinematicOS tidak mencari kemas kini sendiri. Butang ini membuka halaman binaannya dalam pelayar.")) {
+        SetValue(say("New in 2.10", "Baharu dalam 2.10"), say("Four complete Homes, desktop, icon and wallpaper studios, waves in the wallpaper, app pairs, workspaces", "Empat Home lengkap, desktop, studio ikon dan kertas dinding, riak pada kertas dinding, pasangan app, ruang kerja"))
+        PanelRow(say("Open the page of the builds", "Buka halaman binaan"), "github.com") { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/izhamjb09-design/CinematicOs-V2/actions"))) } } }
+    SetGroup(say("Modules", "Modul"), SetKind.OWN, say("Read now.", "Dibaca sekarang.")) { val p = LocalPerf.current; fun on(b: Boolean) = if (b) say("On", "Hidup") else say("Off", "Mati")
+        SetValue(say("Theme engine", "Enjin tema"), CinematicThemeEngine.now.title); SetValue(say("Motion engine", "Enjin gerakan"), if (p.reducedMotion) say("Reduced", "Dikurangkan") else p.level.name.lowercase().replaceFirstChar(Char::uppercase)); SetValue(say("Sound engine", "Enjin bunyi"), on(h.prefs.sound.on)); SetValue(say("Waves in the wallpaper", "Riak kertas dinding"), if (Ripples.level > 0f) "${(Ripples.level * 100).toInt()}%" else on(false))
+        SetValue(say("Windows of free size", "Tetingkap saiz bebas"), if (Entries.windows(context)) say("The tablet has them", "Disokong tablet") else say("Not offered by this tablet", "Tidak disediakan oleh tablet ini")); SetValue(say("Side by side, recent apps, power menu", "Sebelah-menyebelah, app terkini, menu kuasa"), if (EdgeGuard.ready) on(true) else say("Needs Accessibility", "Perlu Kebolehcapaian")) }
     val cards = remember(malay) { deviceCards(context) }
     SetGroup(cards[0].first, SetKind.ANDROID) { cards[0].second.dropLast(1).forEach { SetValue(it.label, it.value) }; cards[1].second.forEach { SetValue(it.label, it.value) }; SetValue(say("System build", "Binaan sistem"), Build.DISPLAY) }
     SetGroup(say("System compatibility", "Keserasian sistem"), SetKind.ANDROID, say("Read from this tablet now.", "Dibaca daripada tablet ini sekarang.")) {

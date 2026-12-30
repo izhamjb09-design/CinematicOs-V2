@@ -27,6 +27,9 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 class EdgeGuard : AccessibilityService() {
     companion object {
         private var service: EdgeGuard? = null
+        /** The tablet's own key for two apps side by side. */
+        fun split() = service?.performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN) == true
+        fun start(i: Intent) { service?.startActivity(i) }
         /** Android's own menu to switch off or start again. False when the service is not allowed. */
         fun power() = service?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) == true
         private var swipe: ((Boolean) -> Unit)? = null

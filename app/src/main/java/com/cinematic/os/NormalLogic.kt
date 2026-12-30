@@ -24,10 +24,12 @@ data class NormalConfig(
     /** Hello on a start of the launcher. */
     val hello: Boolean = false,
     /** The dock was filled once. */
-    val made: Boolean = false
+    val made: Boolean = false,
+    /** With a taskbar and a start menu instead of the dock, on a tablet. */
+    val desk: Boolean = false
 ) {
     fun encode() = listOf("on" to bit(on), "s" to spots.joinToString(",") { s -> if (s.folder) (listOf(s.id, s.name) + s.apps).joinToString("|", transform = ::hold) else hold(s.id) }, "d" to dock.joinToString(",", transform = ::hold), "o" to off.sorted().joinToString(",", transform = ::hold),
-        "c" to bit(clock), "n" to bit(names), "st" to style, "sz" to size, "ds" to dockSize, "h" to bit(hello), "m" to bit(made)).joinToString(";") { "${it.first}=${it.second}" }
+        "c" to bit(clock), "n" to bit(names), "st" to style, "sz" to size, "ds" to dockSize, "h" to bit(hello), "m" to bit(made), "w" to bit(desk)).joinToString(";") { "${it.first}=${it.second}" }
     companion object {
         private fun bit(b: Boolean) = if (b) 1 else 0
         /** The signs that part the text are written as numbers inside a name. */
@@ -38,7 +40,7 @@ data class NormalConfig(
             fun num(k: String, other: Int, r: IntRange) = v[k]?.toIntOrNull()?.coerceIn(r) ?: other
             fun list(k: String) = v[k].orEmpty().split(",").filter { it.isNotEmpty() }
             val spots = list("s").map { row -> val p = row.split("|").map(::free); if (p[0].startsWith(FOLDER)) HomeSpot(p[0], p.getOrElse(1) { "" }, p.drop(2).filter { it.isNotEmpty() }) else HomeSpot(p[0]) }.filter { !it.folder || it.apps.isNotEmpty() }.distinctBy { it.id }
-            return NormalConfig(on("on", d.on), spots, list("d").map(::free).distinct(), list("o").map(::free).toSet(), on("c", d.clock), on("n", d.names), num("st", d.style, 0..5), num("sz", d.size, 80..120), num("ds", d.dockSize, 80..115), on("h", d.hello), on("m", d.made)) }
+            return NormalConfig(on("on", d.on), spots, list("d").map(::free).distinct(), list("o").map(::free).toSet(), on("c", d.clock), on("n", d.names), num("st", d.style, 0..5), num("sz", d.size, 80..120), num("ds", d.dockSize, 80..115), on("h", d.hello), on("m", d.made), on("w", d.desk)) }
     }
 
     private val placed get() = spots.flatMap { if (it.folder) it.apps else listOf(it.id) }.toSet() + dock

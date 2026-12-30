@@ -78,8 +78,16 @@ fun DockPage(h: SetHost) { val k = h.kit; val tall = CinematicThemeEngine.now.le
     SetGroup(CinematicThemeEngine.now.title, SetKind.OWN, say("At the side only on a wide screen. Apps are put into the dock by dragging them there.", "Di tepi hanya pada skrin lebar. App dimasukkan ke dok dengan mengheretnya ke situ.")) {
         PanelChoice(say("Place", "Kedudukan"), listOf(say("Below", "Bawah"), say("Left", "Kiri"), say("Right", "Kanan")), k.side) { h.kit(k.copy(side = it)) }
         SetSlider(say("Icon size", "Saiz ikon"), k.dockSize, 70..120) { h.kit(k.copy(dockSize = it)) }; SetSlider(say("Spacing", "Jarak"), k.dockGap, 50..180) { h.kit(k.copy(dockGap = it)) }
-        PanelChoice(say("At most", "Paling banyak"), (4..DOCK_MOST).map { "$it " + say("icons", "ikon") }, k.most - 4) { h.kit(k.copy(most = it + 4)) } }
+        PanelChoice(say("At most", "Paling banyak"), (4..DOCK_MOST).map { "$it " + say("icons", "ikon") }, k.most - 4) { h.kit(k.copy(most = it + 4)) }; PanelSwitch(say("Icons grow under the finger", "Ikon membesar di bawah jari"), say("While you slide along the dock", "Semasa jari diluncurkan di dok"), k.grow) { h.kit(k.copy(grow = it)) } }
     SetGroup(say("Ground", "Latar dok"), SetKind.OWN) { PanelSwitch(say("As the theme", "Ikut tema"), if (tall) say("No ground", "Tanpa latar") else say("Glass", "Kaca"), k.dockBody < 0) { h.kit(k.copy(dockBody = if (it) -1 else 40, dockRound = if (it) -1 else k.dockRound)) }
         if (k.dockBody >= 0) { SetSlider(say("Strength", "Kepekatan"), k.dockBody, 0..100) { h.kit(k.copy(dockBody = it)) }; PanelSwitch(say("Blur what lies behind", "Kaburkan belakang"), "", k.dockBlur) { h.kit(k.copy(dockBlur = it)) }; SetSlider(say("Corners", "Bucu"), if (k.dockRound < 0) 86 else k.dockRound, 0..100) { h.kit(k.copy(dockRound = it)) } } }
     SetGroup { ResetRow(say("The dock of this theme as at first. Its apps stay", "Dok tema ini seperti asal. Appnya kekal")) { val f = Kit.first(CinematicThemeEngine.now); h.kit(k.copy(side = 0, dockSize = 100, dockGap = 100, dockRound = -1, dockBody = -1, dockBlur = true, most = f.most)) } }
 }
+
+/** The looks of all four themes as a file, to keep or to give to another tablet. */
+@Composable
+internal fun ThemeFile() { val c = LocalContext.current.applicationContext; val scope = rememberCoroutineScope()
+    fun told(ok: Boolean, good: String) { SoundEngine.play(if (ok) Fx.SUCCESS else Fx.ERROR); android.widget.Toast.makeText(c, if (ok) good else say("That file could not be used", "Fail itu tidak dapat digunakan"), android.widget.Toast.LENGTH_SHORT).show() }
+    val out = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u -> if (u != null) scope.launch { told(runCatching { c.writeTheme(u) }.isSuccess, say("Theme saved", "Tema disimpan")) } }
+    val get = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { told(runCatching { c.readTheme(u) }.isSuccess, say("Theme taken over", "Tema digunakan")) } }
+    PanelRow(say("Save the themes as a file", "Eksport tema ke fail"), say("Wallpaper, icons, dock, sounds. Own pictures stay on this tablet", "Kertas dinding, ikon, dok, bunyi. Gambar sendiri kekal di tablet ini")) { runCatching { out.launch("cinematicos-tema.json") } }; PanelRow(say("Take themes from a file", "Import tema dari fail"), "") { runCatching { get.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } } }

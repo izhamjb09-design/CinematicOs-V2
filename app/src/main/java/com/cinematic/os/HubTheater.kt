@@ -29,7 +29,8 @@ private fun linkOf(type: Int) = when (type) {
 
 private fun output(d: AudioDeviceInfo): Output {
     val channels = maxOf(d.channelCounts.maxOrNull() ?: 0, d.channelMasks.maxOfOrNull { Integer.bitCount(it) } ?: 0)
-    return Output(linkOf(d.type), d.productName.toString(), channels)
+    val formats = d.encodings.toList().mapNotNull { when (it) { AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_PCM_FLOAT -> "PCM"; AudioFormat.ENCODING_AC3 -> "Dolby Digital"; AudioFormat.ENCODING_E_AC3 -> "Dolby Digital Plus"; AudioFormat.ENCODING_E_AC3_JOC -> "Dolby Atmos (DD+)"; AudioFormat.ENCODING_AC4 -> "Dolby AC-4"; AudioFormat.ENCODING_DTS -> "DTS"; AudioFormat.ENCODING_DTS_HD -> "DTS-HD"; AudioFormat.ENCODING_DOLBY_TRUEHD -> "Dolby TrueHD"; else -> null } }.distinct()
+    return Output(linkOf(d.type), d.productName.toString(), channels, formats)
 }
 
 /** Outputs Android currently lists, external ones first. */
@@ -128,6 +129,7 @@ fun TheaterScreen(store: HubStore) {
             if (outputs.isEmpty()) Text(say("Android reports no outputs.", "Android tidak melaporkan sebarang output."))
             outputs.forEach { o ->
                 Text("${o.link.name} · ${o.name} · " + if (o.channels > 0) say("${o.channels} channels reported", "${o.channels} saluran dilaporkan") else say("channels not reported", "saluran tidak dilaporkan"))
+                Text(say("Formats: ", "Format: ") + o.formats.joinToString(", ").ifEmpty { say("not reported", "tidak dilaporkan") }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             HorizontalDivider()
             Text(when (surround(main)) {

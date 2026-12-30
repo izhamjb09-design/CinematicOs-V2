@@ -153,6 +153,7 @@ fun OsThemePage(h: SetHost) { val l = LocalLook.current; val t = tintOf(Tone.FOL
         PanelRow(say("Wallpaper of Apps and Settings", "Kertas dinding Apps dan Tetapan"), paper(l.wall)?.name ?: say("Your picture", "Gambar awak")) { h.go("wallpapers") } }
     SetGroup(say("Kept for this theme", "Simpanan tema ini"), SetKind.OWN, say("Wallpaper, icons, dock, widgets of the Normal Home and light or dark are remembered for each theme. Where your apps lie is the same in all.", "Kertas dinding, ikon, dok, widget Home Normal dan cerah atau gelap diingat bagi setiap tema. Kedudukan app sama dalam semua tema.")) {
         PanelRow(say("Icon Studio", "Studio Ikon"), say("Collections, packs, single icons", "Koleksi, pek ikon, ikon satu-satu")) { h.go("icons") }; PanelRow(say("Dock", "Dok"), say("Size, place, ground", "Saiz, kedudukan, latar")) { h.go("dock") }; PanelRow(say("Wallpaper Studio", "Studio Kertas Dinding"), paper(l.wall)?.name ?: say("Your picture", "Gambar awak")) { h.go("wallpapers") }
+        ThemeFile()
         PanelRow("Sound Studio", say("Sounds of this theme", "Bunyi tema ini")) { h.go("sounds") }
         ResetRow(say("${l.skin.title}: wallpaper, icons, dock and widgets as at first", "${l.skin.title}: kertas dinding, ikon, dok dan widget seperti asal")) { h.freshKit(l.skin); h.glass(l.fresh(l.skin)) }
         ResetRow(say("All four themes. Apps, folders and Cinematic Home stay", "Keempat-empat tema. App, folder dan Cinematic Home kekal")) { h.freshKit(null); h.glass(l.fresh(null)) } }
