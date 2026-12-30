@@ -2,9 +2,9 @@ package com.cinematic.os
 
 // How Zane understands a sentence. No network and no language model: lists of words, spelling distance and rules. Pure Kotlin, so it can be checked on its own.
 
-enum class Do { AIR, TIMER, THEME, SCENE, SILENT, SOUND, LIGHT, SONG, ASK_BATTERY, ASK_TIME, ASK_DATE, ASK_SPACE, ASK_AIR, APP, NOTE, NOTES, HOME, TAB, PANEL, WORK, TEACH, ROUTINE, FORGET, TELL, ASK, HELP, SLEEP, YES, NO, LOST }
+enum class ZaneDo { AIR, TIMER, THEME, SCENE, SILENT, SOUND, LIGHT, SONG, ASK_BATTERY, ASK_TIME, ASK_DATE, ASK_SPACE, ASK_AIR, APP, NOTE, NOTES, HOME, TAB, PANEL, WORK, TEACH, ROUTINE, FORGET, TELL, ASK, HELP, SLEEP, YES, NO, LOST }
 /** One thing to do. [to] is a name, [n] an amount to set, [by] a step; [carry] is put before the next sentence when something is still missing. */
-data class Deed(val what: Do, val tell: String = "", val to: String = "", val n: Double? = null, val by: Int = 0, val on: Boolean? = null, val carry: String = "")
+data class Errand(val what: ZaneDo, val tell: String = "", val to: String = "", val n: Double? = null, val by: Int = 0, val on: Boolean? = null, val carry: String = "")
 
 /** What the person taught him: words that stand for others, and what follows on a scene. */
 data class ZaneMind(val words: Map<String, String> = emptyMap(), val routines: Map<String, String> = emptyMap(), /** The person agreed to the tablet's speech recognition */ val ear: Boolean = false, /** Listens for his name while the launcher is in front */ val call: Boolean = false, /** Two fingers held still call him */ val hold: Boolean = true) {
@@ -44,67 +44,67 @@ object ZaneWords {
         return low.entries.firstOrNull { (_, l) -> val n = l.count { it == ' ' } + 1; (0..w.size - n).any { i -> near(w.subList(i, i + n).joinToString(" "), l) } }?.key
             ?: low.entries.filter { (_, l) -> l.split(" ").any { p -> p.length > 3 && w.any { it == p } } }.minByOrNull { it.value.length }?.key }
     private val sum = Regex("^\\D*?(\\d+(?:[.,]\\d+)?)\\s*([+\\-*/])\\s*(\\d+(?:[.,]\\d+)?)\\D*$")
-    private fun reckon(t: String): Deed? { val m = sum.find(t.lowercase().replace(Regex("(?<=\\d)\\s*(x|×|darab|kali)\\s*(?=\\d)"), "*").replace(Regex("\\s(campur|tambah)\\s"), "+").replace(Regex("\\stolak\\s"), "-").replace(Regex("\\sbahagi\\s|÷"), "/")) ?: return null
-        val a = m.groupValues[1].replace(',', '.').toDouble(); val b = m.groupValues[3].replace(',', '.').toDouble(); if (m.groupValues[2] == "/" && b == 0.0) return Deed(Do.TELL, "Tak boleh bahagi dengan sifar"); return Deed(Do.TELL, "Jawapannya " + neat(when (m.groupValues[2]) { "+" -> a + b; "-" -> a - b; "*" -> a * b; else -> a / b })) }
+    private fun reckon(t: String): Errand? { val m = sum.find(t.lowercase().replace(Regex("(?<=\\d)\\s*(x|×|darab|kali)\\s*(?=\\d)"), "*").replace(Regex("\\s(campur|tambah)\\s"), "+").replace(Regex("\\stolak\\s"), "-").replace(Regex("\\sbahagi\\s|÷"), "/")) ?: return null
+        val a = m.groupValues[1].replace(',', '.').toDouble(); val b = m.groupValues[3].replace(',', '.').toDouble(); if (m.groupValues[2] == "/" && b == 0.0) return Errand(ZaneDo.TELL, "Tak boleh bahagi dengan sifar"); return Errand(ZaneDo.TELL, "Jawapannya " + neat(when (m.groupValues[2]) { "+" -> a + b; "-" -> a - b; "*" -> a * b; else -> a / b })) }
     private val name = Regex("^\\s*((hey|hei|hai|hi|oi|weh|eh|ok|okay|wei)\\s+)?(zane|zen|zain|zein|zayn|zan)\\b[\\s,.!?]*", RegexOption.IGNORE_CASE)
     fun called(t: String) = name.containsMatchIn(t)
     fun bare(t: String) = t.replace(name, "").trim()
 
     /** A sentence with "dan" or a comma may hold several orders. It is only taken apart when every part is understood. */
-    fun hear(text: String, names: List<String>, mind: ZaneMind = ZaneMind(), carry: String = ""): List<Deed> { val t = bare(text); if (t.isEmpty()) return listOf(Deed(Do.TELL, "Ya, nak apa?")); val whole = one(if (carry.isEmpty()) t else "$carry $t", names, mind)
-        if (whole.what in setOf(Do.NOTE, Do.TEACH, Do.ROUTINE, Do.FORGET)) return listOf(whole)
+    fun hear(text: String, names: List<String>, mind: ZaneMind = ZaneMind(), carry: String = ""): List<Errand> { val t = bare(text); if (t.isEmpty()) return listOf(Errand(ZaneDo.TELL, "Ya, nak apa?")); val whole = one(if (carry.isEmpty()) t else "$carry $t", names, mind)
+        if (whole.what in setOf(ZaneDo.NOTE, ZaneDo.TEACH, ZaneDo.ROUTINE, ZaneDo.FORGET)) return listOf(whole)
         val parts = t.split(Regex("\\s+(?:dan|lepas tu|pastu|lepastu|then)\\s+|\\s*[,;]\\s+", RegexOption.IGNORE_CASE)).filter { it.isNotBlank() }
-        if (parts.size in 2..4) { val all = parts.map { one(it, names, mind) }; if (all.none { it.what in setOf(Do.ASK, Do.LOST, Do.YES, Do.NO, Do.SLEEP) }) return all }
-        return listOf(if (carry.isNotEmpty() && whole.what in setOf(Do.LOST, Do.ASK)) one(t, names, mind) else whole) }
+        if (parts.size in 2..4) { val all = parts.map { one(it, names, mind) }; if (all.none { it.what in setOf(ZaneDo.ASK, ZaneDo.LOST, ZaneDo.YES, ZaneDo.NO, ZaneDo.SLEEP) }) return all }
+        return listOf(if (carry.isNotEmpty() && whole.what in setOf(ZaneDo.LOST, ZaneDo.ASK)) one(t, names, mind) else whole) }
 
-    private fun one(text: String, names: List<String>, mind: ZaneMind): Deed {
+    private fun one(text: String, names: List<String>, mind: ZaneMind): Errand {
         Regex("^(?:ajar\\s+)?bila\\s+(?:aku|saya|kite|ambe)\\s+(?:kata|sebut|cakap)\\s+[\"“]?(.+?)[\"”]?\\s*,?\\s+(?:buat|maksudnya|maksud)\\s+(.+)$|^ajar\\s+(.+?)\\s+(?:maksudnya|maksud|=|ialah)\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { m -> val g = m.groupValues; val a = split(g[1].ifEmpty { g[3] }).joinToString(" "); val b = g[2].ifEmpty { g[4] }.trim()
-            return if (a.isEmpty() || b.isEmpty()) Deed(Do.ASK, "Cakap macam ni: ajar tido maksudnya mod filem") else Deed(Do.TEACH, "Ok, “$a” maksudnya “$b”", "$a\t$b") }
-        Regex("^bila\\s+(?:mod|suasana|mode)\\s+(\\S+?)\\s*,?\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { m -> val s = find(norm(m.groupValues[1]), scenes) ?: return Deed(Do.ASK, "Suasana mana: Filem, Permainan, Belajar, Produktif, Hiburan atau Harian?"); val then = m.groupValues[2].trim(); val d = one(then, names, mind)
-            return if (d.what in setOf(Do.LOST, Do.ASK, Do.ROUTINE, Do.TEACH, Do.SCENE, Do.YES, Do.NO)) Deed(Do.TELL, "Aku tak faham bahagian “$then”, jadi rutin tak disimpan") else Deed(Do.ROUTINE, "Rutin disimpan: bila ${sceneNames[s]}, $then", "$s\t$then") }
-        Regex("^(?:lupakan|padam|buang)\\s+(?:perkataan\\s+|rutin\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { m -> val a = split(m.groupValues[1]).joinToString(" "); val r = find(norm(a), scenes); if (a in mind.words) return Deed(Do.FORGET, "“$a” dilupakan", "w\t$a"); if (text.contains("rutin", true) && r != null && r in mind.routines) return Deed(Do.FORGET, "Rutin ${sceneNames[r]} dipadam", "r\t$r") }
-        Regex("^(?:tolong\\s+)?(?:catat(?:kan)?|nota|tulis nota)\\s*:?\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { return Deed(Do.NOTE, "Dicatat: " + it.groupValues[1].trim(), it.groupValues[1].trim()) }
+            return if (a.isEmpty() || b.isEmpty()) Errand(ZaneDo.ASK, "Cakap macam ni: ajar tido maksudnya mod filem") else Errand(ZaneDo.TEACH, "Ok, “$a” maksudnya “$b”", "$a\t$b") }
+        Regex("^bila\\s+(?:mod|suasana|mode)\\s+(\\S+?)\\s*,?\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { m -> val s = find(norm(m.groupValues[1]), scenes) ?: return Errand(ZaneDo.ASK, "Suasana mana: Filem, Permainan, Belajar, Produktif, Hiburan atau Harian?"); val then = m.groupValues[2].trim(); val d = one(then, names, mind)
+            return if (d.what in setOf(ZaneDo.LOST, ZaneDo.ASK, ZaneDo.ROUTINE, ZaneDo.TEACH, ZaneDo.SCENE, ZaneDo.YES, ZaneDo.NO)) Errand(ZaneDo.TELL, "Aku tak faham bahagian “$then”, jadi rutin tak disimpan") else Errand(ZaneDo.ROUTINE, "Rutin disimpan: bila ${sceneNames[s]}, $then", "$s\t$then") }
+        Regex("^(?:lupakan|padam|buang)\\s+(?:perkataan\\s+|rutin\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { m -> val a = split(m.groupValues[1]).joinToString(" "); val r = find(norm(a), scenes); if (a in mind.words) return Errand(ZaneDo.FORGET, "“$a” dilupakan", "w\t$a"); if (text.contains("rutin", true) && r != null && r in mind.routines) return Errand(ZaneDo.FORGET, "Rutin ${sceneNames[r]} dipadam", "r\t$r") }
+        Regex("^(?:tolong\\s+)?(?:catat(?:kan)?|nota|tulis nota)\\s*:?\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.let { return Errand(ZaneDo.NOTE, "Dicatat: " + it.groupValues[1].trim(), it.groupValues[1].trim()) }
         reckon(text)?.let { return it }
-        if (Regex("^(?:(?:baca|tunjuk|buka|apa)\\s+)?nota(?:\\s+(?:aku|saya))?$", RegexOption.IGNORE_CASE).matches(text.trim())) return Deed(Do.NOTES)
-        val w = norm(text, mind.words); if (w.isEmpty()) return Deed(Do.LOST); fun has(vararg a: String) = a.any { it in w }
+        if (Regex("^(?:(?:baca|tunjuk|buka|apa)\\s+)?nota(?:\\s+(?:aku|saya))?$", RegexOption.IGNORE_CASE).matches(text.trim())) return Errand(ZaneDo.NOTES)
+        val w = norm(text, mind.words); if (w.isEmpty()) return Errand(ZaneDo.LOST); fun has(vararg a: String) = a.any { it in w }
         val n = number(w)
-        val saying = split(text).joinToString(" "); if (saying in setOf("tidur", "pergi tidur", "terima kasih", "tq", "thanks", "bye", "dah", "takpe", "takde apa", "tido", "gi tido")) return Deed(Do.SLEEP, "Ok")
-        if (w.size <= 3 && has("ya") && w.all { it in setOf("ya", "la", "lah", "buat", "jalan", "hidup") }) return Deed(Do.YES); if (w.size <= 2 && has("tidak", "batal", "jangan") && !has("pemasa")) return Deed(Do.NO)
-        if (saying in setOf("hai", "hi", "hello", "helo", "assalamualaikum", "salam")) return Deed(Do.TELL, if (saying.endsWith("alaikum") || saying == "salam") "Waalaikumussalam. Nak apa?" else "Hai. Nak apa?")
-        if (has("bantuan", "tolong", "help") && w.size == 1 || has("apa") && has("ya", "pandai") && w.size <= 6) return Deed(Do.HELP)
+        val saying = split(text).joinToString(" "); if (saying in setOf("tidur", "pergi tidur", "terima kasih", "tq", "thanks", "bye", "dah", "takpe", "takde apa", "tido", "gi tido")) return Errand(ZaneDo.SLEEP, "Ok")
+        if (w.size <= 3 && has("ya") && w.all { it in setOf("ya", "la", "lah", "buat", "jalan", "hidup") }) return Errand(ZaneDo.YES); if (w.size <= 2 && has("tidak", "batal", "jangan") && !has("pemasa")) return Errand(ZaneDo.NO)
+        if (saying in setOf("hai", "hi", "hello", "helo", "assalamualaikum", "salam")) return Errand(ZaneDo.TELL, if (saying.endsWith("alaikum") || saying == "salam") "Waalaikumussalam. Nak apa?" else "Hai. Nak apa?")
+        if (has("bantuan", "tolong", "help") && w.size == 1 || has("apa") && has("ya", "pandai") && w.size <= 6) return Errand(ZaneDo.HELP)
         val off = has("tutup", "henti", "batal"); val feels = has("sejuk", "panas") && !has("video")
         // Aircond
-        if (has("aircond", "suhu") || feels) { if (has("berapa") || has("status")) return Deed(Do.ASK_AIR)
-            if (off) return Deed(Do.AIR, on = false)
-            if (has("kipas", "fan")) return Deed(Do.AIR, to = if (has("laju", "kuat", "naik", "max")) "fan:HIGH" else if (has("perlahan", "turun", "senyap")) "fan:LOW" else if (has("sederhana")) "fan:MID" else "fan:AUTO")
-            if (has("mod")) { val m = if (has("kering", "dry")) "DRY" else if (has("kipas", "fan")) "FAN" else if (has("auto")) "AUTO" else if (has("cool", "sejuk")) "COOL" else ""; if (m.isNotEmpty()) return Deed(Do.AIR, to = "mode:$m") }
-            if (n != null && n > 9) return Deed(Do.AIR, n = n); val step = n?.toInt()?.coerceIn(1, 5) ?: 1
-            if (has("aircond", "suhu")) { if (has("naik", "panas")) return Deed(Do.AIR, by = step); if (has("turun", "sejuk")) return Deed(Do.AIR, by = -step) }
-            else { if (has("naik")) return Deed(Do.AIR, by = step); if (has("turun")) return Deed(Do.AIR, by = -step); if (has("kurang") || has("tidak")) return Deed(Do.AIR, by = if (has("panas")) step else -step); if (has("lagi") && has("sejuk")) return Deed(Do.AIR, by = -step); return Deed(Do.AIR, by = if (has("panas")) -step else step) }
-            if (has("hidup", "pasang", "buka")) return Deed(Do.AIR, on = true); return Deed(Do.ASK, "Nak hidupkan, tutup, atau tukar suhu aircond?", carry = "aircond") }
-        if (has("kipas") && !has("buka")) return Deed(Do.AIR, to = if (has("laju", "kuat", "naik")) "fan:HIGH" else if (has("perlahan", "turun")) "fan:LOW" else "fan:AUTO")
+        if (has("aircond", "suhu") || feels) { if (has("berapa") || has("status")) return Errand(ZaneDo.ASK_AIR)
+            if (off) return Errand(ZaneDo.AIR, on = false)
+            if (has("kipas", "fan")) return Errand(ZaneDo.AIR, to = if (has("laju", "kuat", "naik", "max")) "fan:HIGH" else if (has("perlahan", "turun", "senyap")) "fan:LOW" else if (has("sederhana")) "fan:MID" else "fan:AUTO")
+            if (has("mod")) { val m = if (has("kering", "dry")) "DRY" else if (has("kipas", "fan")) "FAN" else if (has("auto")) "AUTO" else if (has("cool", "sejuk")) "COOL" else ""; if (m.isNotEmpty()) return Errand(ZaneDo.AIR, to = "mode:$m") }
+            if (n != null && n > 9) return Errand(ZaneDo.AIR, n = n); val step = n?.toInt()?.coerceIn(1, 5) ?: 1
+            if (has("aircond", "suhu")) { if (has("naik", "panas")) return Errand(ZaneDo.AIR, by = step); if (has("turun", "sejuk")) return Errand(ZaneDo.AIR, by = -step) }
+            else { if (has("naik")) return Errand(ZaneDo.AIR, by = step); if (has("turun")) return Errand(ZaneDo.AIR, by = -step); if (has("kurang") || has("tidak")) return Errand(ZaneDo.AIR, by = if (has("panas")) step else -step); if (has("lagi") && has("sejuk")) return Errand(ZaneDo.AIR, by = -step); return Errand(ZaneDo.AIR, by = if (has("panas")) -step else step) }
+            if (has("hidup", "pasang", "buka")) return Errand(ZaneDo.AIR, on = true); return Errand(ZaneDo.ASK, "Nak hidupkan, tutup, atau tukar suhu aircond?", carry = "aircond") }
+        if (has("kipas") && !has("buka")) return Errand(ZaneDo.AIR, to = if (has("laju", "kuat", "naik")) "fan:HIGH" else if (has("perlahan", "turun")) "fan:LOW" else "fan:AUTO")
         // Timer
-        if (has("pemasa") || has("minit", "saat", "seminit", "sejam") && !has("lagu") || has("jam") && n != null && has("pasang")) { if (off) return Deed(Do.TIMER, "Pemasa dihentikan", n = 0.0); if (n == null || n <= 0) return Deed(Do.ASK, "Berapa minit?", carry = "pemasa")
-            val unit = if (has("jam", "sejam")) "jam" else if (has("saat")) "saat" else "minit"; val s = n * (if (unit == "jam") 3600 else if (unit == "saat") 1 else 60); if (s > 86_400) return Deed(Do.TELL, "Paling lama 24 jam"); return Deed(Do.TIMER, "Pemasa ${if (n == .5) "setengah" else neat(n)} $unit bermula", n = s) }
-        if (has("tema")) { val t = find(w, themes); return if (t != null) Deed(Do.THEME, to = t) else Deed(Do.ASK, "Tema mana: Original, One UI, Nothing atau iOS?", carry = "tema") }
-        if (has("senyap")) return Deed(Do.SILENT, on = !off && !has("tidak"))
-        if (has("mod") || has("tukar") && find(w, scenes) != null && !has("tab")) { val s = find(w, scenes); return if (s != null) Deed(Do.SCENE, to = s) else Deed(Do.ASK, "Suasana mana: Filem, Permainan, Belajar, Produktif, Hiburan atau Harian?", carry = "mod") }
+        if (has("pemasa") || has("minit", "saat", "seminit", "sejam") && !has("lagu") || has("jam") && n != null && has("pasang")) { if (off) return Errand(ZaneDo.TIMER, "Pemasa dihentikan", n = 0.0); if (n == null || n <= 0) return Errand(ZaneDo.ASK, "Berapa minit?", carry = "pemasa")
+            val unit = if (has("jam", "sejam")) "jam" else if (has("saat")) "saat" else "minit"; val s = n * (if (unit == "jam") 3600 else if (unit == "saat") 1 else 60); if (s > 86_400) return Errand(ZaneDo.TELL, "Paling lama 24 jam"); return Errand(ZaneDo.TIMER, "Pemasa ${if (n == .5) "setengah" else neat(n)} $unit bermula", n = s) }
+        if (has("tema")) { val t = find(w, themes); return if (t != null) Errand(ZaneDo.THEME, to = t) else Errand(ZaneDo.ASK, "Tema mana: Original, One UI, Nothing atau iOS?", carry = "tema") }
+        if (has("senyap")) return Errand(ZaneDo.SILENT, on = !off && !has("tidak"))
+        if (has("mod") || has("tukar") && find(w, scenes) != null && !has("tab")) { val s = find(w, scenes); return if (s != null) Errand(ZaneDo.SCENE, to = s) else Errand(ZaneDo.ASK, "Suasana mana: Filem, Permainan, Belajar, Produktif, Hiburan atau Harian?", carry = "mod") }
         // Places in the launcher
-        if (has("desktop", "destop")) return Deed(Do.HOME, "Desktop", "desk"); if (has("home", "utama") && has("normal", "cinematic", "aircond")) return Deed(Do.HOME, if (has("normal")) "Home Normal" else "Cinematic Home", if (has("normal")) "normal" else "cinematic")
-        if (has("tab")) { val t = find(w, tabs); return if (t != null) Deed(Do.TAB, to = t) else Deed(Do.ASK, "Tab mana: Utama, Filem, Kids, Muzik, Permainan atau Aplikasi?", carry = "tab") }
-        if (has("ruang") && !has("kosong")) { val i = w.indexOf("ruang"); val to = w.drop(i + 1).filter { it != "kerja" || w.size - i <= 2 }.joinToString(" "); return if (to.isEmpty() || to == "kerja") Deed(Do.ASK, "Ruang kerja yang mana?", carry = "ruang") else Deed(Do.WORK, to = to) }
-        if (has("notifikasi", "mesej") && !off) return Deed(Do.PANEL, "Notifikasi", "notes"); if (has("control", "kawalan") && !off) return Deed(Do.PANEL, "Control Center", "controls"); if (has("terkini")) return Deed(Do.PANEL, "App terkini", "recents")
-        if (has("suara")) { if (n != null) return Deed(Do.SOUND, n = n.coerceIn(0.0, 100.0)); if (has("naik", "kuat")) return Deed(Do.SOUND, by = 10); if (has("turun", "perlahan")) return Deed(Do.SOUND, by = -10); if (off) return Deed(Do.SOUND, n = 0.0); return Deed(Do.ASK, "Suara nak berapa peratus?", carry = "suara") }
-        if (has("cahaya", "cerah", "gelap")) { if (n != null) return Deed(Do.LIGHT, n = n.coerceIn(1.0, 100.0)); if (has("gelap") && !has("naik")) return Deed(Do.LIGHT, by = if (has("cahaya") && !has("turun")) -15 else if (has("sangat", "terlalu")) 15 else -15); if (has("turun")) return Deed(Do.LIGHT, by = -15); if (has("cerah") && has("sangat", "terlalu")) return Deed(Do.LIGHT, by = -15); if (has("naik", "cerah")) return Deed(Do.LIGHT, by = 15); return Deed(Do.ASK, "Kecerahan nak berapa peratus?", carry = "cahaya") }
-        if (text.trim().lowercase().let { it.startsWith("gelapkan") || it.startsWith("cerahkan") }) return Deed(Do.LIGHT, by = if (text.trim().startsWith("g", true)) -15 else 15)
-        if (has("perlahan") && w.size <= 2) return Deed(Do.SOUND, by = -10); if (has("kuat") && w.size <= 2) return Deed(Do.SOUND, by = 10)
-        if (has("seterusnya")) return Deed(Do.SONG, "Lagu seterusnya", "next"); if (has("sebelum", "previous")) return Deed(Do.SONG, "Lagu sebelum", "prev")
-        if (has("bateri") && !has("buka")) return Deed(Do.ASK_BATTERY); if (has("storan") || has("ruang") && has("kosong")) return Deed(Do.ASK_SPACE)
-        if (has("pukul") || has("jam") && has("berapa")) return Deed(Do.ASK_TIME); if (has("tarikh") || has("hari") && has("ini", "berapa", "apa", "ni")) return Deed(Do.ASK_DATE)
-        if (has("nak", "jom") && has("tengok", "main", "belajar", "kerja")) { val s = find(w, scenes); if (s != null && app(w, names) == null) return Deed(Do.SCENE, to = s) }
-        if (has("lagu") && (off || has("sambung", "main", "pasang")) || off && w.size == 1 || has("sambung") && w.size == 1) return if (off) Deed(Do.SONG, "Lagu dijeda", "pause") else Deed(Do.SONG, "Lagu dimainkan", "play")
-        if (off) return Deed(Do.TELL, "Aku tak boleh tutup app lain. Android tak benarkan launcher buat begitu")
-        val a = app(w.filter { it !in setOf("buka", "pergi", "nak", "tolong", "app", "main", "aku", "kau", "ke", "tengok") }, names); if (a != null && (has("buka", "pergi", "nak", "tengok", "main", "cari") || w.size <= 3)) return Deed(Do.APP, to = a)
-        if (has("tetapan")) return Deed(Do.PANEL, "Tetapan", "settings"); if (has("lagu") && has("buka", "pergi")) return Deed(Do.TAB, to = "Music")
-        if (has("buka")) return Deed(Do.TELL, "App tu tak dijumpai dalam tablet"); return Deed(Do.LOST) }
+        if (has("desktop", "destop")) return Errand(ZaneDo.HOME, "Desktop", "desk"); if (has("home", "utama") && has("normal", "cinematic", "aircond")) return Errand(ZaneDo.HOME, if (has("normal")) "Home Normal" else "Cinematic Home", if (has("normal")) "normal" else "cinematic")
+        if (has("tab")) { val t = find(w, tabs); return if (t != null) Errand(ZaneDo.TAB, to = t) else Errand(ZaneDo.ASK, "Tab mana: Utama, Filem, Kids, Muzik, Permainan atau Aplikasi?", carry = "tab") }
+        if (has("ruang") && !has("kosong")) { val i = w.indexOf("ruang"); val to = w.drop(i + 1).filter { it != "kerja" || w.size - i <= 2 }.joinToString(" "); return if (to.isEmpty() || to == "kerja") Errand(ZaneDo.ASK, "Ruang kerja yang mana?", carry = "ruang") else Errand(ZaneDo.WORK, to = to) }
+        if (has("notifikasi", "mesej") && !off) return Errand(ZaneDo.PANEL, "Notifikasi", "notes"); if (has("control", "kawalan") && !off) return Errand(ZaneDo.PANEL, "Control Center", "controls"); if (has("terkini")) return Errand(ZaneDo.PANEL, "App terkini", "recents")
+        if (has("suara")) { if (n != null) return Errand(ZaneDo.SOUND, n = n.coerceIn(0.0, 100.0)); if (has("naik", "kuat")) return Errand(ZaneDo.SOUND, by = 10); if (has("turun", "perlahan")) return Errand(ZaneDo.SOUND, by = -10); if (off) return Errand(ZaneDo.SOUND, n = 0.0); return Errand(ZaneDo.ASK, "Suara nak berapa peratus?", carry = "suara") }
+        if (has("cahaya", "cerah", "gelap")) { if (n != null) return Errand(ZaneDo.LIGHT, n = n.coerceIn(1.0, 100.0)); if (has("gelap") && !has("naik")) return Errand(ZaneDo.LIGHT, by = if (has("cahaya") && !has("turun")) -15 else if (has("sangat", "terlalu")) 15 else -15); if (has("turun")) return Errand(ZaneDo.LIGHT, by = -15); if (has("cerah") && has("sangat", "terlalu")) return Errand(ZaneDo.LIGHT, by = -15); if (has("naik", "cerah")) return Errand(ZaneDo.LIGHT, by = 15); return Errand(ZaneDo.ASK, "Kecerahan nak berapa peratus?", carry = "cahaya") }
+        if (text.trim().lowercase().let { it.startsWith("gelapkan") || it.startsWith("cerahkan") }) return Errand(ZaneDo.LIGHT, by = if (text.trim().startsWith("g", true)) -15 else 15)
+        if (has("perlahan") && w.size <= 2) return Errand(ZaneDo.SOUND, by = -10); if (has("kuat") && w.size <= 2) return Errand(ZaneDo.SOUND, by = 10)
+        if (has("seterusnya")) return Errand(ZaneDo.SONG, "Lagu seterusnya", "next"); if (has("sebelum", "previous")) return Errand(ZaneDo.SONG, "Lagu sebelum", "prev")
+        if (has("bateri") && !has("buka")) return Errand(ZaneDo.ASK_BATTERY); if (has("storan") || has("ruang") && has("kosong")) return Errand(ZaneDo.ASK_SPACE)
+        if (has("pukul") || has("jam") && has("berapa")) return Errand(ZaneDo.ASK_TIME); if (has("tarikh") || has("hari") && has("ini", "berapa", "apa", "ni")) return Errand(ZaneDo.ASK_DATE)
+        if (has("nak", "jom") && has("tengok", "main", "belajar", "kerja")) { val s = find(w, scenes); if (s != null && app(w, names) == null) return Errand(ZaneDo.SCENE, to = s) }
+        if (has("lagu") && (off || has("sambung", "main", "pasang")) || off && w.size == 1 || has("sambung") && w.size == 1) return if (off) Errand(ZaneDo.SONG, "Lagu dijeda", "pause") else Errand(ZaneDo.SONG, "Lagu dimainkan", "play")
+        if (off) return Errand(ZaneDo.TELL, "Aku tak boleh tutup app lain. Android tak benarkan launcher buat begitu")
+        val a = app(w.filter { it !in setOf("buka", "pergi", "nak", "tolong", "app", "main", "aku", "kau", "ke", "tengok") }, names); if (a != null && (has("buka", "pergi", "nak", "tengok", "main", "cari") || w.size <= 3)) return Errand(ZaneDo.APP, to = a)
+        if (has("tetapan")) return Errand(ZaneDo.PANEL, "Tetapan", "settings"); if (has("lagu") && has("buka", "pergi")) return Errand(ZaneDo.TAB, to = "Music")
+        if (has("buka")) return Errand(ZaneDo.TELL, "App tu tak dijumpai dalam tablet"); return Errand(ZaneDo.LOST) }
 }

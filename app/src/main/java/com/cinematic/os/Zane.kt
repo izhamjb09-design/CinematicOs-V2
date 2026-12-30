@@ -60,7 +60,7 @@ object Zane {
     /** The last order was for the aircond, so what its service reports is shown. */
     var air by mutableStateOf(false)
     var turn by mutableIntStateOf(0)
-    var carry = ""; var sure: Deed? = null
+    var carry = ""; var sure: Errand? = null
     /** A scene that was just put on, for what the person asked to follow on it. */
     var due by mutableStateOf<String?>(null)
     /** Spoken together with his name. */
@@ -75,8 +75,8 @@ class ZaneHands(val c: Activity, val apps: List<App>, val mind: ZaneMind, val ke
     private fun ask(action: String) = runCatching { c.startActivity(Intent(action, if (action == Settings.ACTION_MANAGE_WRITE_SETTINGS) android.net.Uri.parse("package:" + c.packageName) else null)) }
 
     /** Does all of [deeds] and says what really happened. */
-    fun run(deeds: List<Deed>): String = deeds.map(::one).filter { it.isNotEmpty() }.joinToString(". ")
-    private fun air(d: Deed): String { Zane.air = true; val s = Climate.state; if (s.lock) return "Kunci kanak-kanak aircond hidup, jadi aku tak ubah"
+    fun run(deeds: List<Errand>): String = deeds.map(::one).filter { it.isNotEmpty() }.joinToString(". ")
+    private fun air(d: Errand): String { Zane.air = true; val s = Climate.state; if (s.lock) return "Kunci kanak-kanak aircond hidup, jadi aku tak ubah"
         if (d.on == false) { if (!s.on) return "Aircond memang dah tutup"; Climate.change(c, s.power()); return "Aircond ditutup" + sent() }
         if (d.on == true && s.on) return "Aircond memang dah hidup, ${s.degrees}°"
         if (!s.on && (d.by != 0 || d.to.startsWith("fan") || d.to.startsWith("mode"))) { Zane.sure = d.copy(on = true); return "Aircond tengah tutup. Nak hidupkan?" }
@@ -89,44 +89,44 @@ class ZaneHands(val c: Activity, val apps: List<App>, val mind: ZaneMind, val ke
         return when { d.to.startsWith("mode") -> "Aircond mod ${modeName(to.mode)}"; d.to.startsWith("fan") -> "Kipas aircond ${to.fan.label}"; d.n != null || d.by != 0 -> "Aircond ${to.degrees}°"; else -> "Aircond dihidupkan, ${to.degrees}°" } + sent() }
     /** Only the service of the aircond can say that it arrived; that shows in the line below. */
     private fun sent() = if (ClimateLink.linked) "" else ", di skrin sahaja. Aircond sebenar belum disambung"
-    private fun one(d: Deed): String = when (d.what) {
-        Do.AIR -> air(d)
-        Do.ASK_AIR -> { Zane.air = true; val s = Climate.state; (if (s.on) "Aircond ${s.degrees}°, mod ${modeName(s.mode)}" else "Aircond tutup") + (if (s.roomNow != AcState.NONE) ". Bilik ${s.roomNow}°" else "") + if (ClimateLink.linked) "" else ". Ini tetapan di skrin, aircond sebenar belum disambung" }
-        Do.TIMER -> { val ms = ((d.n ?: 0.0) * 1000).toLong(); if (ms <= 0) { if (ToolClock.timerEnd > 0) { ToolClock.timerEnd = 0; d.tell } else "Tiada pemasa sedang jalan" } else { ToolClock.timerLeft = ms; ToolClock.timerEnd = SystemClock.elapsedRealtime() + ms; d.tell } }
-        Do.THEME -> { val s = Skin.of(d.to); theme(s); "Tema ${s.title}" }
-        Do.SCENE -> { val s = Ambience.of(d.to); if (SceneDoor.now != s) SceneDoor.go(s); "Suasana ${ZaneWords.sceneNames[d.to]}" }
-        Do.SILENT -> { if (!c.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) { ask(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS); "Android perlu izin dulu. Benarkan CinematicOS, kemudian cuba lagi" }
+    private fun one(d: Errand): String = when (d.what) {
+        ZaneDo.AIR -> air(d)
+        ZaneDo.ASK_AIR -> { Zane.air = true; val s = Climate.state; (if (s.on) "Aircond ${s.degrees}°, mod ${modeName(s.mode)}" else "Aircond tutup") + (if (s.roomNow != AcState.NONE) ". Bilik ${s.roomNow}°" else "") + if (ClimateLink.linked) "" else ". Ini tetapan di skrin, aircond sebenar belum disambung" }
+        ZaneDo.TIMER -> { val ms = ((d.n ?: 0.0) * 1000).toLong(); if (ms <= 0) { if (ToolClock.timerEnd > 0) { ToolClock.timerEnd = 0; d.tell } else "Tiada pemasa sedang jalan" } else { ToolClock.timerLeft = ms; ToolClock.timerEnd = SystemClock.elapsedRealtime() + ms; d.tell } }
+        ZaneDo.THEME -> { val s = Skin.of(d.to); theme(s); "Tema ${s.title}" }
+        ZaneDo.SCENE -> { val s = Ambience.of(d.to); if (SceneDoor.now != s) SceneDoor.go(s); "Suasana ${ZaneWords.sceneNames[d.to]}" }
+        ZaneDo.SILENT -> { if (!c.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) { ask(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS); "Android perlu izin dulu. Benarkan CinematicOS, kemudian cuba lagi" }
             else { val want = if (d.on != false) AudioManager.RINGER_MODE_SILENT else AudioManager.RINGER_MODE_NORMAL; runCatching { audio.ringerMode = want }; if (audio.ringerMode == want) (if (d.on != false) "Mod senyap hidup" else "Mod senyap ditutup") else "Tablet tak benarkan tukar mod senyap" } }
-        Do.SOUND -> { val a = audio; val top = a.getStreamMaxVolume(AudioManager.STREAM_MUSIC); if (a.isVolumeFixed) "Output ini kelantangannya tetap" else { val was = a.getStreamVolume(AudioManager.STREAM_MUSIC); val step = (top * kotlin.math.abs(d.by) / 100f).roundToInt().coerceAtLeast(1)
+        ZaneDo.SOUND -> { val a = audio; val top = a.getStreamMaxVolume(AudioManager.STREAM_MUSIC); if (a.isVolumeFixed) "Output ini kelantangannya tetap" else { val was = a.getStreamVolume(AudioManager.STREAM_MUSIC); val step = (top * kotlin.math.abs(d.by) / 100f).roundToInt().coerceAtLeast(1)
             val to = (d.n?.let { (top * it / 100).roundToInt() } ?: (was + if (d.by > 0) step else -step)).coerceIn(0, top); runCatching { if (to > 0 && a.isStreamMute(AudioManager.STREAM_MUSIC)) a.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0); a.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0) }
             "Suara media ${a.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / top.coerceAtLeast(1)}%" } }
-        Do.LIGHT -> { val r = c.contentResolver; val whole = Settings.System.canWrite(c); val own = c.window.attributes.screenBrightness; val was = if (!whole && own >= 0) own else Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f; val to = (d.n?.let { it.toFloat() / 100 } ?: (was + d.by / 100f)).coerceIn(.02f, 1f)
+        ZaneDo.LIGHT -> { val r = c.contentResolver; val whole = Settings.System.canWrite(c); val own = c.window.attributes.screenBrightness; val was = if (!whole && own >= 0) own else Settings.System.getInt(r, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f; val to = (d.n?.let { it.toFloat() / 100 } ?: (was + d.by / 100f)).coerceIn(.02f, 1f)
             if (whole) { runCatching { Settings.System.putInt(r, Settings.System.SCREEN_BRIGHTNESS_MODE, 0); Settings.System.putInt(r, Settings.System.SCREEN_BRIGHTNESS, (to * 255).roundToInt().coerceAtLeast(1)) }; "Kecerahan ${(to * 100).roundToInt()}%" } else { c.window.attributes = c.window.attributes.apply { screenBrightness = to }; "Kecerahan ${(to * 100).roundToInt()}%, dalam CinematicOS sahaja" } }
-        Do.SONG -> { val p = musicSessions(c)?.firstOrNull(); if (p == null) "Tiada lagu sedang terbuka" else { when (d.to) { "next" -> p.transportControls.skipToNext(); "prev" -> p.transportControls.skipToPrevious(); "pause" -> MusicWake.pause(p); else -> MusicWake.play(c, p, null) }; d.tell } }
-        Do.ASK_BATTERY -> battery(c).let { b -> if (b.percent == null) "Tablet tak beritahu bateri" else "Bateri ${b.percent}%" + if (b.charging == true) ", sedang mengecas" else "" }
-        Do.ASK_TIME -> java.time.LocalTime.now().let { "Pukul %d:%02d %s".format(java.util.Locale.ROOT, if (it.hour % 12 == 0) 12 else it.hour % 12, it.minute, if (it.hour < 12) "pagi" else if (it.hour < 14) "tengah hari" else if (it.hour < 19) "petang" else "malam") }
-        Do.ASK_DATE -> java.time.LocalDate.now().let { listOf("Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad")[it.dayOfWeek.value - 1] + ", ${it.dayOfMonth} " + listOf("Januari", "Februari", "Mac", "April", "Mei", "Jun", "Julai", "Ogos", "September", "Oktober", "November", "Disember")[it.monthValue - 1] + " ${it.year}" }
-        Do.ASK_SPACE -> internalSpace(c).let { "Kosong ${formatBytes(it.free)} daripada ${formatBytes(it.total)}" }
-        Do.APP -> apps.find { it.name == d.to }?.let { open(it); "Membuka ${it.name}" } ?: "App tu tak dijumpai dalam tablet"
-        Do.NOTE -> { note(d.to); d.tell }
-        Do.NOTES -> notes().takeLast(3).reversed().let { if (it.isEmpty()) "Belum ada nota" else it.joinToString("\n") { n -> "• $n" } }
-        Do.HOME -> { home(d.to); d.tell }
-        Do.TAB -> { tab(d.to); "Tab " + (mapOf("Home" to "Utama", "Movies" to "Filem", "Music" to "Muzik", "Gaming" to "Permainan", "Apps" to "Aplikasi")[d.to] ?: d.to) }
-        Do.PANEL -> { panel(d.to); d.tell }
-        Do.WORK -> work(d.to)?.let { "Ruang kerja $it" } ?: "Tiada ruang kerja bernama “${d.to}”"
-        Do.TEACH -> { val (a, b) = d.to.split("\t"); keep { it.teach(a, b) }; d.tell }
-        Do.ROUTINE -> { val (a, b) = d.to.split("\t"); keep { it.copy(routines = it.routines + (a to b)) }; d.tell }
-        Do.FORGET -> { val (k, a) = d.to.split("\t"); keep { if (k == "w") it.copy(words = it.words - a) else it.copy(routines = it.routines - a) }; d.tell }
-        Do.ASK -> { Zane.carry = d.carry; d.tell }
-        Do.HELP -> "Aircond, pemasa, app, lagu, suara, kecerahan, tema, suasana, nota, kiraan, bateri dan storan. Boleh ajar aku perkataan baru juga"
-        Do.TELL, Do.SLEEP -> d.tell
-        Do.YES, Do.NO -> "Ya, nak apa?"
-        Do.LOST -> "Aku tak faham ayat ni. Aku cuma tahu arahan tablet, bukan soalan umum. Cuba cara lain, atau ajar aku"
+        ZaneDo.SONG -> { val p = musicSessions(c)?.firstOrNull(); if (p == null) "Tiada lagu sedang terbuka" else { when (d.to) { "next" -> p.transportControls.skipToNext(); "prev" -> p.transportControls.skipToPrevious(); "pause" -> MusicWake.pause(p); else -> MusicWake.play(c, p, null) }; d.tell } }
+        ZaneDo.ASK_BATTERY -> battery(c).let { b -> if (b.percent == null) "Tablet tak beritahu bateri" else "Bateri ${b.percent}%" + if (b.charging == true) ", sedang mengecas" else "" }
+        ZaneDo.ASK_TIME -> java.time.LocalTime.now().let { "Pukul %d:%02d %s".format(java.util.Locale.ROOT, if (it.hour % 12 == 0) 12 else it.hour % 12, it.minute, if (it.hour < 12) "pagi" else if (it.hour < 14) "tengah hari" else if (it.hour < 19) "petang" else "malam") }
+        ZaneDo.ASK_DATE -> java.time.LocalDate.now().let { listOf("Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu", "Ahad")[it.dayOfWeek.value - 1] + ", ${it.dayOfMonth} " + listOf("Januari", "Februari", "Mac", "April", "Mei", "Jun", "Julai", "Ogos", "September", "Oktober", "November", "Disember")[it.monthValue - 1] + " ${it.year}" }
+        ZaneDo.ASK_SPACE -> internalSpace(c).let { "Kosong ${formatBytes(it.free)} daripada ${formatBytes(it.total)}" }
+        ZaneDo.APP -> apps.find { it.name == d.to }?.let { open(it); "Membuka ${it.name}" } ?: "App tu tak dijumpai dalam tablet"
+        ZaneDo.NOTE -> { note(d.to); d.tell }
+        ZaneDo.NOTES -> notes().takeLast(3).reversed().let { if (it.isEmpty()) "Belum ada nota" else it.joinToString("\n") { n -> "• $n" } }
+        ZaneDo.HOME -> { home(d.to); d.tell }
+        ZaneDo.TAB -> { tab(d.to); "Tab " + (mapOf("Home" to "Utama", "Movies" to "Filem", "Music" to "Muzik", "Gaming" to "Permainan", "Apps" to "Aplikasi")[d.to] ?: d.to) }
+        ZaneDo.PANEL -> { panel(d.to); d.tell }
+        ZaneDo.WORK -> work(d.to)?.let { "Ruang kerja $it" } ?: "Tiada ruang kerja bernama “${d.to}”"
+        ZaneDo.TEACH -> { val (a, b) = d.to.split("\t"); keep { it.teach(a, b) }; d.tell }
+        ZaneDo.ROUTINE -> { val (a, b) = d.to.split("\t"); keep { it.copy(routines = it.routines + (a to b)) }; d.tell }
+        ZaneDo.FORGET -> { val (k, a) = d.to.split("\t"); keep { if (k == "w") it.copy(words = it.words - a) else it.copy(routines = it.routines - a) }; d.tell }
+        ZaneDo.ASK -> { Zane.carry = d.carry; d.tell }
+        ZaneDo.HELP -> "Aircond, pemasa, app, lagu, suara, kecerahan, tema, suasana, nota, kiraan, bateri dan storan. Boleh ajar aku perkataan baru juga"
+        ZaneDo.TELL, ZaneDo.SLEEP -> d.tell
+        ZaneDo.YES, ZaneDo.NO -> "Ya, nak apa?"
+        ZaneDo.LOST -> "Aku tak faham ayat ni. Aku cuma tahu arahan tablet, bukan soalan umum. Cuba cara lain, atau ajar aku"
     }
     /** One sentence from the person. True: he may go back to sleep soon, because something else is on the screen now. */
     fun hear(text: String): Boolean { val waits = Zane.sure; Zane.you = text.trim(); Zane.air = false; val deeds = ZaneWords.hear(text, apps.map { it.name }, mind, Zane.carry); Zane.carry = ""
-        val one = deeds.first().what; if (waits != null && one == Do.YES) { Zane.said = run(listOf(waits)); Zane.sure = null } else { Zane.sure = null; Zane.said = if (waits != null && one == Do.NO) "Ok, tak jadi" else run(deeds) }
-        Zane.turn++; return deeds.any { it.what in setOf(Do.APP, Do.PANEL, Do.HOME, Do.TAB, Do.SLEEP, Do.WORK) } && Zane.said.let { !it.startsWith("App tu") && !it.startsWith("Tiada ruang") } }
+        val one = deeds.first().what; if (waits != null && one == ZaneDo.YES) { Zane.said = run(listOf(waits)); Zane.sure = null } else { Zane.sure = null; Zane.said = if (waits != null && one == ZaneDo.NO) "Ok, tak jadi" else run(deeds) }
+        Zane.turn++; return deeds.any { it.what in setOf(ZaneDo.APP, ZaneDo.PANEL, ZaneDo.HOME, ZaneDo.TAB, ZaneDo.SLEEP, ZaneDo.WORK) } && Zane.said.let { !it.startsWith("App tu") && !it.startsWith("Tiada ruang") } }
 }
 
 /** The speech recognition the tablet has, if it has one. It belongs to the tablet, so its maker decides where the voice is worked out. */
@@ -183,7 +183,7 @@ fun ZaneLayer(h: ZaneHands) { val c = LocalContext.current; val hands by remembe
     LaunchedEffect(Zane.turn, Zane.hears, text, asks, Zane.awake) { if (Zane.awake && !Zane.hears && text.isEmpty() && !asks) { delay(if (Zane.sure != null || Zane.carry.isNotEmpty()) 20_000L else 12_000L); Zane.sleep() } }
     // The screen was left: the microphone must not stay on
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current; DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { ear.stop(); Zane.sleep() } }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
-    LaunchedEffect(Zane.due) { val s = Zane.due ?: return@LaunchedEffect; Zane.due = null; val then = hands.mind.routines[s] ?: return@LaunchedEffect; delay(700); val told = hands.run(ZaneWords.hear(then, hands.apps.map { it.name }, hands.mind)); Zane.sure = null; Zane.carry = ""; if (Zane.awake) Zane.said += ". $told" else toast(c, "Zane: $told") }
+    LaunchedEffect(Zane.due) { val s = Zane.due ?: return@LaunchedEffect; Zane.due = null; val then = hands.mind.routines[s] ?: return@LaunchedEffect; delay(700); val told = hands.run(ZaneWords.hear(then, hands.apps.map { it.name }, hands.mind)); Zane.sure = null; Zane.carry = ""; if (Zane.awake) Zane.said += ". $told" else android.widget.Toast.makeText(c, "Zane: $told", android.widget.Toast.LENGTH_LONG).show() }
     if (h.mind.call && h.mind.ear) CallKeeper()
     SoundOn(Zane.awake, Fx.FOLDER_OPEN, Fx.FOLDER_CLOSE)
     BackHandler(Zane.awake) { Zane.sleep() }
