@@ -16,4 +16,5 @@ jobs:
           sudo apt-get install -yq ffmpeg >/dev/null 2>&1; curl -sfL $H/datasets/huseinzol05/malaya-speech-stt-test-set/resolve/main/test.mp3 -o r1.mp3; curl -sfL https://github.com/mesolitica/malaya-speech/raw/master/speech/assembly.mp3 -o r2.mp3; for i in 1 2; do ffmpeg -loglevel error -y -i r$i.mp3 -t 20 -ar 16000 -ac 1 w/00_real$i.wav; done
           python3 .github/voice/tts.py; ls w | wc -l
           mkdir -p m/full; for f in encoder decoder joiner; do curl -sfL $H/$M/resolve/main/$f.int8.onnx -o m/full/$f.int8.onnx; done; curl -sfL $H/$M/resolve/main/tokens.txt -o m/full/tokens.txt; sha256sum m/full/*; ls -l m/full
-          for m in 320ms 640ms full; do echo "MODEL $m"; python3 .github/voice/try.py m/$m w; done
+          sed -n '1,12p;200,206p;5000,5004p' m/640ms/tokens.txt
+          for h in 1.5 3; do for m in 320ms 640ms; do echo "MODEL $m $h"; python3 .github/voice/try.py m/$m w $h 2>&1 | grep -v "^ *$" | tail -70; done; done

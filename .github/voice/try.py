@@ -1,8 +1,11 @@
 import sherpa_onnx, soundfile as sf, sys, glob, numpy as np, time
-d=sys.argv[1]
+d=sys.argv[1]; hot=float(sys.argv[3]) if len(sys.argv)>3 else 0; more={}
+if hot:
+    t=[l.rstrip('\n').rsplit(' ',1) for l in open(d+'/tokens.txt',encoding='utf8')]; open('/tmp/bpe.vocab','w',encoding='utf8').write(''.join('%s\t%s\n'%(p,0 if p.startswith('<') else -float(i)) for p,i in t))
+    more=dict(hotwords_file='.github/voice/words.txt',hotwords_score=hot,modeling_unit='bpe',bpe_vocab='/tmp/bpe.vocab')
 off='full' in d
 if off: r=sherpa_onnx.OfflineRecognizer.from_transducer(tokens=d+'/tokens.txt',encoder=d+'/encoder.int8.onnx',decoder=d+'/decoder.int8.onnx',joiner=d+'/joiner.int8.onnx',num_threads=1,sample_rate=16000,feature_dim=80,decoding_method='greedy_search')
-else: r=sherpa_onnx.OnlineRecognizer.from_transducer(tokens=d+'/tokens.txt',encoder=glob.glob(d+'/encoder*')[0],decoder=glob.glob(d+'/decoder*')[0],joiner=glob.glob(d+'/joiner*')[0],num_threads=1,sample_rate=16000,feature_dim=80,decoding_method='greedy_search')
+else: r=sherpa_onnx.OnlineRecognizer.from_transducer(tokens=d+'/tokens.txt',encoder=glob.glob(d+'/encoder*')[0],decoder=glob.glob(d+'/decoder*')[0],joiner=glob.glob(d+'/joiner*')[0],num_threads=1,sample_rate=16000,feature_dim=80,decoding_method='modified_beam_search' if hot else 'greedy_search',**more)
 for f in sorted(glob.glob(sys.argv[2]+'/*.wav')):
     try: x,sr=sf.read(f,dtype='float32')
     except Exception: print('EMPTY',f); continue
