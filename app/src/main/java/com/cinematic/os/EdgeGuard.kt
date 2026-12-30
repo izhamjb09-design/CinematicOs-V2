@@ -39,13 +39,15 @@ class EdgeGuard : AccessibilityService() {
         private var level = 2
         /** [firm] is the sensitivity from the settings; 0 leaves the tablet's own bar alone. */
         private var window: java.lang.ref.WeakReference<android.view.Window>? = null
-        fun attach(firm: Int, over: android.view.Window, onSwipe: (Boolean) -> Unit) { window = java.lang.ref.WeakReference(over); if (firm == 0) return detach(); level = firm; swipe = onSwipe; service?.show() }
+        fun attach(firm: Int, over: android.view.Window, onSwipe: (Boolean) -> Unit) { Over.shut(); window = java.lang.ref.WeakReference(over); if (firm == 0) return detach(); level = firm; swipe = onSwipe; service?.show() }
         fun detach() { swipe = null; window = null; service?.rest() }
         /** Whether the strip also stays in other apps, and how sensitive it is there. */
         fun away(on: Boolean, firm: Int) { far = on && firm > 0; if (firm > 0) level = firm; if (swipe == null) service?.rest() }
         private var far = false
         fun cover() { service?.coverBar() }
         val ready get() = service != null
+        /** Android's own picture of the whole screen. */
+        fun picture() = service?.performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) == true
         /** Shows the drop of [Diving] over whatever opens. It lets every touch through and goes by itself. */
         fun dive() { if (Diving.now?.over == true && service?.water() != true) Diving.now?.let { d -> Diving.now = null; d.go() } }
         fun enabled(context: Context): Boolean {
@@ -70,7 +72,9 @@ class EdgeGuard : AccessibilityService() {
         if (swipe != null) show() else reads.launch { val s = runCatching { SysConfig.decode(applicationContext.store.data.first()[SYS].orEmpty()) }.getOrNull() ?: return@launch; away(s.away, s.edge) } }
     private val reads = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
     /** Over the lock of the tablet nothing of the launcher lies at the edge. */
-    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_OFF) hide() else rest() } }
+    private val dark = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_OFF) { Over.shut(); hide() } else rest() } }
+    /** Whether the app in front hides the bars of the tablet. */
+    @Suppress("DEPRECATION") private fun bars(v: View) = if (android.os.Build.VERSION.SDK_INT >= 30) v.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.statusBars()) == false else v.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0
     private val shut get() = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
     /** The launcher is not in front: the strip stays for the panels over other apps, or goes. */
     private fun rest() { bare(); if (swipe != null || far && !shut) show() else hide() }
@@ -121,7 +125,7 @@ class EdgeGuard : AccessibilityService() {
                     if (e.rawY - start > 6 * density) coverBar()
                     if (over) { pace?.addMovement(e); Over.pull((e.rawY - lastY) / density); lastY = e.rawY }
                     if (!done) EdgeRule.side(level, side / density, 0f, (e.x - side) / density, (e.rawY - start) / density, v.width / density, e.pointerCount)?.let { done = true; val own = swipe
-                        if (own != null) own(it == Side.LEFT) else if (!shut) { over = true; lastY = e.rawY; pace = android.view.VelocityTracker.obtain().also { p -> p.addMovement(e) }; Over.open(this, it) } }
+                        if (own != null) own(it == Side.LEFT) else if (!shut) { over = true; lastY = e.rawY; pace = android.view.VelocityTracker.obtain().also { p -> p.addMovement(e) }; Over.open(this, it, bars(v)) } }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (over) { over = false; pace?.computeCurrentVelocity(1000); Over.let((pace?.yVelocity ?: 0f) / density); pace?.recycle(); pace = null }
             }

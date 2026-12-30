@@ -407,7 +407,7 @@ class MainActivity : ComponentActivity() {
         val swiped by rememberUpdatedState { left: Boolean -> if (menu.isNotEmpty() || pulling != null) Unit else if (left) openAlerts() else openControls() }
         val pulled by rememberUpdatedState { _: Side -> if (menu.isNotEmpty() || studio) false else { if (sheet.side == null) shoot(); timerOpen = false; true } }
         DisposableEffect(Unit) { edgeSwipe = { swiped(it) }; mayPull = { pulled(it) }; onDispose { edgeSwipe = null; mayPull = null } }
-        LaunchedEffect(Over.want) { val w = Over.want ?: return@LaunchedEffect; Over.want = null; when (w) { "theater" -> { connectPage = "THEATER"; connect = true }; "hub" -> connect = true; "timer" -> timerOpen = true; "search" -> picker = "search"; else -> openSettings(w) } }
+        LaunchedEffect(Over.want) { val w = Over.want ?: return@LaunchedEffect; Over.want = null; when (w) { "theater" -> { connectPage = "THEATER"; connect = true }; "hub" -> connect = true; "timer" -> timerOpen = true; "search" -> picker = "search"; "controls" -> openControls(350); else -> openSettings(w) } }
         val openPanelNow by rememberUpdatedState(::openSettings)
         val openPanel = remember { { page: String -> openPanelNow(page) } }
         val mine = remember(apps, prefs.entries) { if (prefs.entries.isEmpty()) emptyList() else { val by = apps.associateBy { it.pkg }; entriesOf(prefs.entries).mapNotNull { Entries.asApp(it, by) } } }; val shown = remember(apps, mine, prefs.hidden) { (apps + mine).filter { it.pkg !in prefs.hidden } }

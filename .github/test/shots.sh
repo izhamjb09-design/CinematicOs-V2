@@ -487,9 +487,10 @@ adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; ad
 who(){ adb shell dumpsys activity activities | grep -m1 -E "mResumedActivity|ResumedActivity" | sed "s/^ */LQ note $1 /"; }
 adb shell cmd notification post -t "Aiman" satu "Jadi tak" >/dev/null
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 5; who app; shot app 0
-adb shell input swipe 1100 4 1100 360 260; sleep 3; who kanan; shot kanan_ori 0; press Bluetooth 0 3; shot kanan_tekan 0; adb shell input keyevent BACK; sleep 3; who balik; shot balik 0
+adb shell input swipe 1100 4 1100 360 260; sleep 3; who kanan; shot kanan_ori 0; adb shell input tap 1105 245; sleep 2; shot kanan_tekan 0; adb shell input keyevent BACK; sleep 3; who balik; shot balik 0
 adb shell input swipe 150 4 150 360 260; sleep 3; who kiri; shot kiri_ori 0; adb shell input keyevent BACK; sleep 2; who balik2
-adb shell input swipe 1100 4 1100 30 200; sleep 2; who sikit
+adb shell input swipe 1100 4 1100 30 200; sleep 2; who sikit; shot sikit 0
+adb shell input motionevent DOWN 1100 4; for y in 30 60 90 120 150; do adb shell input motionevent MOVE 1100 $y; done; shot jari 0; adb shell input motionevent UP 1100 150; sleep 2; shot jari2 0; adb shell input keyevent BACK; sleep 2; shot tutup 0
 for w in "iOS 27:ios" "Nothing OS:not" "One UI 8:one"; do adb shell input keyevent HOME; sleep 4; theme "${w%%:*}"; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; adb shell input swipe 1100 4 1100 360 260; sleep 3; shot kanan_${w##*:} 0; adb shell input keyevent BACK; sleep 2; adb shell input swipe 150 4 150 360 260; sleep 3; shot kiri_${w##*:} 0; adb shell input keyevent BACK; sleep 2; who ${w##*:}; done
 adb shell input swipe 1100 4 1100 360 260; sleep 3; look; xy=$(pos "Tetapan|Settings" 0); echo "LQ note tetapan $xy"; [ -n "$xy" ] && adb shell input tap $xy; sleep 5; who ketetapan; shot ketetapan 0; adb shell input keyevent HOME; sleep 4; adb shell input swipe 1100 4 1100 360 260; sleep 3; shot rumah 0; who rumah; adb shell input keyevent BACK; sleep 2; alive luar
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; adb shell am force-stop $P 2>/dev/null; sleep 1; adb shell settings put secure accessibility_enabled 0; adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 7; adb shell input swipe 1100 4 1100 360 260; sleep 5; who sejuk; shot sejuk 0; adb shell input keyevent BACK; sleep 2

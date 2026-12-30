@@ -226,7 +226,8 @@ private fun captureLauncher(activity: ComponentActivity) {
 fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLayout) -> Unit, screen: ImageBitmap?, openTheater: () -> Unit, notifications: () -> Unit, hub: () -> Unit, timer: () -> Unit, search: () -> Unit, close: () -> Unit) { val skinNow = LocalLook.current.skin
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
-    val activity = context as ComponentActivity
+    // Over another app there is no activity of the launcher, only the strip of [EdgeGuard]
+    val activity = context as? ComponentActivity
     val audio = remember { context.getSystemService(AudioManager::class.java) }
     val alerts = remember { context.getSystemService(NotificationManager::class.java) }
     val camera = remember { context.getSystemService(CameraManager::class.java) }
@@ -257,7 +258,7 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
     fun go(action: String, own: Boolean = false) {
         if (!go(Intent(action).apply { if (own) data = Uri.parse("package:${context.packageName}") })) toast(context, say("Not available on this device", "Tidak tersedia pada peranti ini"))
     }
-    val record = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val record = if (activity == null) null else rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.let { ScreenRecorder.start(context.applicationContext, result.resultCode, it); close() }
     }
 
@@ -292,7 +293,7 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
     val autoLight = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == 1
     var lightDrag by remember { mutableStateOf<Float?>(null) }
     // Without Android's permission only this window is changed
-    val ownLight = activity.window.attributes.screenBrightness
+    val ownLight = activity?.window?.attributes?.screenBrightness ?: -1f
     val bright = lightDrag ?: if (!canWrite && ownLight >= 0) ownLight else Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
     var told by rememberSaveable { mutableStateOf(false) }
     fun light(v: Float, done: Boolean) {
@@ -301,7 +302,7 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
         if (Settings.System.canWrite(context)) runCatching {
             Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
             Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, (b * 255).roundToInt().coerceAtLeast(1))
-        } else activity.window.attributes = activity.window.attributes.apply { screenBrightness = b }
+        } else if (activity != null) activity.window.attributes = activity.window.attributes.apply { screenBrightness = b } else if (done) { context.startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); close() }
         if (done) { if (!Settings.System.canWrite(context) && !told) { told = true; toast(context, say("Only inside CinematicOS. Hold the bar to allow it for the whole tablet.", "Dalam CinematicOS sahaja. Tekan lama bar untuk benarkan seluruh tablet.")) }; tick++ }
     }
     val flashId = remember {
@@ -379,8 +380,8 @@ fun ControlCenter(ctl: Sheet, soft: ImageBitmap?, layout: CcLayout, save: (CcLay
             "bell" -> { close(); notifications() }
             "timer" -> { close(); timer() }
             "record" -> if (ScreenRecorder.running) ScreenRecorder.stop(context)
-                else runCatching { record.launch(context.getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent()) }.onFailure { toast(context, unknown) }
-            "screenshot" -> { close(); Handler(Looper.getMainLooper()).postDelayed({ captureLauncher(activity) }, 600) }
+                else if (record == null) openPanel("controls") else runCatching { record.launch(context.getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent()) }.onFailure { toast(context, unknown) }
+            "screenshot" -> { close(); Handler(Looper.getMainLooper()).postDelayed({ if (activity != null) captureLauncher(activity) else EdgeGuard.picture() }, 600) }
             "focus" -> if (alerts.isNotificationPolicyAccessGranted) alerts.setInterruptionFilter(if (alerts.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
                 else { toast(context, say("Android needs your permission first", "Android perlukan izin anda dahulu")); go(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) }
             "battery" -> go(Settings.ACTION_BATTERY_SAVER_SETTINGS)
