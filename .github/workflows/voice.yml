@@ -12,7 +12,7 @@ jobs:
           for m in 160ms 320ms 640ms; do mkdir -p m/$m; for f in $(curl -sL $H/api/models/$M/tree/main/streaming/$m | python3 -c "import json,sys; [print(x['path']) for x in json.load(sys.stdin)]"); do curl -sfL $H/$M/resolve/main/$f -o m/$m/$(basename $f); done; ls -l m/$m; sha256sum m/$m/*; done
           curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar -o a.aar; sha256sum a.aar; unzip -l a.aar
           set +e; Z=$H/willwade/mms-tts-multilingual-models-onnx/resolve/main/zlm; mkdir -p zlm w; for f in model.onnx tokens.txt; do curl -sfL $Z/$f -o zlm/$f; done; ls -l zlm
-          curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium.tar.bz2 | tar xj; ls -d vits*
+          curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-vctk.tar.bz2 | tar xj; ls vits*; grep -i "^zane\|^zayn\|^zain" vits-vctk/lexicon.txt; head -c 300 m/320ms/tokens.txt; grep -n -i "zan\|zen\|zain" m/320ms/tokens.txt | head -20; wc -l m/320ms/tokens.txt
           sudo apt-get install -yq ffmpeg >/dev/null 2>&1; curl -sfL $H/datasets/huseinzol05/malaya-speech-stt-test-set/resolve/main/test.mp3 -o r1.mp3; curl -sfL https://github.com/mesolitica/malaya-speech/raw/master/speech/assembly.mp3 -o r2.mp3; for i in 1 2; do ffmpeg -loglevel error -y -i r$i.mp3 -t 20 -ar 16000 -ac 1 w/00_real$i.wav; done
           python3 .github/voice/tts.py; ls w | wc -l
           mkdir -p m/full; for f in encoder decoder joiner; do curl -sfL $H/$M/resolve/main/$f.int8.onnx -o m/full/$f.int8.onnx; done; curl -sfL $H/$M/resolve/main/tokens.txt -o m/full/tokens.txt; sha256sum m/full/*; ls -l m/full
