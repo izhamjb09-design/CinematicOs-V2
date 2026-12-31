@@ -8,7 +8,9 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "com.cinematic.os"
-        minSdk = 29; targetSdk = 34; versionCode = 116; versionName = "2.12.1"
+        minSdk = 29; targetSdk = 34; versionCode = 117; versionName = "2.13"
+        // The speech library is large, so only the kind of processor that tablets and phones have; the test machine asks for its own
+        ndk { abiFilters += if (project.hasProperty("x86")) listOf("x86_64") else listOf("arm64-v8a") }
     }
     // One fixed test key, so a new build installs over the old one
     signingConfigs.getByName("debug") {
@@ -22,6 +24,8 @@ android {
     }
     lint { checkReleaseBuilds = false }
     buildFeatures { compose = true }
+    androidResources { noCompress += "onnx" }
+    packaging { jniLibs { excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
@@ -37,4 +41,6 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")
+    // Speech recognition inside the app, fetched and checked by .github/voice.sh
+    implementation(files("libs/sherpa-onnx.aar"))
 }

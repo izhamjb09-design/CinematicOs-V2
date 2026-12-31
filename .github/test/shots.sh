@@ -544,6 +544,33 @@ wel "$W" "lock_screen=${L}DIGITAL;place=1" w_biasa; wel "$W" "lock_screen=${L}FO
 wel "liquid_glass=${G}ios_27" "lock_screen=${L}STACKED;place=1" w_ios
 adb shell wm size 800x1280; wel "$W" "lock_screen=${L}STACKED;place=1" w_tegak; alive w
 adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
+elif [ "$FOCUS" = v9suara ]; then
+D=/data/data/$P/files/datastore/settings.preferences_pb
+adb root >/dev/null; sleep 5; adb wait-for-device; adb shell cmd role add-role-holder android.app.role.HOME $P; adb shell svc power stayon false; adb shell settings put system screen_off_timeout 1800000
+guard(){ adb shell settings put secure enabled_accessibility_services $P/$P.EdgeGuard; adb shell settings put secure accessibility_enabled 1; sleep 3; echo "LQ note guard $(adb shell dumpsys accessibility | grep -c "Service\[label=.*Cinematic")"; }
+st(){ adb shell am force-stop $P; sleep 1; adb pull $D /tmp/s.pb >/dev/null; python3 .github/test/st.py /tmp/s.pb "$@"; adb push /tmp/s.pb /data/local/tmp/s.pb >/dev/null; adb shell "cat /data/local/tmp/s.pb > $D"; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell input tap 640 400; sleep 3; adb shell input keyevent HOME; sleep 3; guard; }
+page(){ adb shell am start -a $P.PAGE -n $P/.MainActivity --es page $1 >/dev/null; sleep 4; }
+away(){ adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; }
+alive(){ adb shell pidof $P >/dev/null && echo "LQ note alive $1" || echo "LQ FAIL gone $1"; }
+home(){ adb shell input keyevent HOME; sleep 3; }
+over(){ echo "LQ note over $1 $(adb shell dumpsys window windows | grep -E "Window #|mAttrs|isVisible" | grep -B1 -A1 -iE "2032|ACCESSIBILITY_OVERLAY" | tr '\n' ' ' | cut -c1-600)"; }
+G='frost=1\nskin='; N='on=1'
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 61
+st "normal_home=on=0" "liquid_glass=${G}cinematic_original"
+enter9(){ adb shell input swipe 640 400 640 400 1500; sleep 4; adb shell input keyevent HOME; sleep 3; }
+word(){ adb shell input text "$(echo "$1" | sed 's/ /%s/g')"; sleep 1; adb shell input keyevent 66; }
+ask9(){ adb shell input keyevent HOME; sleep 2; adb shell input tap ${BX:-640} ${BY:-740}; sleep 2; adb shell input tap 600 750; sleep 2; word "$2"; sleep 2; adb shell input keyevent 111; sleep 1; shot $1 0; }
+pic(){ adb exec-out cat /sdcard/$1.png > /tmp/s.png; convert /tmp/s.png -resize 900x -quality 60 /tmp/s.jpg; echo "SHOT a${API}_$2 $(base64 -w0 /tmp/s.jpg)"; }
+adb shell appops set $P GET_USAGE_STATS allow
+adb shell pm grant $P android.permission.RECORD_AUDIO
+hear(){ adb push /tmp/say/$1.wav /data/local/tmp/v.wav >/dev/null; U=$(adb shell stat -c %u /data/data/$P | tr -d '\r'); adb shell "cp /data/local/tmp/v.wav /data/data/$P/cache/zane.wav; chown $U:$U /data/data/$P/cache/zane.wav; restorecon /data/data/$P/cache/zane.wav"; }
+Q="normal_home=on=0"; W="liquid_glass=${G}cinematic_original"; mem(){ echo "LQ note memory $1 $(adb shell dumpsys meminfo $P | grep -m1 'TOTAL PSS' | tr -s ' ') cpu $(adb shell top -b -n 1 -d 5 | grep cinematic | head -1 | tr -s ' ' | cut -c1-120)"; }
+st "$Q" "$W"; enter9; adb shell input tap 640 740; sleep 2; adb shell input tap 985 750; sleep 2; shot s_tanya 0; adb shell input keyevent BACK; sleep 1
+st "$Q" "$W" "zane=e\t1\nc\t0"; enter9; for k in b d; do hear $k; adb shell input tap 640 740; sleep 1; shot s_${k}0 0; sleep 7; shot s_$k 0; adb shell input keyevent HOME; sleep 14; done; mem tekan
+hear c; st "$Q" "$W" "zane=e\t1\nc\t1"; hear a; enter9; sleep 4; shot s_a 0; sleep 4; shot s_a2 0; sleep 16; adb shell input keyevent HOME; sleep 2; mem panggil; sleep 5; mem panggil2
+hear e; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3; echo "LQ note mic away $(adb shell dumpsys audio | grep -c 'pack:com.cinematic.os.*started\|cinematic.*RECORDER')"; home; sleep 9; shot s_e 0
+page zane; shot s_tetapan 0; adb shell input swipe 900 650 900 300 300; sleep 2; shot s_tetapan2 0; alive s; adb logcat -d | grep -i "sherpa\|voice\|listening" | tail -12 | cut -c1-220 | sed 's/^/LQ note /'
+adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9zane ]; then
 D=/data/data/$P/files/datastore/settings.preferences_pb
 adb root >/dev/null; sleep 5; adb wait-for-device; adb shell cmd role add-role-holder android.app.role.HOME $P; adb shell svc power stayon false; adb shell settings put system screen_off_timeout 1800000

@@ -3,17 +3,11 @@ package com.cinematic.os
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.AudioManager
-import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -129,22 +123,6 @@ class ZaneHands(val c: Activity, val apps: List<App>, val mind: ZaneMind, val ke
         Zane.turn++; return deeds.any { it.what in setOf(ZaneDo.APP, ZaneDo.PANEL, ZaneDo.HOME, ZaneDo.TAB, ZaneDo.SLEEP, ZaneDo.WORK) } && Zane.said.let { !it.startsWith("App tu") && !it.startsWith("Tiada ruang") } }
 }
 
-/** The speech recognition the tablet has, if it has one. It belongs to the tablet, so its maker decides where the voice is worked out. */
-class ZaneEar(private val c: Context, private val part: (String) -> Unit, private val end: (String?, Int) -> Unit) { private var on: SpeechRecognizer? = null; private var plain = false
-    fun start(): Boolean { stop(); val r = runCatching { SpeechRecognizer.createSpeechRecognizer(c) }.getOrNull() ?: return false; on = r
-        r.setRecognitionListener(object : RecognitionListener { fun text(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-            override fun onPartialResults(b: Bundle?) { if (on === r) text(b).takeIf { it.isNotEmpty() }?.let(part) }
-            override fun onResults(b: Bundle?) { if (on === r) { stop(); end(text(b), 0) } }
-            // 12 and 13: Malay is not there. Then the language of the tablet is tried once
-            override fun onError(e: Int) { if (on === r) { if ((e == 12 || e == 13) && !plain) { plain = true; start() } else { stop(); end(null, e) } } }
-            override fun onReadyForSpeech(b: Bundle?) {} override fun onBeginningOfSpeech() {} override fun onRmsChanged(v: Float) {} override fun onBufferReceived(b: ByteArray?) {} override fun onEndOfSpeech() {} override fun onEvent(t: Int, b: Bundle?) {} })
-        return runCatching { r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.packageName).apply { if (!plain) putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ms-MY") }) }.isSuccess.also { if (!it) stop() } }
-    fun stop() { val r = on ?: return; on = null; runCatching { r.cancel(); r.destroy() } }
-    companion object { fun there(c: Context) = runCatching { SpeechRecognizer.isRecognitionAvailable(c) }.getOrDefault(false); fun may(c: Context) = c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        /** Name of the app that does it, as the tablet has it set. */
-        fun maker(c: Context) = runCatching { val s = Settings.Secure.getString(c.contentResolver, "voice_recognition_service").orEmpty(); val p = ComponentName.unflattenFromString(s)?.packageName ?: c.packageManager.queryIntentServices(Intent("android.speech.RecognitionService"), 0).first().serviceInfo.packageName; c.packageManager.getApplicationInfo(p, 0).loadLabel(c.packageManager).toString() }.getOrNull() }
-}
-
 /** Two fingers that lie still on the screen for half a second call him. It only watches; a pinch or a swipe goes on as always. */
 fun Modifier.callsZane(on: Boolean): Modifier = composed { if (!on) return@composed this; val view = LocalView.current
     pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); var since = 0L; var from = emptyMap<androidx.compose.ui.input.pointer.PointerId, Offset>()
@@ -172,19 +150,22 @@ private val EXAMPLES = listOf("aircond 23", "panah sangat", "nok tengok filem", 
 @Composable
 fun ZaneLayer(h: ZaneHands) { val c = LocalContext.current; val hands by rememberUpdatedState(h); var text by remember { mutableStateOf("") }; val focus = remember { FocusRequester() }; var asks by remember { mutableStateOf(false) }; var leaving by remember { mutableIntStateOf(0) }
     fun give(s: String) { if (s.isBlank()) return; text = ""; Zane.hears = false; if (hands.hear(s)) leaving++ }
-    val ear = remember { ZaneEar(c, { Zane.you = it }, { s, e -> Zane.hears = false; if (!s.isNullOrBlank()) give(s) else { Zane.said = when (e) { SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Pengecam suara tablet perlukan internet. Taip pun boleh"; SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon belum dibenarkan. Taip pun boleh"; SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Aku tak dengar apa-apa. Tekan mikrofon untuk cuba lagi"; else -> "Pengecam suara tablet tak menjawab (kod $e). Taip pun boleh" }; Zane.turn++ } }) }
-    fun listen() { if (ear.start()) { Zane.you = ""; Zane.said = "Aku dengar…"; Zane.hears = true } else { Zane.said = "Pengecam suara tablet tak dapat dimulakan. Taip pun boleh"; Zane.turn++ } }
+    val ear = remember { arrayOfNulls<ZaneEar>(1) }
+    fun listen() { Zane.you = ""; Zane.said = "Sekejap…"; Zane.hears = true; ear[0]?.start() }
+    // What is heard may begin with his name. When he asked something back, he listens for the answer
+    remember { ear[0] = ZaneEar(c, { Zane.you = it }, { Zane.said = "Aku dengar…" }) { s, e -> Zane.hears = false; if (!s.isNullOrBlank()) { give(ZaneWords.summoned(s, hands.apps.map { it.name }, hands.mind)?.ifEmpty { null } ?: s); if (Zane.awake && (Zane.sure != null || Zane.carry.isNotEmpty())) { val asked = Zane.said; listen(); Zane.said = asked } }
+        else { Zane.said = when (e) { 7 -> "Aku tak dengar apa-apa. Tekan mikrofon untuk cuba lagi"; 3 -> "Mikrofon tak dapat dihidupkan. Mungkin app lain sedang guna. Taip pun boleh"; else -> "Pengecam suara tak dapat dimulakan. Taip pun boleh" }; Zane.turn++ } }; 0 }
     val permit = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) listen() else { Zane.said = "Tanpa izin mikrofon, taip sahaja arahan"; Zane.turn++ } }
-    fun mic() { if (Zane.hears) { ear.stop(); Zane.hears = false; Zane.said = "Ya, nak apa?"; Zane.turn++ } else if (!ZaneEar.there(c)) { Zane.said = "Tablet ini tiada pengecam suara. Taip sahaja arahan"; Zane.turn++; runCatching { focus.requestFocus() } } else if (!hands.mind.ear) asks = true else if (!ZaneEar.may(c)) permit.launch(Manifest.permission.RECORD_AUDIO) else listen() }
-    LaunchedEffect(Zane.awake) { if (Zane.awake) { text = ""; asks = false; val f = Zane.first; Zane.first = ""; if (f.isNotEmpty()) give(f) else if (hands.mind.ear && ZaneEar.there(c) && ZaneEar.may(c)) listen() } else ear.stop() }
-    DisposableEffect(Unit) { onDispose { ear.stop() } }
+    fun mic() { if (Zane.hears) { ear[0]?.stop(); Zane.hears = false; Zane.said = "Ya, nak apa?"; Zane.turn++ } else if (!Voice.there(c)) { Zane.said = "Pengecam suara tiada dalam binaan ini. Taip sahaja arahan"; Zane.turn++; runCatching { focus.requestFocus() } } else if (!hands.mind.ear) asks = true else if (!Voice.may(c)) permit.launch(Manifest.permission.RECORD_AUDIO) else listen() }
+    LaunchedEffect(Zane.awake) { if (Zane.awake) { text = ""; asks = false; val f = Zane.first; Zane.first = ""; if (f.isNotEmpty()) give(f) else if (hands.mind.ear && Voice.there(c) && Voice.may(c)) listen() } else ear[0]?.stop() }
+    DisposableEffect(Unit) { onDispose { ear[0]?.stop() } }
     // Leaves when something else came up, or when nobody says anything for a while
     LaunchedEffect(leaving) { if (leaving > 0) { delay(600); Zane.sleep() } }
     LaunchedEffect(Zane.turn, Zane.hears, text, asks, Zane.awake) { if (Zane.awake && !Zane.hears && text.isEmpty() && !asks) { delay(if (Zane.sure != null || Zane.carry.isNotEmpty()) 20_000L else 12_000L); Zane.sleep() } }
     // The screen was left: the microphone must not stay on
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current; DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { ear.stop(); Zane.sleep() } }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current; DisposableEffect(owner) { val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { ear[0]?.stop(); Zane.sleep() } }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     LaunchedEffect(Zane.due) { val s = Zane.due ?: return@LaunchedEffect; Zane.due = null; val then = hands.mind.routines[s] ?: return@LaunchedEffect; delay(700); val told = hands.run(ZaneWords.hear(then, hands.apps.map { it.name }, hands.mind)); Zane.sure = null; Zane.carry = ""; if (Zane.awake) Zane.said += ". $told" else android.widget.Toast.makeText(c, "Zane: $told", android.widget.Toast.LENGTH_LONG).show() }
-    if (h.mind.call && h.mind.ear) CallKeeper()
+    if (h.mind.call && h.mind.ear) CallKeeper(h)
     SoundOn(Zane.awake, Fx.FOLDER_OPEN, Fx.FOLDER_CLOSE)
     BackHandler(Zane.awake) { Zane.sleep() }
     AnimatedVisibility(Zane.awake, enter = fadeIn(tween(220)), exit = fadeOut(tween(200))) { val white = Color.White; val t = tintOf(Tone.FOLLOW)
@@ -194,33 +175,40 @@ fun ZaneLayer(h: ZaneHands) { val c = LocalContext.current; val hands by remembe
                 Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
                     if (Zane.you.isNotEmpty()) Say("“${Zane.you}”", 17, white.copy(alpha = .75f), lines = 2, align = TextAlign.Center)
                     Say(if (asks) "Guna suara?" else Zane.said, if (Zane.said.length > 70 && !asks) 20 else 30, white, weight = FontWeight.SemiBold, lines = 5, align = TextAlign.Center)
-                    if (asks) Say("Suara awak ditukar jadi teks oleh ${ZaneEar.maker(c) ?: "pengecam suara tablet"}. Bergantung pada tablet, ia mungkin menghantar suara ke internet. Mikrofon hanya hidup bila awak panggil Zane.", 15, white.copy(alpha = .85f), lines = 5, align = TextAlign.Center)
+                    if (asks) Say("Suara awak ditukar jadi teks dalam tablet ini sahaja. Tiada apa dihantar ke internet, tiada rakaman disimpan. Untuk bangun bila nama dipanggil, mikrofon kekal hidup selagi CinematicOS di depan, dan guna sedikit bateri.", 15, white.copy(alpha = .85f), lines = 5, align = TextAlign.Center)
                     if (Zane.air && ClimateLink.linked) Say(Climate.status, 14, white.copy(alpha = .75f), lines = 2, align = TextAlign.Center) }
                 ZaneFace(if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0) 56.dp else 84.dp, true, Zane.hears)
-                val chips = if (asks) listOf("Setuju", "Taip sahaja") else if (Zane.sure != null) listOf("Ya", "Tak") else EXAMPLES
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { chips.forEach { x -> Box(Modifier.heightIn(min = 42.dp).clip(CircleShape).background(white.copy(alpha = .16f)).clickable { if (asks) { asks = false; if (x == "Setuju") { hands.keep { it.copy(ear = true) }; if (ZaneEar.may(c)) listen() else permit.launch(Manifest.permission.RECORD_AUDIO) } else runCatching { focus.requestFocus() } } else give(x) }.padding(horizontal = 16.dp), Alignment.Center) { Say(x, 15, white) } } }
+                val chips = if (asks) listOf("Bangun bila dipanggil", "Tekan mikrofon dulu", "Taip sahaja") else if (Zane.sure != null) listOf("Ya", "Tak") else EXAMPLES
+                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { chips.forEach { x -> Box(Modifier.heightIn(min = 42.dp).clip(CircleShape).background(white.copy(alpha = .16f)).clickable { if (asks) { asks = false; if (x != "Taip sahaja") { hands.keep { it.copy(ear = true, call = x.startsWith("Bangun")) }; if (Voice.may(c)) listen() else permit.launch(Manifest.permission.RECORD_AUDIO) } else runCatching { focus.requestFocus() } } else give(x) }.padding(horizontal = 16.dp), Alignment.Center) { Say(x, 15, white) } } }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { val glass = MaterialTheme.colorScheme.surface.copy(alpha = .72f)
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(26.dp)).background(glass)) { SearchField(text, { text = it }, "Taip arahan untuk Zane", Modifier.focusRequester(focus)) { give(text) } }
                     Box(Modifier.size(52.dp).clip(CircleShape).background(if (text.isNotEmpty() || Zane.hears) MaterialTheme.colorScheme.primary else glass).clickable { if (text.isNotEmpty()) give(text) else mic() }.semantics { contentDescription = if (text.isNotEmpty()) say("Send", "Hantar") else if (Zane.hears) say("Stop listening", "Berhenti dengar") else say("Speak", "Cakap"); role = Role.Button }, Alignment.Center) { LineIcon(if (text.isNotEmpty()) "right" else "mic", if (text.isNotEmpty() || Zane.hears) MaterialTheme.colorScheme.onPrimary else t.ink, 22.dp) } }
             } } }
 }
 
-/** Waits for his name, only when the person switched that on, and only while the launcher is in front and no music plays. */
+/** Waits for his name, only when the person switched that on, and only while the launcher is in front and nobody is on the phone. */
 @Composable
-private fun CallKeeper() { val c = LocalContext.current; if (!ZaneEar.there(c) || !ZaneEar.may(c)) return; val audio = remember { c.getSystemService(AudioManager::class.java) }
-    WhileVisible(Zane.awake) { if (Zane.awake) return@WhileVisible; val back = kotlinx.coroutines.channels.Channel<Pair<String?, Int>>(kotlinx.coroutines.channels.Channel.CONFLATED); val ear = ZaneEar(c, {}, { s, e -> back.trySend(s to e) }); var bad = 0
-        try { while (bad < 4) { if (audio.isMusicActive || audio.mode != AudioManager.MODE_NORMAL) { delay(4000); continue }; if (!ear.start()) break; val (s, e) = back.receive()
-            if (s != null && ZaneWords.called(s)) { Zane.wake(ZaneWords.bare(s)); break }; bad = if (s != null || e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) 0 else bad + 1; delay(if (bad > 0) 3000L * bad else 350L) } } finally { ear.stop() } } }
+private fun CallKeeper(h: ZaneHands) { val c = LocalContext.current; if (!Voice.there(c) || !Voice.may(c)) return; val audio = remember { c.getSystemService(AudioManager::class.java) }; val hands by rememberUpdatedState(h)
+    WhileVisible(Zane.awake) { if (Zane.awake) return@WhileVisible; val back = kotlinx.coroutines.channels.Channel<Pair<String?, Int>>(1); val ear = ZaneEar(c, {}) { s, e -> back.trySend(s to e) }; var bad = 0
+        try { delay(500); while (bad < 4) { if (audio.mode != AudioManager.MODE_NORMAL) { delay(3000); continue }; ear.start { ZaneWords.summoned(it, hands.apps.map { a -> a.name }, hands.mind) }; val (s, _) = back.receive()
+            if (s != null) { Zane.wake(s); break }; bad++; delay(4000L * bad) } } finally { ear.stop() } } }
 
 @Composable
-fun ZanePage(h: SetHost, mind: ZaneMind, keep: ((ZaneMind) -> ZaneMind) -> Unit) { val c = LocalContext.current; val there = remember { ZaneEar.there(c) }; val maker = remember { ZaneEar.maker(c) }
+fun ZanePage(h: SetHost, mind: ZaneMind, keep: ((ZaneMind) -> ZaneMind) -> Unit) { val c = LocalContext.current; val there = remember { Voice.there(c) }
     val permit = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> keep { it.copy(ear = ok, call = ok) } }
     SetGroup("Zane", SetKind.OWN, say("Understands orders in everyday Malay and the speech of Terengganu, without internet. He is not a chat AI: general questions need a paid cloud service that is not part of this app.", "Faham arahan Melayu harian dan loghat Terengganu, tanpa internet. Dia bukan AI berbual: soalan umum perlukan perkhidmatan awan berbayar yang tiada dalam app ini.")) {
         PanelRow(say("Call Zane now", "Panggil Zane sekarang"), say("Or the small button on the bedroom page", "Atau butang kecil di tab bilik"), "spark") { h.leave("zane") }
         PanelSwitch(say("Two fingers held still", "Tekan lama dua jari"), say("Calls him on every page of the launcher", "Panggil dia di mana-mana halaman launcher"), mind.hold) { v -> keep { it.copy(hold = v) } } }
-    SetGroup(say("Voice", "Suara"), SetKind.PERMIT, if (!there) say("This tablet offers no speech recognition to apps, so orders are typed.", "Tablet ini tidak menawarkan pengecam suara kepada app, jadi arahan perlu ditaip.") else say("Uses ${maker ?: "the tablet's recognition"}. It may send your voice to the internet.", "Guna ${maker ?: "pengecam suara tablet"}. Ia mungkin menghantar suara awak ke internet.")) { if (there) {
+    var step by remember { mutableIntStateOf(-1) }; var note by remember { mutableStateOf("") }; val keeps by rememberUpdatedState(keep); val now by rememberUpdatedState(mind); val ear = remember { arrayOfNulls<ZaneEar>(1) }
+    remember { ear[0] = ZaneEar(c, {}, { note = say("Now say: Zane", "Sebut sekarang: Zane") }) { s, e -> val w = s?.let { ZaneWords.asName(it, now) }
+        if (w != null) { keeps { it.copy(names = (it.names + w).toList().takeLast(12).toSet()) }; step++; if (step < 4) { note = say("Good. Once more", "Bagus. Sekali lagi"); ear[0]?.start() } else { step = -1; note = say("Done. He knows how you say it", "Siap. Dia dah kenal cara awak sebut") } } else { step = -1; note = if (e == 3) say("The microphone cannot be switched on", "Mikrofon tak dapat dihidupkan") else say("Not clear. Press and try again, a little nearer", "Tak jelas. Tekan dan cuba lagi, dekat sikit") } }; 0 }
+    DisposableEffect(Unit) { onDispose { ear[0]?.stop() } }
+    val learn = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) { step = 1; ear[0]?.start() } }
+    SetGroup(say("Voice", "Suara"), SetKind.OWN, if (!there) say("This build has no speech recognition, so orders are typed.", "Binaan ini tiada pengecam suara, jadi arahan perlu ditaip.") else say("Worked out inside this tablet. Nothing goes to the internet and nothing is recorded. Speech recognition: Tiny Malaysian STT by Scicom and sherpa-onnx, Apache License 2.0.", "Diproses dalam tablet ini sahaja. Tiada apa dihantar ke internet dan tiada rakaman disimpan. Pengecam suara: Tiny Malaysian STT oleh Scicom dan sherpa-onnx, Apache License 2.0.")) { if (there) {
         PanelSwitch(say("Speak to him", "Cakap dengan dia"), say("The microphone is on only while he listens", "Mikrofon hidup hanya semasa dia mendengar"), mind.ear) { v -> keep { it.copy(ear = v, call = it.call && v) } }
-        PanelSwitch(say("Wakes at his name", "Bangun bila nama dipanggil"), say("Microphone stays on while the launcher is in front. Uses battery, and some tablets beep each time", "Mikrofon kekal hidup semasa launcher di depan. Guna bateri, dan sesetengah tablet berbunyi setiap kali"), mind.call) { v -> if (v && !ZaneEar.may(c)) permit.launch(Manifest.permission.RECORD_AUDIO) else keep { it.copy(call = v, ear = it.ear || v) } } } }
+        PanelSwitch(say("Wakes at his name", "Bangun bila nama dipanggil"), say("Microphone stays on while CinematicOS is in front, not over other apps. Uses some battery", "Mikrofon kekal hidup semasa CinematicOS di depan, bukan dalam app lain. Guna sedikit bateri"), mind.call) { v -> if (v && !Voice.may(c)) permit.launch(Manifest.permission.RECORD_AUDIO) else keep { it.copy(call = v, ear = it.ear || v) } }
+        PanelRow(say("Teach him how you say Zane", "Ajar dia cara awak sebut Zane"), if (step > 0) "$step/3 · $note" else note.ifEmpty { say("Say it three times, so that he wakes more surely", "Sebut tiga kali, supaya dia lebih mudah bangun") }, "mic") { if (step > 0) { ear[0]?.stop(); step = -1; note = "" } else if (Voice.may(c)) { step = 1; note = say("One moment", "Sekejap"); ear[0]?.start() } else learn.launch(Manifest.permission.RECORD_AUDIO) }
+        if (mind.names.isNotEmpty()) PanelRow(say("Forget how I say it", "Lupakan cara saya sebut"), mind.names.joinToString(", "), end = { LineIcon("close", size = 18.dp) }) { keep { it.copy(names = emptySet()) } } } }
     SetGroup(say("Taught words", "Perkataan yang diajar"), null, if (mind.words.isEmpty()) say("None yet. Type to Zane: ajar masuk tidur maksudnya mod filem", "Belum ada. Taip pada Zane: ajar masuk tidur maksudnya mod filem") else say("Press one to delete it.", "Tekan satu untuk padam.")) { mind.words.forEach { (a, b) -> PanelRow(a, b, end = { LineIcon("close", size = 18.dp) }) { keep { it.copy(words = it.words - a) } } } }
     SetGroup(say("Routines", "Rutin"), null, if (mind.routines.isEmpty()) say("None yet. Type to Zane: bila mod belajar, senyapkan tablet", "Belum ada. Taip pada Zane: bila mod belajar, senyapkan tablet") else say("Press one to delete it.", "Tekan satu untuk padam.")) { mind.routines.forEach { (a, b) -> PanelRow("Bila " + ZaneWords.sceneNames[a].orEmpty(), b, end = { LineIcon("close", size = 18.dp) }) { keep { it.copy(routines = it.routines - a) } } } }
 }

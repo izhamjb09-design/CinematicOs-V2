@@ -7,12 +7,12 @@ enum class ZaneDo { AIR, TIMER, THEME, SCENE, SILENT, SOUND, LIGHT, SONG, ASK_BA
 data class Errand(val what: ZaneDo, val tell: String = "", val to: String = "", val n: Double? = null, val by: Int = 0, val on: Boolean? = null, val carry: String = "")
 
 /** What the person taught him: words that stand for others, and what follows on a scene. */
-data class ZaneMind(val words: Map<String, String> = emptyMap(), val routines: Map<String, String> = emptyMap(), /** The person agreed to the tablet's speech recognition */ val ear: Boolean = false, /** Listens for his name while the launcher is in front */ val call: Boolean = false, /** Two fingers held still call him */ val hold: Boolean = true) {
-    fun encode() = (listOf("e\t${if (ear) 1 else 0}", "c\t${if (call) 1 else 0}", "h\t${if (hold) 1 else 0}") + words.map { "w\t${it.key}\t${it.value}" } + routines.map { "r\t${it.key}\t${it.value}" }).joinToString("\n")
+data class ZaneMind(val words: Map<String, String> = emptyMap(), val routines: Map<String, String> = emptyMap(), /** The person agreed to the tablet's speech recognition */ val ear: Boolean = false, /** Listens for his name while the launcher is in front */ val call: Boolean = false, /** Two fingers held still call him */ val hold: Boolean = true, /** How the recognition writes his name when this person says it */ val names: Set<String> = emptySet()) {
+    fun encode() = (listOf("e\t${if (ear) 1 else 0}", "c\t${if (call) 1 else 0}", "h\t${if (hold) 1 else 0}") + words.map { "w\t${it.key}\t${it.value}" } + routines.map { "r\t${it.key}\t${it.value}" } + names.map { "n\t$it" }).joinToString("\n")
     fun teach(word: String, means: String) = copy(words = (words - word + (word to means)).entries.toList().takeLast(60).associate { it.key to it.value })
     companion object { fun decode(text: String): ZaneMind { val l = text.split("\n").map { it.split("\t") }; fun flag(k: String, d: Boolean) = l.find { it[0] == k }?.getOrNull(1)?.let { it == "1" } ?: d
         fun all(k: String) = l.filter { it[0] == k && it.size == 3 }.associate { it[1] to it[2] }
-        return ZaneMind(all("w"), all("r"), flag("e", false), flag("c", false), flag("h", true)) } }
+        return ZaneMind(all("w"), all("r"), flag("e", false), flag("c", false), flag("h", true), l.filter { it[0] == "n" && it.size == 2 }.map { it[1] }.toSet()) } }
 }
 
 object ZaneWords {
@@ -30,7 +30,9 @@ object ZaneWords {
     /** Close enough for a slip of one letter in a word of five or more. */
     fun near(a: String, b: String): Boolean { if (a == b) return true; if (minOf(a.length, b.length) < 5 || kotlin.math.abs(a.length - b.length) > 1) return false; val d = IntArray(b.length + 1) { it }
         for (i in 1..a.length) { var p = d[0]; d[0] = i; for (j in 1..b.length) { val t = d[j]; d[j] = minOf(d[j] + 1, d[j - 1] + 1, p + if (a[i - 1] == b[j - 1]) 0 else 1); p = t } }; return d[b.length] <= 1 }
-    private fun split(t: String) = t.lowercase().replace(Regex("(\\d)\\s*°\\s*c?\\b|(\\d)c\\b")) { m -> m.value.first().toString() + " " }.replace(Regex("[^a-z0-9%.,\\s]"), " ").split(Regex("[\\s,]+|\\.(?!\\d)")).filter { it.isNotEmpty() }
+    /** Ways in which the recognition writes some words. */
+    private val heard = listOf(Regex("\\b(ai|air|ay|e|i)\\s?(cond?|kon|kond?|chun|chon|kun)\\b") to "aircond", Regex("\\b(you|yu|yo)\\s?tub[ei]?\\b") to "youtube", Regex("\\bpemasa[rh]\\b") to "pemasa", Regex("\\bfilm\\b") to "filem")
+    private fun split(t: String) = heard.fold(t.lowercase()) { a, (r, to) -> r.replace(a, to) }.replace(Regex("(\\d)\\s*°\\s*c?\\b|(\\d)c\\b")) { m -> m.value.first().toString() + " " }.replace(Regex("[^a-z0-9%.,\\s]"), " ").split(Regex("[\\s,]+|\\.(?!\\d)")).filter { it.isNotEmpty() }
     fun norm(t: String, taught: Map<String, String> = emptyMap()): List<String> { var s = " " + split(t).joinToString(" ") + " "; taught.entries.sortedByDescending { it.key.length }.forEach { (k, v) -> s = s.replace(" $k ", " ${v.lowercase()} ") }
         return s.trim().split(" ").filter { it.isNotEmpty() }.flatMap { (east[it] ?: it).split(" ") }.map { short[it] ?: it } }
     private fun find(w: List<String>, map: Map<String, List<String>>): String? { var best: String? = null; var long = 0; for ((k, all) in map) for (a in all) { val n = a.count { it == ' ' } + 1; for (i in 0..w.size - n) if (a.length > long && near(w.subList(i, i + n).joinToString(" "), a)) { best = k; long = a.length } }; return best }
@@ -51,6 +53,17 @@ object ZaneWords {
     private val name = Regex("^\\s*((hey|hei|hai|hi|oi|weh|eh|ok|okay|wei)\\s+)?(zane|zen|zain|zein|zayn|zan)\\b[\\s,.!?]*", RegexOption.IGNORE_CASE)
     fun called(t: String) = name.containsMatchIn(t)
     fun bare(t: String) = t.replace(name, "").trim()
+    // His name as the recognition may write it. The second list are also ordinary words and names, so they count only after "hey", alone, or before an order he understands
+    private val sure = Regex("^((hey|hei|hai|hi|oi|weh|eh|ok|okay|wei|dia|day)\\s+)?(zane|zen|zain|zein|zayn|zan|zani|zana|zanya|zanet)\\b"); private val calls = setOf("hey", "hei", "hai", "hi", "oi", "pay", "pi", "hay", "he"); private val likely = setOf("jane", "jain", "jen", "jin", "zin", "sain", "saint", "sayne", "sane", "dain", "xin", "seng")
+    /** What is left of a spoken sentence without his name, "" when it was only the name, or null when it is not meant for him. */
+    fun summoned(text: String, apps: List<String>, mind: ZaneMind = ZaneMind()): String? { val low = text.lowercase().replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").replace(Regex("\\s+"), " ").trim(); if (low.isEmpty()) return null; val w = low.split(" ")
+        fun known(s: String) = s.isNotEmpty() && hear(s, apps, mind).none { it.what in setOf(ZaneDo.LOST, ZaneDo.ASK) && it.carry.isEmpty() }
+        fun rest(n: Int) = w.drop(n).joinToString(" ").let { if (it.isEmpty() || known(it)) it else "" }
+        mind.names.sortedByDescending { it.length }.firstOrNull { low == it || low.startsWith("$it ") }?.let { val left = low.removePrefix(it).trim(); if (left.isEmpty() || known(left)) return left }
+        sure.find(low)?.let { m -> return rest(m.value.count { it == ' ' } + 1) }
+        val n = if (w[0] in calls && w.getOrNull(1) in likely) 2 else if (w[0] in likely) 1 else return null; val left = w.drop(n).joinToString(" "); return if (left.isEmpty()) "" else if (known(left)) left else null }
+    /** The name as this person says it, or null when what was heard is no good as a name: empty, long, or an order. */
+    fun asName(text: String, mind: ZaneMind): String? { val low = text.lowercase().replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").replace(Regex("\\s+"), " ").trim(); return low.takeIf { it.length in 2..14 && it.count { c -> c == ' ' } < 2 && it !in setOf("hey", "hai", "ya", "ok", "eh", "macam mana", "jangan", "yes", "dia", "dan", "dah") && hear(it, emptyList(), ZaneMind()).first().what in setOf(ZaneDo.LOST, ZaneDo.TELL) } }
 
     /** A sentence with "dan" or a comma may hold several orders. It is only taken apart when every part is understood. */
     fun hear(text: String, names: List<String>, mind: ZaneMind = ZaneMind(), carry: String = ""): List<Errand> { val t = bare(text); if (t.isEmpty()) return listOf(Errand(ZaneDo.TELL, "Ya, nak apa?")); val whole = one(if (carry.isEmpty()) t else "$carry $t", names, mind)
