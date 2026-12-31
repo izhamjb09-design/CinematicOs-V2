@@ -11,11 +11,11 @@ def hear(x):
     return r.get_result(q)
 def put(n,x): k=np.random.default_rng(1).normal(0,.002,16000*3+len(x)).astype('float32'); k[32000:32000+len(x)]+=x*.8; sf.write(sys.argv[1]+'/%s.wav'%n,k,16000,subtype='PCM_16')
 good=[]
-for form in ('Hey Ava.','Ava.','Hello Ava.','Okay Ava.'):
+for form in ('Hey Zane.','Zane.','Hello Zane.','Okay Zane.'):
     for k in range(0,109,6):
         x=say(en,form,sid=k); t=hear(x); print('NAME',form,k,'|',t)
-        if form=='Hey Ava.' and re.match(r'(hey|hei|hai|hi)\W+(ava|eva|ever)\b',t.lower()): good.append((k,x))
-name=good[0][1] if good else say(en,'Hey Ava.',sid=0); print('NAME good',[k for k,_ in good])
+        if form=='Hey Zane.' and re.match(r'(hey|hei|hai|hi)\W+(zane|zen|zain|zein|zan|jane|jain|sain|saint|jin|xin|sayne)\b',t.lower()): good.append((k,x))
+name=good[0][1] if good else say(en,'Hey Zane.',sid=0); print('NAME good',[k for k,_ in good])
 gap=np.zeros(2400,'float32')
 for n,l in dict(a='pasang pemasa sepuluh minit',b='sejukkan sikit',d='mod belajar',f='mod belajar',e='saya pergi ke kedai beli susu').items():
     x=say(ms,l); x=np.concatenate([name,gap,x]) if n in 'af' else x; print('ORDER',n,'|',hear(x)); put(n,x)

@@ -58,7 +58,7 @@ fun SearchDock(apps: List<App>, open: (App) -> Unit, close: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // His name in the search calls the assistant
-    LaunchedEffect(query) { if (query.trim().equals("ava", true)) { close(); Zane.wake() } }
+    LaunchedEffect(query) { if (query.trim().equals("zane", true)) { close(); Zane.wake() } }
     BackHandler(onBack = close)
     // One swipe back is enough: when it puts an empty search's keyboard away, the search goes too
     val keys = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0; var typed by remember { mutableStateOf(false) }
