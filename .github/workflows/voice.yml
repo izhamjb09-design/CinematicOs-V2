@@ -1,0 +1,12 @@
+name: Voice check
+on: { push: { paths: [".github/voice/butler.py", ".github/workflows/voice.yml"] } }
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q sherpa-onnx soundfile numpy; curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2 | tar xj; ls -l kokoro-multi-lang-v1_0; python3 .github/voice/butler.py
+          (sudo apt-get update -qq; sudo apt-get install -yq ffmpeg) >/dev/null 2>&1 || true; for f in out/*.wav; do ffmpeg -loglevel error -y -i $f -af loudnorm=I=-18 -b:a 96k ${f%.wav}.mp3; done; ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: butler, path: "out/*.mp3" }
