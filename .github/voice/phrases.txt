@@ -1,0 +1,135 @@
+ya nak apa|Ya, nak apa?
+ya|Ya?
+ok|Ok.
+ok tak jadi|Ok, tak jadi.
+hai nak apa|Hai. Nak apa?
+waalaikumussalam nak apa|Waalaikumussalam. Nak apa?
+selamat datang saya zane|Selamat malam. Saya Zane. Nak apa?
+siap|Siap.
+aircond|Aircond
+aircond ditutup|Aircond ditutup.
+aircond tutup|Aircond tutup.
+aircond dihidupkan|Aircond dihidupkan.
+aircond memang dah tutup|Aircond memang dah tutup.
+aircond memang dah hidup|Aircond memang dah hidup.
+aircond tengah tutup nak hidupkan|Aircond tengah tutup. Nak hidupkan?
+betul nak hidupkan aircond|Betul nak hidupkan aircond?
+aircond ini|Aircond ini
+aircond mod|Aircond mod
+kipas aircond|Kipas aircond
+hingga|hingga
+sahaja|sahaja.
+bilik|Bilik
+mod|mod
+auto|auto
+cool|sejuk
+dry|kering
+fan|kipas
+quiet|senyap
+low|perlahan
+mid|sederhana
+high|laju
+turbo|turbo
+darjah|darjah.
+di skrin sahaja aircond sebenar belum disambung|Di skrin sahaja. Aircond sebenar belum disambung.
+ini tetapan di skrin aircond sebenar belum disambung|Ini tetapan di skrin. Aircond sebenar belum disambung.
+kunci kanak kanak aircond hidup jadi aku tak ubah|Kunci kanak-kanak hidup, jadi aku tak ubah.
+dah sampai had|Dah sampai had.
+memang dah macam tu|Memang dah macam tu.
+pemasa|Pemasa
+minit|minit
+saat|saat
+jam|jam
+setengah|setengah
+bermula|bermula.
+pemasa dihentikan|Pemasa dihentikan.
+tiada pemasa sedang jalan|Tiada pemasa sedang jalan.
+berapa minit|Berapa minit?
+tema|Tema
+cinematicos original|original.
+one ui 8|One UI.
+nothing os|Nothing.
+ios 27|iOS.
+suasana|Suasana
+filem|filem.
+permainan|permainan.
+belajar|belajar.
+produktif|produktif.
+hiburan|hiburan.
+harian|harian.
+mod senyap hidup|Mod senyap hidup.
+mod senyap ditutup|Mod senyap ditutup.
+android perlu izin dulu|Android perlu izin dulu.
+suara media|Suara media
+kecerahan|Kecerahan
+dalam cinematicos sahaja|Dalam launcher ini sahaja.
+peratus|peratus.
+lagu seterusnya|Lagu seterusnya.
+lagu sebelum|Lagu sebelum.
+lagu dijeda|Lagu dijeda.
+lagu dimainkan|Lagu dimainkan.
+tiada lagu sedang terbuka|Tiada lagu sedang terbuka.
+bateri|Bateri
+sedang mengecas|sedang mengecas.
+pukul|Pukul
+pagi|pagi.
+tengah hari|tengah hari.
+petang|petang.
+malam|malam.
+isnin|Isnin
+selasa|Selasa
+rabu|Rabu
+khamis|Khamis
+jumaat|Jumaat
+sabtu|Sabtu
+ahad|Ahad
+januari|Januari
+februari|Februari
+mac|Mac
+april|April
+mei|Mei
+jun|Jun
+julai|Julai
+ogos|Ogos
+september|September
+oktober|Oktober
+november|November
+disember|Disember
+kosong|Kosong
+daripada|daripada
+gb|gigabait.
+membuka|Membuka.
+app tu tak dijumpai dalam tablet|App tu tak dijumpai dalam tablet.
+dicatat|Dicatat.
+belum ada nota|Belum ada nota.
+ini nota terakhir|Ini nota terakhir.
+desktop|Desktop.
+home normal|Home normal.
+cinematic home|Cinematic home.
+tab|Tab
+utama|utama.
+muzik|muzik.
+aplikasi|aplikasi.
+notifikasi|Notifikasi.
+control center|Control center.
+app terkini|App terkini.
+tetapan|Tetapan.
+ruang kerja|Ruang kerja
+jawapannya|Jawapannya
+tolak|tolak
+perpuluhan|perpuluhan
+ratus|ratus
+ribu|ribu
+juta|juta
+perkataan baru disimpan|Perkataan baru disimpan.
+rutin disimpan|Rutin disimpan.
+dilupakan|Dilupakan.
+aku tak faham ayat ni|Aku tak faham ayat ni.
+aku tak dengar apa apa|Aku tak dengar apa-apa.
+aku tak boleh tutup app lain|Aku tak boleh tutup app lain.
+paling lama|Paling lama
+tak boleh bahagi dengan sifar|Tak boleh bahagi dengan sifar.
+ini antara yang aku boleh buat|Ini antara yang aku boleh buat.
+tema mana original one ui nothing atau ios|Tema mana?
+suasana mana|Suasana mana?
+nak hidupkan tutup atau tukar suhu aircond|Nak hidupkan, tutup, atau tukar suhu aircond?

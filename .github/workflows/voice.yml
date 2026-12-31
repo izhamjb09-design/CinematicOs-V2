@@ -1,5 +1,5 @@
 name: Voice check
-on: { push: { paths: [".github/voice/butler.py", ".github/workflows/voice.yml"] } }
+on: { push: { paths: [".github/voice/butler.py", ".github/voice/phrases.txt", ".github/workflows/voice.yml"] } }
 jobs:
   voice:
     runs-on: ubuntu-latest
@@ -7,5 +7,3 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           (sudo apt-get update -qq; sudo apt-get install -yq ffmpeg espeak-ng) >/dev/null 2>&1; pip install -q sherpa-onnx soundfile numpy; curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2 | tar xj; ls -l kokoro-multi-lang-v1_0; python3 .github/voice/butler.py
-          for f in out/*.wav; do ffmpeg -loglevel error -y -i $f -af loudnorm=I=-18 -b:a 56k ${f%.wav}.mp3; done; ls -l out
-          for f in out/*.mp3; do base64 -w 30000 $f | sed "s/^/CLIP $(basename $f .mp3) /"; done
