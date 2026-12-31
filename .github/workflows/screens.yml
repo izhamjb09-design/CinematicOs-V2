@@ -27,7 +27,7 @@ jobs:
       # Spoken orders for the test of Zane
       - if: ${{ inputs.focus == 'v9suara' }}
         run: |
-          pip install -q sherpa-onnx soundfile numpy; mkdir -p zlm /tmp/say; for f in model.onnx tokens.txt; do curl -sfL https://huggingface.co/willwade/mms-tts-multilingual-models-onnx/resolve/main/zlm/$f -o zlm/$f; done; python3 .github/voice/orders.py /tmp/say; ls -l /tmp/say
+          pip install -q sherpa-onnx soundfile numpy; mkdir -p zlm /tmp/say; for f in model.onnx tokens.txt; do curl -sfL https://huggingface.co/willwade/mms-tts-multilingual-models-onnx/resolve/main/zlm/$f -o zlm/$f; done; curl -sfL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-vctk.tar.bz2 | tar xj; python3 .github/voice/orders.py /tmp/say; ls -l /tmp/say
       - run: gradle assembleRelease -Px86 && gradle -p .github/test/stub assembleDebug
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
