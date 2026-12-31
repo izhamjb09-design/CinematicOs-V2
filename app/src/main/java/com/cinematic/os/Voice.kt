@@ -42,7 +42,7 @@ class ZaneEar(private val c: Context, private val part: (String) -> Unit, privat
     fun stop() { run = null }
 
     @SuppressLint("MissingPermission") // Asked for before he may listen
-    private fun work(hit: ((String) -> String?)?) { val me = Thread.currentThread(); fun live() = run === me; fun over(s: String?, e: Int) { main.post { if (live()) { run = null; end(s, e) } } }
+    private fun work(hit: ((String) -> String?)?) { val me = Thread.currentThread(); fun live(): Boolean { return run === me }; fun over(s: String?, e: Int) { main.post { if (live()) { run = null; end(s, e) } } }
         val r = Voice.take(c) ?: return over(null, 1); var mic: AudioRecord? = null; val s = synchronized(Voice) { r.createStream() }
         try { if (!live()) return
             // Only a test can put a file into the launcher's own cache; it is heard in place of the microphone, once
@@ -50,7 +50,7 @@ class ZaneEar(private val c: Context, private val part: (String) -> Unit, privat
             val low = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT); mic = runCatching { AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(low, 16000)) }.getOrNull()
             if (mic == null || mic.state != AudioRecord.STATE_INITIALIZED) return over(null, 3); mic.startRecording(); if (mic.recordingState != AudioRecord.RECORDSTATE_RECORDING) return over(null, 3)
             main.post { if (live()) ready() }
-            val buf = ShortArray(1600); var told = ""; fun feed(x: FloatArray): String = synchronized(Voice) { s.acceptWaveform(x, 16000); while (r.isReady(s)) r.decode(s); r.getResult(s).text.trim() }
+            val buf = ShortArray(1600); var told = ""; fun feed(x: FloatArray): String { return synchronized(Voice) { s.acceptWaveform(x, 16000); while (r.isReady(s)) r.decode(s); r.getResult(s).text.trim() } }
             // While he waits for his name, only what is louder than the room is worked out; a little of what came before belongs to it
             val before = ArrayDeque<FloatArray>(); var room = 200f; var quiet = 99; var long = 0
             while (live()) { val n = mic.read(buf, 0, buf.size); if (n <= 0) return over(null, 3); if (test != null) for (i in 0 until n) buf[i] = if (at < test.size) test[at++] else 0

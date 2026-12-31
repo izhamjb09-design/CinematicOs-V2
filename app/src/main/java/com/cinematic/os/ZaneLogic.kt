@@ -50,20 +50,20 @@ object ZaneWords {
     private val sum = Regex("^\\D*?(\\d+(?:[.,]\\d+)?)\\s*([+\\-*/])\\s*(\\d+(?:[.,]\\d+)?)\\D*$")
     private fun reckon(t: String): Errand? { val m = sum.find(t.lowercase().replace(Regex("(?<=\\d)\\s*(x|×|darab|kali)\\s*(?=\\d)"), "*").replace(Regex("\\s(campur|tambah)\\s"), "+").replace(Regex("\\stolak\\s"), "-").replace(Regex("\\sbahagi\\s|÷"), "/")) ?: return null
         val a = m.groupValues[1].replace(',', '.').toDouble(); val b = m.groupValues[3].replace(',', '.').toDouble(); if (m.groupValues[2] == "/" && b == 0.0) return Errand(ZaneDo.TELL, "Tak boleh bahagi dengan sifar"); return Errand(ZaneDo.TELL, "Jawapannya " + neat(when (m.groupValues[2]) { "+" -> a + b; "-" -> a - b; "*" -> a * b; else -> a / b })) }
-    private val name = Regex("^\\s*((hey|hei|hai|hi|oi|weh|eh|ok|okay|wei)\\s+)?(zane|zen|zain|zein|zayn|zan)\\b[\\s,.!?]*", RegexOption.IGNORE_CASE)
+    private val name = Regex("^\\s*((hey|hei|hai|hi|oi|weh|eh|ok|okay|wei)\\s+)?(ava|eva|avah|aiva|ayva)\\b[\\s,.!?]*", RegexOption.IGNORE_CASE)
     fun called(t: String) = name.containsMatchIn(t)
     fun bare(t: String) = t.replace(name, "").trim()
-    // His name as the recognition may write it. The second list are also ordinary words and names, so they count only after "hey", alone, or before an order he understands
-    private val sure = Regex("^((hey|hei|hai|hi|oi|weh|eh|ok|okay|wei|dia|day)\\s+)?(zane|zen|zain|zein|zayn|zan|zani|zana|zanya|zanet)\\b"); private val calls = setOf("hey", "hei", "hai", "hi", "oi", "pay", "pi", "hay", "he"); private val likely = setOf("jane", "jain", "jen", "jin", "zin", "sain", "saint", "sayne", "sane", "dain", "xin", "seng")
+    // His name as the recognition may write it. The second list are also ordinary words and names, so they count only after "hey": "Ava" sounds much like "apa"
+    private val sure = Regex("^((hey|hei|hai|hi|oi|weh|eh|ok|okay|wei|dia|day)\\s+)?(ava|eva|avah|aiva|ayva|iva|avva)\\b"); private val calls = setOf("hey", "hei", "hai", "hi", "oi", "pay", "pi", "hay", "he"); private val likely = setOf("apa", "ever", "awa", "aba", "abah", "afa", "ada", "aver", "over", "alpha")
     /** What is left of a spoken sentence without his name, "" when it was only the name, or null when it is not meant for him. */
     fun summoned(text: String, apps: List<String>, mind: ZaneMind = ZaneMind()): String? { val low = text.lowercase().replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").replace(Regex("\\s+"), " ").trim(); if (low.isEmpty()) return null; val w = low.split(" ")
         fun known(s: String) = s.isNotEmpty() && hear(s, apps, mind).none { it.what in setOf(ZaneDo.LOST, ZaneDo.ASK) && it.carry.isEmpty() }
         fun rest(n: Int) = w.drop(n).joinToString(" ").let { if (it.isEmpty() || known(it)) it else "" }
         mind.names.sortedByDescending { it.length }.firstOrNull { low == it || low.startsWith("$it ") }?.let { val left = low.removePrefix(it).trim(); if (left.isEmpty() || known(left)) return left }
         sure.find(low)?.let { m -> return rest(m.value.count { it == ' ' } + 1) }
-        val n = if (w[0] in calls && w.getOrNull(1) in likely) 2 else if (w[0] in likely) 1 else return null; val left = w.drop(n).joinToString(" "); return if (left.isEmpty()) "" else if (known(left)) left else null }
+        val n = if (w[0] in calls && w.getOrNull(1) in likely) 2 else return null; val left = w.drop(n).joinToString(" "); return if (left.isEmpty()) "" else if (known(left)) left else null }
     /** The name as this person says it, or null when what was heard is no good as a name: empty, long, or an order. */
-    fun asName(text: String, mind: ZaneMind): String? { val low = text.lowercase().replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").replace(Regex("\\s+"), " ").trim(); return low.takeIf { it.length in 2..14 && it.count { c -> c == ' ' } < 2 && it !in setOf("hey", "hai", "ya", "ok", "eh", "macam mana", "jangan", "yes", "dia", "dan", "dah") && hear(it, emptyList(), ZaneMind()).first().what in setOf(ZaneDo.LOST, ZaneDo.TELL) } }
+    fun asName(text: String, mind: ZaneMind): String? { val low = text.lowercase().replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").replace(Regex("\\s+"), " ").trim(); return low.takeIf { it.length in 2..14 && it.count { c -> c == ' ' } < 2 && it !in setOf("hey", "hai", "ya", "ok", "eh", "apa", "ada", "abah", "awak", "ayah", "macam mana", "jangan", "yes", "dia", "dan", "dah") && hear(it, emptyList(), ZaneMind()).first().what in setOf(ZaneDo.LOST, ZaneDo.TELL) } }
 
     /** A sentence with "dan" or a comma may hold several orders. It is only taken apart when every part is understood. */
     fun hear(text: String, names: List<String>, mind: ZaneMind = ZaneMind(), carry: String = ""): List<Errand> { val t = bare(text); if (t.isEmpty()) return listOf(Errand(ZaneDo.TELL, "Ya, nak apa?")); val whole = one(if (carry.isEmpty()) t else "$carry $t", names, mind)
