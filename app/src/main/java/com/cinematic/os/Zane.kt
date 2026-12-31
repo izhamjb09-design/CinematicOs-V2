@@ -153,7 +153,7 @@ fun ZaneLayer(h: ZaneHands) { val c = LocalContext.current; val hands by remembe
     fun give(s: String) { if (s.isBlank()) return; text = ""; Zane.hears = false; if (hands.hear(s)) leaving++ }
     val ear = remember { arrayOfNulls<ZaneEar>(1) }
     fun listen() { ZaneMouth.hush(); Zane.you = ""; Zane.said = "Sekejap…"; Zane.hears = true; ear[0]?.start() }
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope(); SideEffect { ZaneMouth.bold = h.mind.bold }
     /** He speaks first and listens only when he is done, so that he never hears himself. */
     fun speak(then: () -> Unit = {}) { val text = Zane.said; scope.launch { ZaneMouth.say(c, hands.mind.voice, text); then() } }
     // What is heard may begin with his name. When he asked something back, he listens for the answer
@@ -180,6 +180,7 @@ fun ZaneLayer(h: ZaneHands) { val c = LocalContext.current; val hands by remembe
                     if (Zane.you.isNotEmpty()) Say("“${Zane.you}”", 17, white.copy(alpha = .75f), lines = 2, align = TextAlign.Center)
                     Say(if (asks) "Guna suara?" else Zane.said, if (Zane.said.length > 70 && !asks) 20 else 30, white, weight = FontWeight.SemiBold, lines = 5, align = TextAlign.Center)
                     if (asks) Say("Suara awak ditukar jadi teks dalam tablet ini sahaja. Tiada apa dihantar ke internet, tiada rakaman disimpan. Untuk bangun bila nama dipanggil, mikrofon kekal hidup selagi CinematicOS di depan, dan guna sedikit bateri.", 15, white.copy(alpha = .85f), lines = 5, align = TextAlign.Center)
+                    if (ZaneMouth.why.isNotEmpty() && !asks && !Zane.hears) Say(ZaneMouth.why, 14, Color(0xFFFFC08A), lines = 2, align = TextAlign.Center)
                     if (Zane.air && ClimateLink.linked) Say(Climate.status, 14, white.copy(alpha = .75f), lines = 2, align = TextAlign.Center) }
                 ZaneFace(if (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0) 56.dp else 84.dp, true, Zane.hears, Modifier.graphicsLayer { val z = 1f + ZaneMouth.level * .3f; scaleX = z; scaleY = z })
                 val chips = if (asks) listOf("Bangun bila dipanggil", "Tekan mikrofon dulu", "Taip sahaja") else if (Zane.sure != null) listOf("Ya", "Tak") else EXAMPLES
@@ -217,6 +218,8 @@ fun ZanePage(h: SetHost, mind: ZaneMind, keep: ((ZaneMind) -> ZaneMind) -> Unit)
     val sample = rememberCoroutineScope(); val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { runCatching { c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }; sample.launch { if (ZaneMouth.own(c, uri.toString())) keep { it.copy(greet = uri.toString()) } else android.widget.Toast.makeText(c, say("That file cannot be played, or the tablet is on silent", "Fail itu tidak dapat dimainkan, atau tablet dalam mod senyap"), android.widget.Toast.LENGTH_LONG).show() } } }
     SetGroup(say("How he answers", "Suara Zane menjawab"), SetKind.OWN, say("British voices of Kokoro-82M, Apache License 2.0. They were made for English, so the Malay has an accent. Names of apps and your notes are not spoken. Quiet when the tablet is on silent.", "Suara British Kokoro-82M, Apache License 2.0. Asalnya untuk bahasa Inggeris, jadi Melayunya berpelat. Nama app dan nota tidak disebut. Senyap bila tablet dalam mod senyap.")) { val all = listOf("" to say("Silent", "Senyap")) + ZaneTalk.voices
         PanelChoice(say("Voice", "Suara"), all.map { it.second }, all.indexOfFirst { it.first == mind.voice }.coerceAtLeast(0)) { i -> val v = all[i].first; keep { it.copy(voice = v) }; if (v.isEmpty()) ZaneMouth.hush() else sample.launch { ZaneMouth.say(c, v, "Selamat datang, saya Zane") } }
+        if (ZaneMouth.why.isNotEmpty()) PanelRow(ZaneMouth.why, say("Press to try again", "Tekan untuk cuba lagi"), "bell") { sample.launch { ZaneMouth.say(c, mind.voice, "Selamat datang, saya Zane") } }
+        PanelSwitch(say("Speaks on silent too", "Bercakap walaupun mod senyap"), say("Follows only the media volume", "Ikut kelantangan media sahaja"), mind.bold) { v -> ZaneMouth.bold = v; keep { it.copy(bold = v) } }
         PanelRow(say("Your own recording when he wakes", "Rakaman sendiri bila dia bangun"), if (mind.greet.isEmpty()) say("None. Press to choose an mp3, ogg, wav or m4a", "Tiada. Tekan untuk pilih mp3, ogg, wav atau m4a") else say("Your file. Press to change", "Fail awak. Tekan untuk tukar"), "music") { runCatching { file.launch(arrayOf("*/*")) } }
         if (mind.greet.isNotEmpty()) PanelRow(say("Remove the recording", "Buang rakaman"), "", end = { LineIcon("close", size = 18.dp) }) { ZaneMouth.hush(); keep { it.copy(greet = "") } } }
     SetGroup(say("Taught words", "Perkataan yang diajar"), null, if (mind.words.isEmpty()) say("None yet. Type to Zane: ajar masuk tidur maksudnya mod filem", "Belum ada. Taip pada Zane: ajar masuk tidur maksudnya mod filem") else say("Press one to delete it.", "Tekan satu untuk padam.")) { mind.words.forEach { (a, b) -> PanelRow(a, b, end = { LineIcon("close", size = 18.dp) }) { keep { it.copy(words = it.words - a) } } } }

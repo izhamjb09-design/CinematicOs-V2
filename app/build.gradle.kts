@@ -8,7 +8,7 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "com.cinematic.os"
-        minSdk = 29; targetSdk = 34; versionCode = 122; versionName = "2.13"
+        minSdk = 29; targetSdk = 34; versionCode = 123; versionName = "2.13.1"
         // The speech library is large, so only the kind of processor that tablets and phones have; the test machine asks for its own
         ndk { abiFilters += if (project.hasProperty("x86")) listOf("x86_64") else listOf("arm64-v8a") }
     }

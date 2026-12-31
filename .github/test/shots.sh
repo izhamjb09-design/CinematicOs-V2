@@ -565,13 +565,12 @@ adb shell appops set $P GET_USAGE_STATS allow
 adb shell pm grant $P android.permission.RECORD_AUDIO
 hear(){ adb push /tmp/say/$1.wav /data/local/tmp/v.wav >/dev/null; U=$(adb shell stat -c %u /data/data/$P | tr -d '\r'); adb shell "cp /data/local/tmp/v.wav /data/data/$P/cache/zane.wav; chown $U:$U /data/data/$P/cache/zane.wav; restorecon /data/data/$P/cache/zane.wav"; }
 Q="normal_home=on=0"; W="liquid_glass=${G}cinematic_original"; mem(){ echo "LQ note memory $1 $(adb shell dumpsys meminfo $P | grep -m1 'TOTAL PSS' | tr -s ' ') cpu $(adb shell top -b -n 1 -d 5 | grep cinematic | head -1 | tr -s ' ' | cut -c1-120)"; }
-st "$Q" "$W"; enter9; adb shell input tap 640 740; sleep 2; adb shell input tap 985 750; sleep 2; shot s_tanya 0; adb shell input keyevent BACK; sleep 1
-st "$Q" "$W" "zane=e\t1\nc\t0"; enter9; for k in b d; do hear $k; adb shell input tap 640 740; sleep 1; shot s_${k}0 0; sleep 7; shot s_$k 0; adb shell input keyevent HOME; sleep 14; done; mem tekan
-st "$Q" "$W" "zane=e\t1\nc\t1\nn\tkau"
-for k in a c f e; do adb shell am force-stop $P; sleep 1; hear $k; adb logcat -c; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell input swipe 640 400 640 400 1500; sleep 9; shot n_${k}1 0; sleep 4; shot n_${k}2 0; sleep 14; done; mem panggil; sleep 5; mem panggil2
-adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; echo "LQ note mic away $(adb shell dumpsys audio | grep -A12 -i 'RecordActivityMonitor' | tr '\n' ' ' | cut -c1-400)"; home
-st "$Q" "$W" "zane=e\t0\nv\tlewis"; enter9; adb shell input tap 640 740; sleep 3; for x in "aircond%s23" "bateri%sberapa" "pukul%sberapa" "tema%snothing" "buka%scalendar"; do adb shell input tap 600 750; sleep 1; adb shell input text $x; sleep 1; adb shell input keyevent 66; sleep 5; done; shot p_kalendar 0; home
-page zane; shot s_tetapan 0; adb shell input swipe 900 650 900 300 300; sleep 2; shot s_tetapan2 0; alive s; adb logcat -d | grep -i "zane says\|zane voice\|CinematicOS: listening" | tail -12 | cut -c1-220 | sed 's/^/LQ note /'
+st "$Q" "$W" "zane=e\t1\nc\t1\nv\tgeorge"
+note9(){ adb logcat -d | grep -i "zane says\|zane plays\|zane voice" | tail -8 | cut -c1-160 | sed "s/^/LQ note $1 /"; }
+for k in a c f; do adb shell am force-stop $P; sleep 1; hear $k; adb logcat -c; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell input swipe 640 400 640 400 1500; sleep 15; shot q_$k 0; note9 $k; done
+st "$Q" "$W" "zane=e\t0\nv\tgeorge"; enter9; adb logcat -c; for x in "bateri berapa" "pukul berapa" "25 x 4"; do ask9 q_t "$x"; sleep 5; note9 "$x"; done
+adb shell cmd audio set-ringer-mode SILENT 2>/dev/null; adb shell cmd notification set_dnd priority; adb logcat -c; ask9 q_senyap "bateri berapa"; note9 senyap; page zane; adb shell input swipe 900 650 900 200 300; sleep 2; shot q_tetapan 0; adb shell cmd notification set_dnd off
+adb shell cmd media_session volume --stream 3 --set 0; adb shell input keyevent HOME; sleep 2; ask9 q_kosong "bateri berapa"; note9 kosong; alive q
 adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9zane ]; then
 D=/data/data/$P/files/datastore/settings.preferences_pb
