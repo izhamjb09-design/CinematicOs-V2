@@ -60,7 +60,7 @@ class ZaneEar(private val c: Context, private val part: (String) -> Unit, privat
                 if (loud > room * 2.2f + 50f) { if (quiet > 9) { before.forEach { feed(it) }; long = 0 }; quiet = 0 } else quiet++
                 if (quiet > 9) { before.addLast(x); if (before.size > 5) before.removeFirst(); continue }
                 before.clear(); long++; feed(x)
-                if (quiet == 9 || long > 100) { val text = feed(FloatArray(11200)); synchronized(Voice) { r.reset(s) }; val rest = if (text.isEmpty()) null else hit(text); if (rest != null) return over(rest, 0); long = 0; quiet = 10 } } }
+                if (quiet == 9 || long > 100) { val text = feed(FloatArray(11200)); synchronized(Voice) { r.reset(s) }; if (test != null) android.util.Log.i("CinematicOS", "test heard: $text"); val rest = if (text.isEmpty()) null else hit(text); if (rest != null) return over(rest, 0); long = 0; quiet = 10 } } }
         catch (e: Throwable) { android.util.Log.w("CinematicOS", "listening", e); over(null, 1) }
         finally { runCatching { mic?.stop() }; runCatching { mic?.release() }; synchronized(Voice) { runCatching { s.release() } }; Voice.leave() } }
 }

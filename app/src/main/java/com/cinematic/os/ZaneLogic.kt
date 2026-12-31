@@ -31,7 +31,7 @@ object ZaneWords {
     fun near(a: String, b: String): Boolean { if (a == b) return true; if (minOf(a.length, b.length) < 5 || kotlin.math.abs(a.length - b.length) > 1) return false; val d = IntArray(b.length + 1) { it }
         for (i in 1..a.length) { var p = d[0]; d[0] = i; for (j in 1..b.length) { val t = d[j]; d[j] = minOf(d[j] + 1, d[j - 1] + 1, p + if (a[i - 1] == b[j - 1]) 0 else 1); p = t } }; return d[b.length] <= 1 }
     /** Ways in which the recognition writes some words. */
-    private val heard = listOf(Regex("\\b(ai|air|ay|e|i)\\s?(cond?|kon|kond?|chun|chon|kun)\\b") to "aircond", Regex("\\b(you|yu|yo)\\s?tub[ei]?\\b") to "youtube", Regex("\\bpemasa[rh]\\b") to "pemasa", Regex("\\bfilm\\b") to "filem")
+    private val heard = listOf(Regex("\\b(ai|air|ay|e|i)\\s?(cond?|kon|kond?|chun|chon|kun)\\b") to "aircond", Regex("\\b(you|yu|yo)\\s?tub[ei]?\\b") to "youtube", Regex("\\bpemasa[rh]\\b") to "pemasa", Regex("\\bfilm\\b") to "filem", Regex("\\b(mut|mot|mud|mort|model)\\s(?=(belajar|filem|harian|hiburan|kerja|permainan|senyap)\\b)") to "mod ")
     private fun split(t: String) = heard.fold(t.lowercase()) { a, (r, to) -> r.replace(a, to) }.replace(Regex("(\\d)\\s*°\\s*c?\\b|(\\d)c\\b")) { m -> m.value.first().toString() + " " }.replace(Regex("[^a-z0-9%.,\\s]"), " ").split(Regex("[\\s,]+|\\.(?!\\d)")).filter { it.isNotEmpty() }
     fun norm(t: String, taught: Map<String, String> = emptyMap()): List<String> { var s = " " + split(t).joinToString(" ") + " "; taught.entries.sortedByDescending { it.key.length }.forEach { (k, v) -> s = s.replace(" $k ", " ${v.lowercase()} ") }
         return s.trim().split(" ").filter { it.isNotEmpty() }.flatMap { (east[it] ?: it).split(" ") }.map { short[it] ?: it } }

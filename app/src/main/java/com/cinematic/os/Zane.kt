@@ -189,7 +189,8 @@ fun ZaneLayer(h: ZaneHands) { val c = LocalContext.current; val hands by remembe
 /** Waits for his name, only when the person switched that on, and only while the launcher is in front and nobody is on the phone. */
 @Composable
 private fun CallKeeper(h: ZaneHands) { val c = LocalContext.current; if (!Voice.there(c) || !Voice.may(c)) return; val audio = remember { c.getSystemService(AudioManager::class.java) }; val hands by rememberUpdatedState(h)
-    WhileVisible(Zane.awake) { if (Zane.awake) return@WhileVisible; val back = kotlinx.coroutines.channels.Channel<Pair<String?, Int>>(1); val ear = ZaneEar(c, {}) { s, e -> back.trySend(s to e) }; var bad = 0
+    // Not behind the opening either
+    val wait = Zane.awake || Opening.act != Act.NONE; WhileVisible(wait) { if (wait) return@WhileVisible; val back = kotlinx.coroutines.channels.Channel<Pair<String?, Int>>(1); val ear = ZaneEar(c, {}) { s, e -> back.trySend(s to e) }; var bad = 0
         try { delay(500); while (bad < 4) { if (audio.mode != AudioManager.MODE_NORMAL) { delay(3000); continue }; ear.start { ZaneWords.summoned(it, hands.apps.map { a -> a.name }, hands.mind) }; val (s, _) = back.receive()
             if (s != null) { Zane.wake(s); break }; bad++; delay(4000L * bad) } } finally { ear.stop() } } }
 
