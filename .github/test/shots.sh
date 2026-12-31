@@ -570,7 +570,8 @@ st "$Q" "$W" "zane=e\t1\nc\t0"; enter9; for k in b d; do hear $k; adb shell inpu
 st "$Q" "$W" "zane=e\t1\nc\t1\nn\tkau"
 for k in a c f e; do adb shell am force-stop $P; sleep 1; hear $k; adb logcat -c; adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 9; adb shell input swipe 640 400 640 400 1500; sleep 9; shot n_${k}1 0; sleep 4; shot n_${k}2 0; sleep 14; done; mem panggil; sleep 5; mem panggil2
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 4; echo "LQ note mic away $(adb shell dumpsys audio | grep -A12 -i 'RecordActivityMonitor' | tr '\n' ' ' | cut -c1-400)"; home
-page zane; shot s_tetapan 0; adb shell input swipe 900 650 900 300 300; sleep 2; shot s_tetapan2 0; alive s; adb logcat -d | grep -i "sherpa\|voice\|listening" | tail -12 | cut -c1-220 | sed 's/^/LQ note /'
+st "$Q" "$W" "zane=e\t0\nv\tlewis"; enter9; adb shell input tap 640 740; sleep 3; for x in "aircond%s23" "bateri%sberapa" "pukul%sberapa" "tema%snothing" "buka%scalendar"; do adb shell input tap 600 750; sleep 1; adb shell input text $x; sleep 1; adb shell input keyevent 66; sleep 5; done; shot p_kalendar 0; home
+page zane; shot s_tetapan 0; adb shell input swipe 900 650 900 300 300; sleep 2; shot s_tetapan2 0; alive s; adb logcat -d | grep -i "zane says\|zane voice\|CinematicOS: listening" | tail -12 | cut -c1-220 | sed 's/^/LQ note /'
 adb logcat -b crash -d | grep -A12 "Process: $P" | cut -c1-240 | head -60 | sed 's/^/LQ CRASH /'; adb logcat -d | grep -E "CinematicOS *:" | tail -60 | cut -c1-200 | sed 's/^/LQ log /'
 elif [ "$FOCUS" = v9zane ]; then
 D=/data/data/$P/files/datastore/settings.preferences_pb
