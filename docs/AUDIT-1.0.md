@@ -55,7 +55,7 @@ The GitHub Actions workflow:
 4. Runs `gradle assembleRelease`.
 5. Uploads `app/build/outputs/apk/release/app-release.apk` as an artifact.
 
-This workflow builds and uploads an APK. The workflow file does **not** itself run unit tests, instrumentation tests, emulator tests, or physical-device tests. A successful workflow therefore proves only that the configured release build completed, not that every feature works on a MatePad.
+This workflow builds and uploads an APK. The build workflow file does **not** itself run unit tests, instrumentation tests, emulator tests, or physical-device tests. Separate manual workflows exist for selected probes/screens, and backend test scripts exist; current-commit execution status has not been verified. A successful workflow therefore proves only that the configured release build completed, not that every feature works on a MatePad.
 
 ## Release-signing and repository hygiene — priority
 
@@ -100,9 +100,9 @@ The repository documentation reports a Smart Performance Engine test on a Harmon
 1. Preserve the current `main` branch and create a separate working branch for future code changes.
 2. Run the existing Build APK workflow against the current `main` commit; record the commit SHA and result.
 3. Inspect existing automated tests and identify which are pure Kotlin/JVM tests versus Android-dependent tests.
-4. Resolve release-signing hygiene before treating the release artifact as production-ready.
-5. Build a MatePad test matrix for launcher setup/recovery, orientation, permissions, notifications/media, Bluetooth, Wi-Fi, performance profiles, and each main tab.
-6. Make small, reviewable changes only after the baseline build and test results are known.
+4. Trace the Home tab's Climate Control UI to the Tuya/backend integration and verify that status/control actions have safe loading, offline, timeout and error states.\n5. Resolve release-signing hygiene before treating the release artifact as production-ready.
+6. Build a MatePad test matrix for launcher setup/recovery, orientation, permissions, notifications/media, Bluetooth, Wi-Fi, performance profiles, and each main tab.
+7. Make small, reviewable changes only after the baseline build and test results are known.
 
 ## Non-goals for this audit
 
