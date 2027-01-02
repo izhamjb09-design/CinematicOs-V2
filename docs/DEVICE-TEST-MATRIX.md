@@ -47,6 +47,21 @@ Status: planned; no new physical-device test results are claimed here. The curre
 | Wi-Fi/network | Toggle Wi-Fi externally and return | Displayed state refreshes; no false promise of system-level switching |
 | Screen recording | Start and cancel Android's capture prompt | Android consent is respected; cancellation is safe |
 
+## JARVIS voice assistant
+
+| Test | Expected result |
+|---|---|
+| Start/stop push-to-talk | Microphone is active only during the user-started session |
+| Malay and English command | Transcript is shown and supported command is parsed correctly |
+| Terengganu colloquial phrasing | Known aliases resolve; uncertain phrases do not execute actions |
+| Open app/tab | Correct target opens and result is reported |
+| Unknown or ambiguous command | No action; assistant asks for clarification or explains unsupported command |
+| Spoken response | TTS reports the actual outcome and respects mute/volume settings |
+| Permission denied | Clear explanation and relevant Android settings hand-off |
+| File operations | SAF-granted locations only; destructive actions require confirmation |
+| Restricted system control | Opens Android settings/panel instead of claiming unsupported direct control |
+| Background/battery saver | Listening stops or pauses; no hidden microphone activity |
+
 ## Climate Control and Tuya integration
 
 - Confirm the Home entry point and identify the exact UI composable/state owner.
