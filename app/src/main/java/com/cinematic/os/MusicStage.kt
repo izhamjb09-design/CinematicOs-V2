@@ -163,7 +163,7 @@ private fun Stage(track: Track?, app: App?, apps: List<App>, selected: String, l
                     Cover(track, app, apps, selected, side, select, openApp)
                     if (lyrics) Words(words, line, main, !title.isNullOrBlank(), Modifier.fillMaxWidth().height(300.dp))
                 }
-                Controls(track, app, wide, words.lyrics?.let { it.timed && it.lines.size > 1 } == true, shift, seek, openApp, style) { restyle((style + 1) % PLAYER_STYLES.size) }
+                Controls(track, app, wide, words.lyrics?.let { it.timed && it.lines.size > 1 } == true, shift, seek, openApp, style, restyle)
             }
         }
     }
@@ -368,9 +368,10 @@ private val COCOA = Color(0xFF2A241A)
 
 /** One wide bar below cover and words. */
 @Composable
-private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, shift: Long, seek: ((Long) -> Unit)?, openApp: (App) -> Unit, style: Int, restyle: () -> Unit) {
+private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, shift: Long, seek: ((Long) -> Unit)?, openApp: (App) -> Unit, style: Int, restyle: (Int) -> Unit) {
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
+    var chooseStyle by rememberSaveable { mutableStateOf(false) }
     val clock = rememberClock(track)
     val drag = remember { mutableStateOf<Float?>(null) }
     // Without a length from the player, a known one is shown, but nothing can be moved then
@@ -428,7 +429,7 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
         }
         key("full", say("Lyrics on the whole screen", "Lirik penuh skrin"), !track?.title.isNullOrBlank(), 20.dp) { SongNow.full = true }
         key("eq", "Equalizer", true, 22.dp) { openPanel("eq") }
-        key("theme", say("Style of this bar: ", "Gaya bar ini: ") + PLAYER_STYLES[style], true, 21.dp, restyle)
+        key("theme", say("Choose music control style: ", "Pilih gaya kawalan muzik: ") + PLAYER_STYLES[style], true, 21.dp) { chooseStyle = true }
     }
     /** Volume on the left, keys in the middle, the rest on the right; one below the other on a narrow screen. */
     @Composable fun lower() = if (wide) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Box(Modifier.weight(1f)) { loud(Modifier.widthIn(max = 270.dp)) }; keys(Modifier); tools(Modifier.weight(1f)) }
@@ -521,6 +522,29 @@ private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, sh
             else -> { upper(30.sp, FontWeight.Bold, 24.sp, 48.dp) { now, all -> ruler(now, all) }; lower() }
         }
     }
+    if (chooseStyle) AlertDialog(
+        onDismissRequest = { chooseStyle = false },
+        title = { Text(say("Music control style", "Gaya kawalan muzik")) },
+        text = {
+            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PLAYER_STYLES.forEachIndexed { index, name ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (index == style) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                            .clickable { restyle(index); chooseStyle = false }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                            color = if (index == style) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+                        if (index == style) LineIcon("check", MaterialTheme.colorScheme.onSecondaryContainer, 20.dp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { chooseStyle = false }) { Text(tr("Close")) } }
+    )
 }
 private fun lit(c: Color, light: Float, turn: Float): Color { val h = FloatArray(3); androidx.core.graphics.ColorUtils.colorToHSL(c.toArgb(), h); return Color(androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf((h[0] + turn) % 360, maxOf(h[1], .62f), light))) }
 
