@@ -75,6 +75,8 @@ The long-term concept is a free-first hybrid assistant:
 - Keep keys and tokens out of the app repository and client-side source.
 - Explain Android permission limits before claiming control of apps, files, settings or connected devices.
 
+JARVIS is planned as a voice-first action assistant, not a chatbot. Its command scope, permission model, phased implementation and acceptance criteria are defined in [JARVIS-TABLET-CONTROL.md](JARVIS-TABLET-CONTROL.md). The current one-shot voice command is only a starting point; it is not full JARVIS.
+
 AI integration is not a Foundation 1.0 completion requirement. First stabilize the launcher, permissions, lifecycle, performance and device compatibility.
 
 ## 7. Quality gates
