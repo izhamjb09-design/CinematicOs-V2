@@ -371,7 +371,7 @@ private val COCOA = Color(0xFF2A241A)
 private fun Controls(track: Track?, app: App?, wide: Boolean, timed: Boolean, shift: Long, seek: ((Long) -> Unit)?, openApp: (App) -> Unit, style: Int, restyle: (Int) -> Unit) {
     val context = LocalContext.current
     val openPanel = LocalOpenPanel.current
-    var chooseStyle by rememberSaveable { mutableStateOf(false) }
+    var chooseStyle by remember { mutableStateOf(false) }
     val clock = rememberClock(track)
     val drag = remember { mutableStateOf<Float?>(null) }
     // Without a length from the player, a known one is shown, but nothing can be moved then
