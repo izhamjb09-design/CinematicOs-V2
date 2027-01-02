@@ -77,6 +77,10 @@ The README's opening status says the project has not yet been compiled or tested
 
 The detailed feature documents are more current than the short README overview in several areas. Keep the feature documents as the source of truth until a deliberate README refresh is prepared.
 
+## JARVIS voice-control audit
+
+The current MainActivity uses a one-shot RecognizerIntent. It can open an app or a matching top-level tab, but there is no general command router, speech output, SAF-based file assistant, permission-aware system-control layer, or verified continuous voice session. A dedicated implementation contract now exists in docs/JARVIS-TABLET-CONTROL.md. Treat JARVIS as a planned phased feature, not an available tablet-wide controller.
+
 ## Device validation target
 
 Primary target: Huawei MatePad 11 (2021), Android-based HarmonyOS/EMUI environment as installed on the user's device.
@@ -90,7 +94,7 @@ The repository documentation reports a Smart Performance Engine test on a Harmon
 | High | Release currently uses debug signing; debug keystore is tracked | Separate release signing securely before production distribution |
 | High | Current main branch has not been verified by a fresh build in this review | Run the current workflow and record exact commit + result |
 | High | Many Android features remain unverified on the target tablet | Use a feature-by-feature physical-device test matrix |
-| Medium | Workflow builds release but does not run tests | Add safe automated checks incrementally after identifying existing test tasks |
+| Medium | Backend tests run in the build workflow, but Android voice/control behaviours lack a dedicated automated test suite | Add parser/action tests and device checks incrementally |
 | Medium | README status/feature summary may be stale | Refresh after confirming current source and test evidence |
 | Medium | Android permission and vendor-specific behaviour can vary | Test permission denial, return paths, rotation, backgrounding and Huawei-specific flows |
 | Low | Several features intentionally show unavailable states where Android blocks access | Preserve truthful unavailable states; do not simulate system-level control |
