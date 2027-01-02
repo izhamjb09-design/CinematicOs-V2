@@ -30,12 +30,12 @@ The exact HarmonyOS/EMUI version on the tablet must be confirmed during device t
 ## 3. Existing capability preservation
 
 The current documented modules remain in scope:
-- Launcher Home, app catalogue, favourites, categories, sorting, hide/unhide and dock.
+- Launcher Home, including the Climate Control module within the Home tab, app catalogue, favourites, categories, sorting, hide/unhide and dock.
 - Movies and Kids discovery/launcher surfaces.
 - Music and Android media-session integration.
 - Settings, Control Center and notification shade.
 - System Center and device information/usage/storage/network views.
-- Weather, Visual & Productivity tools and widgets.
+- Weather support, Visual & Productivity tools and widgets. Climate Control remains part of the Home tab; it is not a separate top-level tab.
 - Connectivity Hub, QR-based transfer, nearby-device discovery, Bluetooth information and home-theatre status.
 - Smart Performance Engine and performance profiles.
 - GBox/GSpace shortcut bridge.
