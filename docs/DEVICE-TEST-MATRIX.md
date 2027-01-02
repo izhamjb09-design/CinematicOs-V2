@@ -2,7 +2,7 @@
 
 Target: Huawei MatePad 11 (2021)
 Baseline: CinematicOS 6.0-v67
-Status: planned; no new physical-device test results are claimed here.
+Status: planned; no new physical-device test results are claimed here. The current reviewed Android source does not yet expose a verified Climate Control client in Home; keep that test blocked until the client is implemented and connected to the existing backend.
 
 ## Before testing
 
