@@ -27,8 +27,8 @@ fun parseJarvisCommand(input: String): JarvisCommand {
     if (text.isBlank()) return JarvisCommand.Unknown
     if (text in setOf("cancel", "stop", "batal", "berhenti", "tak jadi", "x jadi")) return JarvisCommand.Cancel
     if (text in setOf("help", "bantuan", "apa boleh buat", "arahan", "senarai arahan")) return JarvisCommand.Help
-    if (text in setOf("control center", "control centre", "pusat kawalan", "buka control center", "buka pusat kawalan", "show control center")) return JarvisCommand.ControlCenter
-    if (text in setOf("notifications", "notification", "notifikasi", "buka notifikasi", "buka notification", "panel notifikasi")) return JarvisCommand.Notifications
+    if (text in setOf("control center", "control centre", "pusat kawalan", "buka control center", "buka pusat kawalan", "show control center", "open control centre", "open control center")) return JarvisCommand.ControlCenter
+    if (text in setOf("notifications", "notification", "notifikasi", "buka notifikasi", "buka notification", "panel notifikasi", "open notifications", "show notifications")) return JarvisCommand.Notifications
     if (text in setOf("settings", "setting", "tetapan", "buka tetapan", "buka settings", "open settings")) return JarvisCommand.Settings
     if (text in setOf("volume up", "increase volume", "kuatkan suara", "kuatkan bunyi", "naikkan volume", "besarkan suara")) return JarvisCommand.VolumeUp
     if (text in setOf("volume down", "decrease volume", "perlahankan suara", "perlahankan bunyi", "turunkan volume", "kecilkan suara")) return JarvisCommand.VolumeDown
