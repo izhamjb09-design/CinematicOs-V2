@@ -18,8 +18,8 @@ class JarvisCommandsTest {
     }
 
     @Test fun recognizesAppLaunchRequests() {
-        assertEquals(JarvisCommand.OpenApp("YouTube"), parseJarvisCommand("buka YouTube"))
-        assertEquals(JarvisCommand.OpenApp("Netflix"), parseJarvisCommand("launch Netflix"))
+        assertEquals(JarvisCommand.OpenApp("youtube"), parseJarvisCommand("buka YouTube"))
+        assertEquals(JarvisCommand.OpenApp("netflix"), parseJarvisCommand("launch Netflix"))
     }
 
     @Test fun recognizesMediaVolumeCommands() {
