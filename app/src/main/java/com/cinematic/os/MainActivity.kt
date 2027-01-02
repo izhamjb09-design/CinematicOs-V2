@@ -18,6 +18,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.activity.result.ActivityResultLauncher
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.media.AudioManager
+import java.util.Locale
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -70,8 +73,15 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() { super.onUserInteraction(); lastTouch = System.currentTimeMillis() }
 
     private var spoken by mutableStateOf("")
+    private var speechOutput: TextToSpeech? = null
+    private var speechReady = false
+    private fun speakJarvis(message: String) {
+        if (speechReady) speechOutput?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "cinematicos-jarvis")
+    }
     private val listen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        spoken = it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        spoken = if (it.resultCode == RESULT_OK)
+            it.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        else ""
     }
 
     private fun report(ok: Boolean, done: String) =
@@ -182,6 +192,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         SmartPerformanceEngine.start(this)
+        speechOutput = TextToSpeech(this) { status ->
+            speechReady = status == TextToSpeech.SUCCESS
+            if (speechReady) {
+                val preferred = speechOutput?.setLanguage(Locale("ms", "MY")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                if (preferred < TextToSpeech.LANG_AVAILABLE) speechOutput?.setLanguage(Locale.UK)
+            }
+        }
         SmartPerformanceEngine.holder("icons") { if (it > 0) vm.trim() }
         lastMode = resources.configuration.uiMode
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -246,6 +263,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStart() { super.onStart(); SmartPerformanceEngine.open(); VirtualAppBridge.uncovered(this) }
     override fun onStop() { SmartPerformanceEngine.close(); VirtualAppBridge.covered(this); super.onStop() }
+    override fun onDestroy() { speechOutput?.stop(); speechOutput?.shutdown(); speechOutput = null; speechReady = false; super.onDestroy() }
 
     private fun start(intent: Intent?, launcher: ActivityResultLauncher<Intent>? = null) =
         runCatching { if (launcher == null) startActivity(intent!!) else launcher.launch(intent!!) }
@@ -337,10 +355,49 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(spoken) {
             if (spoken.isEmpty()) return@LaunchedEffect
             val words = spoken.trim()
-            val page = tabs.find { it.equals(words.removePrefix("open ").removePrefix("Open "), true) }
-            val app = shown.find { words.equals("open ${it.name}", true) || words.equals(it.name, true) }
-            if (page != null) goTo(page) else if (app != null) open(app)
-            else Toast.makeText(this@MainActivity, "No match for \"$words\"", Toast.LENGTH_SHORT).show()
+            when (val command = parseJarvisCommand(words)) {
+                is JarvisCommand.OpenPage -> {
+                    val page = tabs.find { it.equals(command.page, true) }
+                    if (page != null) { speakJarvis("Opening ${page}"); goTo(page) }
+                    else { speakJarvis("That page is not available"); Toast.makeText(this@MainActivity, "Tab not available: ${command.page}", Toast.LENGTH_SHORT).show() }
+                }
+                is JarvisCommand.OpenApp -> {
+                    val app = shown.find { it.name.equals(command.query, true) }
+                    if (app != null) { speakJarvis("Opening ${app.name}"); open(app) }
+                    else { speakJarvis("I could not find that app"); Toast.makeText(this@MainActivity, "App not found: ${command.query}", Toast.LENGTH_SHORT).show() }
+                }
+                JarvisCommand.ControlCenter -> { speakJarvis("Opening Control Center"); openControls() }
+                JarvisCommand.Notifications -> { speakJarvis("Opening notifications"); openAlerts() }
+                JarvisCommand.Settings -> { speakJarvis("Opening settings"); openSettings("main") }
+                JarvisCommand.VolumeUp -> {
+                    getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                    speakJarvis("Media volume increased")
+                }
+                JarvisCommand.VolumeDown -> {
+                    getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                    speakJarvis("Media volume decreased")
+                }
+                JarvisCommand.Mute -> {
+                    getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+                    speakJarvis("Media muted")
+                }
+                is JarvisCommand.VolumePercent -> {
+                    val audio = getSystemService(AudioManager::class.java)
+                    val target = (audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * command.percent / 100f).toInt()
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
+                    speakJarvis("Media volume set to ${command.percent} percent")
+                }
+                JarvisCommand.Help -> {
+                    val help = "You can ask me to open an app or tab, open Control Center or notifications, open settings, or change media volume."
+                    speakJarvis(help)
+                    Toast.makeText(this@MainActivity, help, Toast.LENGTH_LONG).show()
+                }
+                JarvisCommand.Cancel -> speakJarvis("Cancelled")
+                JarvisCommand.Unknown -> {
+                    speakJarvis("I did not understand that command")
+                    Toast.makeText(this@MainActivity, "No supported command: \"$words\"", Toast.LENGTH_SHORT).show()
+                }
+            }
             spoken = ""
         }
         val fx = remember { TouchFx() }
