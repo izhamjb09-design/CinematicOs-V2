@@ -34,15 +34,24 @@ Selepas siap, Cloudflare beri alamat seperti `cinematicos-aircond.nama.workers.d
 
 Dengan komputer: `cd backend`, `npx wrangler deploy`, kemudian `npx wrangler secret put NAMA` untuk setiap nilai.
 
-## 3. Sambung tablet
+## 3. Status integrasi tablet — BELUM SIAP
 
-**Settings › Climate Control › Change app › Smart Life › Connection settings › Backend address, App key.** Masukkan alamat tadi dan `APP_KEY` yang sama. Aircond dicari sendiri; kalau ada beberapa, pilih satu.
+Backend API ini telah disediakan, tetapi semakan source Android semasa belum menemui halaman **Climate Control**, medan alamat backend, penyimpanan APP_KEY, atau pemanggil API Tuya di dalam aplikasi. Oleh itu, arahan Settings › Climate Control yang lama belum boleh digunakan dan backend ini belum boleh dikawal melalui UI CinematicOS.
 
-## Uji dan cari masalah
+**Jangan anggap integrasi penghawa dingin sudah siap.** Langkah pembangunan Android yang masih diperlukan:
 
-- **Test the connection** membaca akaun sahaja dan tidak menghantar apa-apa ke aircond.
-- **Diagnostics** menunjukkan kategori, datapoint yang difahami, yang tidak difahami dan ralat terakhir. **Copy** tidak menyalin kunci.
-- Ujian automatik: `node backend/test/run.mjs` (Tuya palsu, tiada akaun diperlukan).
+1. Tambah kad Climate Control di dalam tab Home (bukan tab utama baharu).
+2. Tambah halaman tetapan sambungan yang menyimpan alamat HTTPS dan APP_KEY secara selamat pada peranti.
+3. Tambah klien rangkaian dengan timeout, pengendalian offline/ralat dan tanpa menulis APP_KEY ke log.
+4. Paparkan hanya datapoint yang backend sahkan boleh dibaca/ditulis.
+5. Selepas arahan dihantar, baca semula status peranti; jangan anggap permintaan diterima bermakna aircond sudah berubah.
+
+Sehingga langkah tersebut selesai dan diuji, bahagian tablet dianggap **belum tersedia**.
+
+## Uji backend
+
+- Ujian automatik: `node backend/test/run.mjs` menggunakan Tuya palsu; ia tidak memerlukan akaun atau peranti sebenar.
+- Ujian ini mengesahkan laluan backend sahaja, bukan UI Android atau operasi penghawa dingin sebenar.
 
 ## Putuskan pautan
 
